@@ -45,7 +45,7 @@ internal class WebHostController(
     var preparationFailed by mutableStateOf(false); private set
     var surface by mutableStateOf<WebSurface?>(null); private set
     var loginVisible by mutableStateOf(false); private set
-    var fileRequest: FileRequest? = null; private set
+    var fileRequest by mutableStateOf<FileRequest?>(null); private set
     private val loginTargets = linkedMapOf<String, ReplyTarget>()
     private val lastTokens = mutableMapOf<String, String?>()
     private val refreshing = mutableSetOf<String>()
@@ -118,6 +118,22 @@ internal class WebHostController(
         if (!page.failed && page.backGuard) return
         val url = policy.resolveScreenPath(path) ?: return
         open(url, initializeOnFinished = true)
+    }
+
+    /**
+     * OS 푸시 클릭도 부모를 보존하는 기존 자식 생성 경로를 사용한다. 준비/로그인/작성 보호
+     * 중에는 false를 반환해 앱의 pending 클릭을 유지한다. 동일 상세는 중복 생성/강제 reload하지
+     * 않아 작성 중인 DOM 상태를 보호한다. 최대 스택에서도 클릭을 잃지 않고 보류한다.
+     */
+    fun openPushDetail(path: String): Boolean {
+        if (disposed || preparing || preparationFailed || loginVisible || surface != null || fileRequest != null) return false
+        val page = top ?: return false
+        if (!page.failed && page.backGuard) return false
+        val url = policy.resolveScreenPath(path) ?: return false
+        if (page.currentUrl == url) return true
+        if (entries.size >= 8) return false
+        open(url, initializeOnFinished = true)
+        return true
     }
 
     /** 루트 탭은 push가 아니다. 문서를 교체해 탭 클릭 이력을 Back 스택에 쌓지 않는다. */

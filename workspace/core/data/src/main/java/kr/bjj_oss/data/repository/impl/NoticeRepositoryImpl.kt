@@ -10,14 +10,38 @@ import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.NoticeSettingInfo
 import kr.bjj_oss.model.NoticeUnreadCountInfo
 import javax.inject.Inject
+import kr.bjj_oss.data.session.SessionLocalDataSource
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 class NoticeRepositoryImpl @Inject constructor(
-    private val noticeService: NoticeService
+    private val noticeService: NoticeService,
+    private val sessions: SessionLocalDataSource,
 ): NoticeRepository {
+    private val unread = MutableStateFlow(false)
+    private val invalidations = MutableStateFlow(0L)
+    override val hasUnread = unread.asStateFlow()
+    override val unreadInvalidations = invalidations.asStateFlow()
+    override fun invalidateUnread() { invalidations.update { it + 1 } }
 
-    override suspend fun getNoticeUnreadCnt(): AppResult<Int?> =
-        safeApiCall { noticeService.reqNoticeUnreadCnt() }
+    override suspend fun getNoticeUnreadCnt(): AppResult<Long?> {
+        val snapshot = sessions.tokenSnapshot()
+        if (snapshot.accessToken.isNullOrBlank()) {
+            unread.value = false
+            return AppResult.Success(0L)
+        }
+        val result = safeApiCall { noticeService.reqNoticeUnreadCnt() }
             .mapEnvelope { response -> response }
+        // 로그아웃/계정 교체 후 도착한 이전 계정 응답은 점 상태에 적용하지 않는다.
+        if (sessions.revision.value == snapshot.revision && result is AppResult.Success) {
+            unread.value = (result.data ?: 0) > 0
+        }
+        return result
+    }
+
+    /** 세션 변경 때 이전 계정의 점이 새 계정에 잠시 보이지 않게 즉시 비운다. */
+    override fun clearUnread() { unread.value = false; invalidateUnread() }
 
     override suspend fun fetchNoticeSetting(): AppResult<NoticeSettingInfo> =
         safeApiCall { noticeService.fetchNoticeSetting() }

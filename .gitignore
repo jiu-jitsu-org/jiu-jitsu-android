@@ -17,8 +17,9 @@ out/
 #  Uncomment the following line in case you need and you don't have the release build type files in your app
 # release/
 
-# Gradle files
+# Gradle/Kotlin build caches
 .gradle/
+.kotlin/
 build/
 
 # Local configuration file (sdk path, etc)
@@ -65,7 +66,8 @@ output.json
 .cxx/
 
 # Google Services (e.g. APIs or Firebase)
-# google-services.json
+# Firebase 설정 원문은 로컬/CI에서 주입하고 저장소에는 추가하지 않는다.
+google-services.json
 
 # Freeline
 freeline.py

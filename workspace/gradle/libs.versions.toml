@@ -35,7 +35,6 @@ constraintlayoutCompose = "1.1.1"
 firebaseBom = "34.12.0"
 firebaseCrashlyticsPlugin = "3.0.2"
 firebasePerfPlugin = "1.4.2"
-firebaseMessaging = "25.0.1"
 workRuntimeKtx = "2.10.0"
 workRuntimeKtxVersion = "2.9.0"
 dependencyGuard = "0.5.0"
@@ -60,7 +59,8 @@ composeScreenshot = "0.0.1-alpha15"
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 accompanist-permissions = { group = "com.google.accompanist", name = "accompanist-permissions", version.ref = "accompanist" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
-firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
+# FCM을 포함한 Firebase 모듈 버전은 하나의 BoM으로 맞춘다.
+firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }

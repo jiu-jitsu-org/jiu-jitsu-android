@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 
 /** 앱 내 목적지 연결은 호출자가 담당한다. 기본 동작은 후속 구현 전까지 비워 둔다. */
 data class WebRootActions(
@@ -36,6 +38,7 @@ internal fun WebRootTopBar(
     actions: WebRootActions,
     notificationsEnabled: Boolean = true,
     profileEnabled: Boolean = true,
+    hasUnread: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surface) {
@@ -76,8 +79,13 @@ internal fun WebRootTopBar(
                         }
                     }
                 }
-                IconButton(onClick = actions.onNotifications, enabled = enabled && notificationsEnabled) {
-                    Icon(Icons.Outlined.Notifications, stringResource(R.string.web_notifications))
+                val unreadDescription = stringResource(R.string.web_unread_notifications)
+                IconButton(onClick = actions.onNotifications, enabled = enabled && notificationsEnabled,
+                    modifier = Modifier.semantics { if (hasUnread) stateDescription = unreadDescription }) {
+                    // 숫자 badge와 별도로 서버 미읽음 유무만 작은 점으로 표시한다.
+                    BadgedBox(badge = { if (hasUnread) Badge() }) {
+                        Icon(Icons.Outlined.Notifications, stringResource(R.string.web_notifications))
+                    }
                 }
                 IconButton(onClick = actions.onSearch, enabled = enabled) {
                     Icon(Icons.Outlined.Search, stringResource(R.string.web_search))

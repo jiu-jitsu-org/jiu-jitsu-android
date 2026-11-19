@@ -24,9 +24,5 @@ interface UserRepository {
         nickname: String,
     ): AppResult<Boolean>
 
-    suspend fun appInfo(
-        fcmToken: String,
-        deviceId: String,
-        osVersion: String
-    ): AppResult<Boolean>
+    // 기기 등록은 PushRegistrationRepository에서 세션/권한/폐기 대기와 함께 조율한다.
 }

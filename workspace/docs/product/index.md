@@ -45,8 +45,13 @@ See [MY profile behavior and verification](my-profile.md). Device/UI tests are r
 
 ### Device registration
 
-- Receive an FCM token.
-- Send application/device information to the backend when the integration is wired.
+- Register the current installation's FCM token for a signed-in account when OS/channel notifications are enabled.
+- Display foreground/data-only push notifications; handle SDK background notification clicks through the same parser.
+- Open supported community, balance, and competition details in the retained home WebView stack after startup.
+- Clear server/device registration on logout, persist failed SDK deletion, and retry through WorkManager.
+- Show the server's unread state as a dot on the home notification bell.
+
+See [Android FCM behavior and verification](../development/fcm.md). Real delivery and backend/web integration require device acceptance testing.
 
 ## Current Product Gaps
 
@@ -54,7 +59,6 @@ The following gaps are visible in the current implementation and are not complet
 
 - Google login UI does not complete the full click-to-login flow.
 - Apple login is represented but not implemented.
-- FCM token updates are not fully connected to startup and refresh behavior.
 
 Architecture-only migration work is tracked separately in [the NIA migration workstream](../workstreams/nia-architecture-migration.md).
 
@@ -96,8 +100,9 @@ A user-facing change is complete only when its acceptance criteria are met and t
 - The main settings tab groups notifications, legal links, app version, and account actions.
 - Notifications and withdrawal are visible only for an authenticated session. The account action
   reads Login for guests and Logout for signed-in users.
-- Login opens the existing native login flow. Logout clears the local session and cached profile
-  through the existing session repository, matching web logout; server revocation is not implemented.
+- Login opens the existing native login flow. Logout uses the shared session boundary to attempt server logout,
+  discard the SDK FCM token, remove posted app notifications, and clear the local session/profile.
+  Failed SDK deletion remains pending for a later retry; server failures do not prevent local logout.
 - Version information displays the installed build's version name.
 - Signed-in users open a native notification screen from Settings. It has its own back-stack entry;
   toolbar and system Back return to the retained Settings entry. Bottom tabs are hidden on this detail.

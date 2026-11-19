@@ -49,6 +49,8 @@ fun AppNavHost(
     onWebFullscreenChanged: (Boolean) -> Unit,
     onStartupAuthenticated: () -> Unit,
     onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
+    pendingPush: String? = null,
+    onPushConsumed: (String) -> Unit = {},
 ) {
     NavHost(
         navController = nav,
@@ -59,18 +61,26 @@ fun AppNavHost(
         composable<SplashScreen>(exitTransition = { ExitTransition.None }) {
             SplashScreen(
                 enterLoginScreen = {
-                    nav.navigate(LoginGraph) {
-                        popUpTo(SplashScreen) { inclusive = true }
-
-                        launchSingleTop = true
-                        restoreState = true
+                    // 초기화는 끝났지만 인증이 없으면 푸시 상세는 게스트 홈에서 연다.
+                    // 콘텐츠 안의 로그인 필요 액션은 기존 웹 로그인 계약을 따른다.
+                    if (pendingPush != null) {
+                        nav.navigate(HomeGraph) {
+                            popUpTo(SplashScreen) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    } else {
+                        nav.navigate(LoginGraph) {
+                            popUpTo(SplashScreen) { inclusive = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 },
                 enterHomeScreen = {
                     // 시작 화면이 현재 목적지일 때만 인사를 예약한다. 홈은 즉시 구성하고
                     // 화면 전체를 덮는 인사 전환은 앱 루트가 맡는다.
                     if (nav.currentDestination?.hasRoute(SplashScreen::class) == true) {
-                        onStartupAuthenticated()
+                        if (pendingPush == null) onStartupAuthenticated()
                         nav.navigate(HomeGraph) {
                             popUpTo(SplashScreen) { inclusive = true }
 
@@ -123,6 +133,8 @@ fun AppNavHost(
                     // 같은-origin 상대 경로만 전달한다. 실제 origin과 허용 경로는 웹 host가 검증한다.
                     notificationPath = BuildConfig.COMMUNITY_NOTIFICATION_PATH,
                     myCommunityPath = BuildConfig.COMMUNITY_ME_PATH,
+                    pushRequest = pendingPush,
+                    onPushConsumed = onPushConsumed,
                 )
             }
 

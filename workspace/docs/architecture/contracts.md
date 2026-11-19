@@ -26,7 +26,7 @@ Do not place real base URLs, OAuth secrets, Firebase configuration, or signing m
 | PUT | `api/user/profile/image?imageFileId=...` | Bearer token | `UserService` | Apply a registered profile image |
 | POST | `api/user` | Bearer-token client currently used | `UserService` | Complete signup |
 | GET | `api/user/check/nickname?nickname=...` | Bearer-token client currently used | `UserService` | Check nickname availability |
-| POST | `api/user/appInfo` | Bearer token | `UserService` | Register device/application information |
+| POST | `api/user/appInfo` | Bearer token | `PushRegistrationRemote` | Register device/application information (credential-only client) |
 | GET | `api/community/profile` | Bearer token | `CommunityService` | Read the community profile |
 | POST | `api/community/profile` | Bearer token | `CommunityService` | Update a named profile section; nested competitions replace the full list |
 | GET | `api/community/competitions?keyword=...` | Bearer token | `CommunityService` | Tournament autocomplete |
@@ -116,3 +116,28 @@ ImageKit uses its anonymous client with a 60-second timeout, `useUniqueFileName=
 `community/profile` or `community/verification`. Successful account linking is required after
 registration. Owner submission returns a user object, not a Boolean. Registered-image metadata is
 not sufficient to declare upload completion. Live-server compatibility remains for user validation.
+
+
+## FCM registration and notification contracts (2026-11-19)
+
+`PushRegistrationRepository` owns synchronization. `PushTokenClient` is the injected platform boundary;
+its Firebase implementation lives in app. `SessionRepository` serializes logout/account changes with
+registration through a single coordinator. No data-to-app dependency was added.
+
+- `POST api/user/appInfo`: explicit Bearer snapshot and `fcmToken`, installation UUID `deviceId`,
+  `osType=ANDROID`, `osVersion`; HTTP success, `success=true`, and boolean `data=true` are all required.
+  The former unused bare-Boolean UserRepository/UserService path was removed to keep one owner.
+- `POST api/auth/logout`: explicit old-session Bearer and `accessToken`, `refreshToken`, optional cached
+  `fcmToken`; attempted before local clear. Missing credentials skip HTTP. Failure never prevents SDK/local clear.
+- Both use a dedicated 8-second client without profiling, redirects, or automatic retries. Registration
+  token expiration reuses the existing refresh coordinator once, restricted to the original session revision.
+- `GET api/notice/unread-count` returns integer `data` represented as Long, not a nested count object.
+  Repository-owned unread state applies results only to the original session revision and clears on account changes.
+- Click `type`/`data` are strings. BOARD_DETAIL, BALANCE_DETAIL, COMPETITION_DETAIL map to positive ASCII
+  numeric detail paths and pass the common same-origin URL allowlist. No notice-read API is invented.
+- `push_registration` Preferences DataStore holds encrypted SDK token, `pending_deletion`, and installation
+  UUID. It survives session clear and is excluded from backup/device transfer. Permission request history
+  uses separate local preferences, also excluded from transfer.
+
+The full lifetime, current Android differences, and pending server agreements are in
+[Android FCM](../development/fcm.md).

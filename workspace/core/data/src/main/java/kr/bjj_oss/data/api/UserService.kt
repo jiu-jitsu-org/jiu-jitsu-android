@@ -1,6 +1,5 @@
 package kr.bjj_oss.data.api
 
-import kr.bjj_oss.data.model.dto.request.AppInfoRequest
 import kr.bjj_oss.data.model.dto.request.SignupRequest
 import kr.bjj_oss.data.model.dto.request.UpdateProfileRequest
 import kr.bjj_oss.data.model.dto.response.CheckNicknameResponse
@@ -47,9 +46,5 @@ interface UserService {
         @Query("nickname") nickname: String
     ): CheckNicknameResponse
 
-    // APP INFO
-    @POST(NetworkConfig.User.USER_APP_INFO)
-    suspend fun appInfo(
-        @Body appInfoRequest: AppInfoRequest
-    ): Boolean
+    // AppInfo는 토큰 본문을 profiler에 노출하지 않는 PushRegistrationRemote가 전담한다.
 }

@@ -23,10 +23,11 @@ Artifact names follow the Android Gradle plugin defaults; no timestamped duplica
 - The Android application ID is `kr.bjj_oss`; module namespaces and source packages use this prefix.
   This is a separate installed app identity, so an existing installation under the previous ID is
   not upgraded and its private data/session is not automatically migrated.
-- The checked-in debug Firebase configuration has been aligned with the new package for local
-  builds. This does not register an app with Firebase. Before service verification, supply a
-  configuration downloaded for `kr.bjj_oss` and update the Android package/signing registrations
-  used by Firebase, Google sign-in, and Kakao. Release Firebase configuration is not checked in.
+- Firebase configuration is selected from `app/src/debug/google-services.json` and
+  `app/src/release/google-services.json`. The supplied files match the application ID and use different
+  Firebase projects. Restore each environment's file locally/through CI and keep configuration values
+  out of commits/logs. Existing tracked debug configuration still requires separate untracking.
+  Build and real delivery validation are distinct; see [FCM operations and tests](../development/fcm.md).
 
 - Release minification is currently disabled.
 - Version code and version name are currently defined directly in `app/build.gradle.kts`.

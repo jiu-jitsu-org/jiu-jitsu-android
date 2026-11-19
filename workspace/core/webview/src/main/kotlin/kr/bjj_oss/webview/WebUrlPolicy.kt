@@ -55,6 +55,9 @@ class WebUrlPolicy private constructor(
         "/policies", "/policies/terms-of-service",
         "/policies/privacy-policy", "/policies/marketing-consent", "/service-info", "/version-info",
     ) || Regex("/community/[1-9][0-9]*").matches(path)
+        // FCM type/data에서 생성한 상세와 웹 알림함 OPEN_SUBVIEW가 같은 검증을 사용한다.
+        || Regex("/community/balance/[1-9][0-9]*").matches(path)
+        || Regex("/competition/[1-9][0-9]*").matches(path)
 
     companion object {
         /** 환경 설정의 공개 약관 URL만 허용한다. 커뮤니티의 공통 allowlist는 확장하지 않는다. */

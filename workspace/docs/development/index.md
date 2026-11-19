@@ -1,5 +1,7 @@
 # Development
 
+FCM 환경 분리·토큰 수명·알림·클릭 및 기기 검수는 [Android FCM](fcm.md)을 따른다.
+
 ## Before Editing
 
 Run from the repository checkout:

@@ -4,6 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Bundle
+import android.content.Intent
+import androidx.activity.viewModels
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.hilt.navigation.compose.hiltViewModel
+import android.Manifest
+import android.os.Build
+import androidx.compose.runtime.collectAsState
+import kr.bjj_oss.push.PushNavigationViewModel
+import kr.bjj_oss.push.PushSyncWorker
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -63,14 +73,19 @@ import kr.bjj_oss.ui.routes.ProfileGraph
 import kr.bjj_oss.ui.routes.ProfileScreen
 import kr.bjj_oss.ui.routes.ModifyProfileScreen
 import kr.bjj_oss.ui.routes.HomeScreen
+import kr.bjj_oss.ui.routes.NickNameScreen
 import kr.bjj_oss.ui.theme.JiuJitsuPjtTheme
 import kr.bjj_oss.ui.theme.White
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private val pushNavigation: PushNavigationViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 재생성에서는 SavedStateHandle의 미소비 클릭을 복원한다. 원래 Intent를 다시 읽으면
+        // 이미 방문한 상세를 회전/프로세스 복원 때 중복으로 열 수 있다.
+        if (savedInstanceState == null) pushNavigation.accept(intent)
         enableEdgeToEdge()
         setContent {
             JiuJitsuPjtTheme {
@@ -78,10 +93,22 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pushNavigation.accept(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // OS 설정에서 알림을 다시 허용한 경우와 네트워크 복구도 재확인한다.
+        PushSyncWorker.enqueue(this)
+    }
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val navController = rememberNavController()
     val fold by rememberWindowFold(LocalContext.current.findActivity() as? ComponentActivity)
     val motion = rememberBeltMotionEnabled()
@@ -111,6 +138,43 @@ fun AppRoot() {
     val bottomBarDestinations = remember { setOf(HomeGraph::class) }
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
+    val pendingPush by pushNavigation.pending.collectAsState()
+    val homeReady = destination?.hierarchy?.any { it.hasRoute(HomeGraph::class) } == true
+    // 네이티브 설정 상세/프로필 편집 등 HomeGraph 밖에서도 클릭은 처리한다.
+    // 부트스트랩과 진행 중인 로그인·가입만 완료를 기다려 사용자 입력을 보존한다.
+    val canRoutePush = destination != null &&
+        destination.hasRoute(SplashScreen::class) != true &&
+        destination.hierarchy.none { it.hasRoute(LoginGraph::class) } &&
+        !destination.hasRoute(NickNameScreen::class)
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        PushSyncWorker.enqueue(context)
+    }
+    LaunchedEffect(homeReady) {
+        // 시작/로그인 화면을 덮지 않고 홈 진입 맥락에서 한 번만 권한을 요청한다.
+        // 거절 후 반복 팝업 대신 사용자가 OS 설정에서 변경한 권한을 onStart에서 반영한다.
+        if (homeReady && Build.VERSION.SDK_INT >= 33) {
+            val history = context.getSharedPreferences("push_permission", Context.MODE_PRIVATE)
+            if (!history.getBoolean("requested", false)) {
+                history.edit().putBoolean("requested", true).apply()
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+    LaunchedEffect(pendingPush, canRoutePush, destination) {
+        if (pendingPush != null && canRoutePush) {
+            greetingIndex = -1
+            // 다른 하단 탭에서 눌렀다면 기존 홈 entry를 되살린다. 상세 WebView 생성은
+            // 홈 컨테이너가 세션/문서 준비를 마친 후 수행하고 그때 클릭을 소비한다.
+            if (destination?.hasRoute(HomeScreen::class) != true) {
+                navController.navigate(HomeScreen) {
+                    popUpTo(HomeScreen) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+    }
 
     val showBottomBar = destination?.hierarchy?.any { node ->
         bottomBarDestinations.any { route -> node.hasRoute(route) }
@@ -193,6 +257,8 @@ fun AppRoot() {
                     onWebFullscreenChanged = { webFullscreen = it },
                     onStartupAuthenticated = startGreeting,
                     onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
+                    pendingPush = pendingPush,
+                    onPushConsumed = pushNavigation::consume,
                 )
             }
             if (webFullscreen && !greetingVisible) StatusBarBackground(color = Color.White)

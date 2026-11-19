@@ -6,6 +6,8 @@ import kr.bjj_oss.data.repository.SessionRepository
 import kr.bjj_oss.data.repository.WebSessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kr.bjj_oss.data.repository.NoticeRepository
 import javax.inject.Inject
@@ -19,6 +21,15 @@ class WebViewModel @Inject constructor(
     val origin get() = webSessions.origin
     val debuggingEnabled get() = webSessions.debuggingEnabled
     val revisions get() = sessions.revision
+    val hasUnread get() = noticeRepository.hasUnread
+
+    init {
+        viewModelScope.launch {
+            // 로그인/로그아웃과 수신 신호를 합쳐 최종 서버 상태를 읽는다. 오래된 조회는 취소한다.
+            combine(sessions.revision, noticeRepository.unreadInvalidations) { revision, event -> revision to event }
+                .collectLatest { noticeRepository.getNoticeUnreadCnt() }
+        }
+    }
 
     suspend fun revision() = sessions.revision.first()
     suspend fun token() = sessions.accessToken.first()
@@ -27,10 +38,7 @@ class WebViewModel @Inject constructor(
     suspend fun logout() = sessions.clearSession()
 
     fun unreadNoticeCnt() {
-        viewModelScope.launch {
-            if(sessions.isLoggedIn()) {
-                noticeRepository.getNoticeUnreadCnt()
-            }
-        }
+        // Route의 복귀/스택 이벤트도 위 collectLatest 경로에 합쳐 동시 GET의 응답 역전을 줄인다.
+        noticeRepository.invalidateUnread()
     }
 }

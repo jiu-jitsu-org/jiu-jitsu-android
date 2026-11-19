@@ -3,8 +3,6 @@ package kr.bjj_oss.data.repository.impl
 import kr.bjj_oss.data.api.UserService
 import kr.bjj_oss.data.api.common.mapEnvelope
 import kr.bjj_oss.data.api.common.safeApiCall
-import kr.bjj_oss.data.api.common.toAppResult
-import kr.bjj_oss.data.model.dto.request.AppInfoRequest
 import kr.bjj_oss.data.model.dto.request.SignupRequest
 import kr.bjj_oss.data.model.dto.request.UpdateProfileRequest
 import kr.bjj_oss.data.model.dto.response.toInfo
@@ -57,18 +55,4 @@ internal class UserRepositoryImpl @Inject constructor(
         safeApiCall { userService.checkNickname(nickname) }
             .mapEnvelope { isAvailable -> isAvailable }
 
-    override suspend fun appInfo(
-        fcmToken: String,
-        deviceId: String,
-        osVersion: String
-    ): AppResult<Boolean> =
-        safeApiCall {
-            userService.appInfo(
-                AppInfoRequest(
-                    fcmToken = fcmToken,
-                    deviceId = deviceId,
-                    osVersion = osVersion,
-                )
-            )
-        }.toAppResult { success -> success }
 }

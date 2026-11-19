@@ -23,6 +23,9 @@ import kr.bjj_oss.webview.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Reusable container for the trusted frontend. App supplies its native login/signup composition. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -42,8 +45,21 @@ fun WebContentRoute(
     notificationPath: String? = null,
     myCommunityPath: String? = null,
     onCloseInitialSubview: (() -> Unit)? = null,
+    // 요청 ID와 경로가 함께 있어 같은 콘텐츠를 나중에 다시 누른 이벤트도 구별할 수 있다.
+    pushRequest: String? = null,
+    onPushConsumed: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val hasUnread by model.hasUnread.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, model) {
+        // SDK가 백그라운드 알림을 직접 표시하면 Service 수신 신호가 없으므로 복귀 때 재조회한다.
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) model.unreadNoticeCnt()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val scope = rememberCoroutineScope()
     val policy = remember(model.origin) { runCatching { WebUrlPolicy(model.origin, model.debuggingEnabled) }.getOrNull() }
     if (policy == null) {
@@ -104,6 +120,16 @@ fun WebContentRoute(
         )
     }
     SideEffect { controller = host }
+    val consumePush by rememberUpdatedState(onPushConsumed)
+    val pushPath = pushRequest?.substringAfter('|', "")
+    val pushReady = !host.preparing && !host.preparationFailed && !host.loginVisible &&
+        host.surface == null && host.fileRequest == null && host.top?.backGuard != true
+    LaunchedEffect(host, pushRequest, pushReady, host.entries.size) {
+        // 성공적으로 웹 스택에 반영한 이후에만 Activity의 pending 입력을 제거한다.
+        if (pushRequest != null && pushPath != null && pushReady && host.openPushDetail(pushPath)) {
+            consumePush(pushRequest)
+        }
+    }
     val fullscreen = host.entries.size > 1 || host.loginVisible
     val updateFullscreen by rememberUpdatedState(onFullscreenChanged)
     LaunchedEffect(fullscreen) { updateFullscreen(fullscreen) }
@@ -114,7 +140,8 @@ fun WebContentRoute(
             if (first) { first = false; host.prepare() } else host.sessionChanged(model.token())
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(host.entries.size) {
+        // 알림함/상세에서 돌아오면 웹·서버가 반영한 읽음 상태를 다시 조회한다.
         model.unreadNoticeCnt()
     }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -154,6 +181,7 @@ fun WebContentRoute(
                                         (entry.page.failed || !entry.page.backGuard) && host.surface == null,
                                     notificationsEnabled = policy.resolveScreenPath(notificationPath) != null,
                                     profileEnabled = policy.resolveScreenPath(myCommunityPath) != null,
+                                    hasUnread = hasUnread,
                                     onTabSelected = { tab ->
                                         val path = when (tab) {
                                             WebRootTab.Feed -> "/"

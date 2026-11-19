@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "123456789012",
-    "project_id": "jiu-jitsu-debug",
-    "storage_bucket": "jiu-jitsu-debug.appspot.com"
+    "project_number": "711064542737",
+    "project_id": "oss-bjj-dev",
+    "storage_bucket": "oss-bjj-dev.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:123456789012:android:debug0000000000",
+        "mobilesdk_app_id": "1:711064542737:android:7ed80344956e1bec58dbb0",
         "android_client_info": {
           "package_name": "kr.bjj_oss"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "debug-api-key"
+          "current_key": "AIzaSyDlKkjCtufi7wGaEef_MeHSlAJin1wJVZY"
         }
       ],
       "services": {

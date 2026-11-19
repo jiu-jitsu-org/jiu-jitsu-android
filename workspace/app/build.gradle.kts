@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.jjs.android.compose.application)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.secrets)
+    // 플러그인은 debug/release 소스셋의 google-services.json을 자동 선택한다.
     alias(libs.plugins.gms)
 }
 
@@ -67,6 +68,8 @@ dependencies {
     implementation(projects.core.ui)
     implementation(projects.core.data)
     implementation(projects.core.model)
+    // 푸시 목적지도 공통 WebView URL 정책을 재사용한다.
+    implementation(projects.core.webview)
     implementation(projects.feature.login)
     implementation(projects.feature.nickname)
     implementation(projects.feature.profile)
@@ -89,6 +92,8 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    // 프로세스 종료 후에도 네트워크 복구 시 토큰 등록/폐기를 재시도한다.
+    implementation(libs.androidx.work.runtime.ktx)
 
     implementation(libs.kakao.user)
 

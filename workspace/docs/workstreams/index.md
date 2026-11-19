@@ -22,3 +22,5 @@ Workstream documents track large, multi-change efforts that cannot be safely com
 ## 구현 반영 / 검증 대기
 
 - [OPEN_SUBVIEW 네이티브 상단 바](web-subview-native-chrome.md): 코드 반영 — 기존 부모 보존 스택 확장, 네이티브 상단 바와 뒤로가기 정책. 사용자 요청에 따라 테스트·작업 검토 미실행.
+
+- [FCM 수신·알림·클릭](fcm-push.md): Android 구현/단위 검증 완료, 실제 발송·기기 연동 검증 대기.

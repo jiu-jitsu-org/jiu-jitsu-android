@@ -9,8 +9,8 @@ data class NoticeUnreadCountResponse(
     override val success: Boolean?,
     override val code: String?,
     override val message: String?,
-    override val data: Int?
-) : ApiResponse<Int?>
+    override val data: Long?
+) : ApiResponse<Long?>
 
 @JsonClass(generateAdapter = true)
 data class NoticeResponseData(

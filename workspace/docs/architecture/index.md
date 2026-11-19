@@ -13,7 +13,7 @@ The data layer is the source of truth for application data. UI events flow downw
 | `:app` | Application entry point, `MainActivity`, app-level navigation, splash flow, Firebase Messaging |
 | `:core:model` | Framework-independent application models, commands, and stable operation results |
 | `:core:ui` | Theme, reusable Compose components, shared async UI state, visual mappings, centralized route definitions |
-| `:core:data` | Repository APIs/implementations, Retrofit services, DTO mapping, session state, secure preferences, network/Hilt setup |
+| `:core:data` | Repository APIs/implementations, Retrofit services, DTO mapping, session state, secure preferences, push registration lifecycle, network/Hilt setup |
 | `:core:domain` | Framework-independent validation and reusable business transformations |
 | `:core:webview` | Shared WebView runtime, URL policy, bridge contracts, document lifecycle |
 | `:feature:web` | Web screen stack, auth orchestration, native dialog/sheet/chooser/share |

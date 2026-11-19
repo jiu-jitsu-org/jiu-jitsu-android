@@ -1,13 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- 설치 식별자/암호화 토큰/폐기 대기는 새 기기로 복원하지 않는다. -->
+    <exclude domain="file" path="datastore/push_registration.preferences_pb" />
+    <!-- 새 설치에서는 OS 권한 요청 이력도 새로 시작한다. -->
+    <exclude domain="sharedpref" path="push_permission.xml" />
 </full-backup-content>
