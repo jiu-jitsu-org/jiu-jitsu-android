@@ -1,6 +1,5 @@
 package kr.bjj_oss.webview
 
-import android.util.Log
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -12,6 +11,8 @@ sealed interface WebMessage {
     data class Open(val url: String, val title: String?, val presentation: String) : WebMessage
     data object Close : WebMessage
     data class BackGuard(val enabled: Boolean) : WebMessage
+    /** iOS와 동일한 웹 시트 계약. ACK/인증 메시지 종류는 추가하지 않는다. */
+    data class SheetOpen(val open: Boolean) : WebMessage
     data class Confirm(val request: ConfirmRequest) : WebMessage
     data class Select(val request: SelectRequest) : WebMessage
     data class Share(val url: String, val title: String?) : WebMessage
@@ -65,13 +66,17 @@ object BridgeCodec {
         val obj = json.parseToJsonElement(raw).jsonObject
         val type = obj.requiredString("type")
         val p = obj["payload"]?.jsonObject ?: JsonObject(emptyMap())
-        Log.d("@@@@@@@@" , "BridgeCodex >> $type >> $p" )
+        // 디코더는 순수 계약 처리다. 토큰/개인정보가 들어올 수 있는 payload를 로그로 남기지 않는다.
         when (type) {
             "WEBVIEW_READY" -> WebMessage.Ready
             "AUTH_LOGIN_PROMPT", "AUTH_LOGIN_MODAL" -> WebMessage.Login(type == "AUTH_LOGIN_PROMPT", p.optionalString("reason"))
             "AUTH_LOGOUT_REQUEST" -> WebMessage.Logout
             "AUTH_TOKEN_REFRESH_REQUEST" -> WebMessage.Refresh
             "CLOSE_SUBVIEW" -> WebMessage.Close
+            // 문자열 "true", 숫자, 누락은 false. JSON Boolean만 열린 시트로 인정한다.
+            "SET_SHEET_OPEN" -> WebMessage.SheetOpen((p["open"] as? JsonPrimitive)?.let {
+                !it.isString && it.booleanOrNull == true
+            } == true)
             "BACK_GUARD" -> WebMessage.BackGuard(p.getValue("enabled").jsonPrimitive.let {
                 require(!it.isString); requireNotNull(it.booleanOrNull)
             })

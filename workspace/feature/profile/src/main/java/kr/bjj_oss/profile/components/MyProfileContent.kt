@@ -42,6 +42,7 @@ import kr.bjj_oss.ui.theme.Blue500
 import kr.bjj_oss.ui.theme.CoolGray200
 import kr.bjj_oss.ui.theme.White
 import kr.bjj_oss.ui.theme.WhiteOpacity80
+import kr.bjj_oss.ui.components.TabRootScroll
 
 @Composable
 fun MyProfileContent(
@@ -67,6 +68,8 @@ fun MyProfileContent(
     onBeginOrder: () -> Unit,
     onChrome: (Boolean) -> Unit,
     onBack: (() -> Unit)? = null,
+    active: Boolean = true,
+    onRootScroll: (TabRootScroll) -> Unit = {},
 ) {
     val belt = state.community?.beltRank
     val background by animateColorAsState(
@@ -79,7 +82,21 @@ fun MyProfileContent(
     val foreground = if (background.luminance() > 0.45f) Color(0xFF242830) else White
     val list = rememberLazyListState()
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
-    LaunchedEffect(scrolled, background) { onChrome(scrolled || background.luminance() > 0.45f) }
+    LaunchedEffect(scrolled, background, active) { if (active) onChrome(scrolled || background.luminance() > 0.45f) }
+    val density = LocalDensity.current
+    val reportScroll by rememberUpdatedState(onRootScroll)
+    val itemSizes = remember(list, density) { mutableMapOf<Int, Int>() }
+    LaunchedEffect(list, active, density) {
+        if (!active) return@LaunchedEffect
+        // MY는 가변 높이 항목이므로 index를 dp로 간주하지 않는다. 측정한 항목 높이를 누적한다.
+        // 이 화면에는 프로그램 맨 위로 명령이 없어서 isScrollInProgress는 드래그/관성 입력이다.
+        snapshotFlow { Triple(list.layoutInfo, list.firstVisibleItemScrollOffset, list.isScrollInProgress) }
+            .collect { (layout, firstOffset, user) ->
+                layout.visibleItemsInfo.forEach { itemSizes[it.index] = it.size }
+                val before = (0 until list.firstVisibleItemIndex).sumOf { itemSizes[it] ?: 0 }
+                reportScroll(TabRootScroll((before + firstOffset) / density.density, Float.MAX_VALUE, user))
+            }
+    }
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val statusTop = maxOf(statusBarHeight, padding.calculateTopPadding())
     var appBarHeightPx by remember { mutableIntStateOf(0) }

@@ -18,4 +18,9 @@
     <string name="common_competition_info">대회 정보</string>
 
     <string name="nav_community">커뮤니티</string>
+    <!-- iOS 도크 라벨과 접근성 설명. MY는 마이페이지를 의미한다. -->
+    <string name="dock_home">홈</string>
+    <string name="dock_competition">대회</string>
+    <string name="dock_my">MY</string>
+    <string name="dock_scroll_to_top">맨 위로</string>
 </resources>

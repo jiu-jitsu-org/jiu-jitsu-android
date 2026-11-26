@@ -41,6 +41,8 @@ class WebViewPage(
     var backGuard by mutableStateOf(false); private set
     var canGoBack by mutableStateOf(false); private set
     var currentUrl by mutableStateOf(initialUrl); private set
+    var sheetOpen by mutableStateOf(false); private set
+    private var lastScrollToTopToken: Long = 0
     private val handler = Handler(Looper.getMainLooper())
     private var readyBinding = false
     // 웹 READY 검사 도중 pageFinished가 도착해도 보조 초기화 기회를 잃지 않도록 보관한다.
@@ -51,7 +53,9 @@ class WebViewPage(
     private var loaded = false
     private var visible = true
     private var bottomContentInset: Int? = null
-    val view = WebView(context)
+    private var deviceBottomInset: Int = 0
+    private val scrollView = RootScrollWebView(context)
+    val view: WebView get() = scrollView
 
     init {
         require(policy.isTrustedDocument(initialUrl))
@@ -74,6 +78,7 @@ class WebViewPage(
         }
         view.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) applyBottomContentInset()
+            scrollView.reportPosition()
         }
         if (bridgeEnabled) view.addJavascriptInterface(Transport(), "AppBridge")
         view.webChromeClient = object : WebChromeClient() {
@@ -164,6 +169,27 @@ class WebViewPage(
         applyBottomContentInset()
     }
 
+    /** 보고 대상은 현재 루트만 연결한다. 상세/비활성 문서는 도크 방향을 변경하지 않는다. */
+    fun reportRootScroll(callback: ((Float, Float, Boolean) -> Unit)?) {
+        // 도크 숨김/맨 위로를 위한 위치 보고만 수행한다. 글래스용 재렌더링은 연결하지 않는다.
+        scrollView.report = callback
+        if (callback != null) scrollView.reportPosition()
+    }
+
+    /** 루트는 네이티브 헤더 아래라 top=0. 기기 영역 B와 도크 예약 R을 합산하지 않는다. */
+    fun setDeviceBottomInset(pixels: Int) {
+        if (deviceBottomInset == pixels.coerceAtLeast(0)) return
+        deviceBottomInset = pixels.coerceAtLeast(0)
+        applyBottomContentInset()
+    }
+
+    /** 매번 증가하는 명령 번호를 소비한다. 탭 재선택은 문서 reload/refresh가 아니다. */
+    fun scrollToTop(token: Long) {
+        if (token == 0L || token == lastScrollToTopToken) return
+        lastScrollToTopToken = token
+        if (!disposed && !rendererGone && !failed) scrollView.scrollToDocumentTop()
+    }
+
     private fun applyBottomContentInset() {
         val inset = bottomContentInset ?: return
         if (view.width == 0 || !isCurrent(document.generation) || failed) return
@@ -179,6 +205,11 @@ class WebViewPage(
                 document.body.appendChild(spacer);
             }
             const height = ${inset} * window.innerWidth / ${view.width};
+            // 도크 예약 높이와 기기 safe-area는 서로 다른 값이다. 웹 FAB는 전자를 사용할 수 있다.
+            document.documentElement.style.setProperty('--app-tab-bar-reserved-height', height + 'px');
+            document.documentElement.style.setProperty('--app-safe-area-inset-top', '0px');
+            document.documentElement.style.setProperty('--app-safe-area-inset-bottom',
+                (${deviceBottomInset} * window.innerWidth / ${view.width}) + 'px');
             spacer.style.cssText = 'display:block!important;clear:both!important;flex-shrink:0!important;' +
                 'pointer-events:none!important;height:' + height + 'px!important;min-height:' + height + 'px!important;';
         })();""".trimIndent(), null)
@@ -225,6 +256,7 @@ class WebViewPage(
     fun setVisible(value: Boolean, resumed: Boolean) {
         if (disposed || rendererGone) return
         visible = value
+        if (!value) sheetOpen = false
         view.visibility = if (value) View.VISIBLE else View.GONE
         if (value && resumed) view.onResume() else view.onPause()
     }
@@ -232,6 +264,7 @@ class WebViewPage(
     fun destroy() {
         if (disposed) return
         disposed = true
+        scrollView.clearScrollReporting()
         onDocumentEnded(this)
         document.destroy()
         handler.removeCallbacksAndMessages(null)
@@ -245,6 +278,7 @@ class WebViewPage(
     }
 
     private fun endDocument() {
+        sheetOpen = false
         onDocumentEnded(this)
         document.start()
         backGuard = false
@@ -314,6 +348,10 @@ class WebViewPage(
                     if (message is WebMessage.BackGuard) {
                         document.backGuard = message.enabled
                         backGuard = message.enabled
+                    }
+                    if (message is WebMessage.SheetOpen) {
+                        // 숨은 문서의 늦은 메시지로 도크가 영구히 숨지 않게 한다.
+                        sheetOpen = visible && message.open
                     }
                     onMessage(this@WebViewPage, generation, message)
                 }

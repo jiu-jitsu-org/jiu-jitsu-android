@@ -43,6 +43,24 @@ This repository contains a native Android client for a Jiu-Jitsu profile and com
 
 See [MY profile behavior and verification](my-profile.md). Device/UI tests are reserved for the user.
 
+### Main navigation
+
+- Main tabs are Home / Competition / MY (`홈` / `대회` / `MY`), rendered as a floating capsule over content.
+- Home uses a basic translucent dock material; the experimental WebView backdrop capture was rolled
+  back by user request. Native tabs keep their current glass material. No scroll-driven background
+  bitmap capture is performed.
+- Competition is intentionally blank. It has its own feature module, Route, Screen, and serializable
+  destination; it does not fetch or imply competition data.
+- Tab changes retain the live Home WebView/DOM and MY scroll state. Home reselection scrolls to top
+  without reloading; MY reselection does not refresh or scroll. Guest MY entry remains allowed.
+- User scrolling down hides the dock; scrolling up by 8dp shows it. At <=44dp the dock is shown.
+  Home at >400dp offers a fourth scroll-to-top action, or a circle when the dock is hidden.
+  MY never offers scroll-to-top. Detail/edit screens and an active web sheet suppress the dock.
+- Content-end reservation remains stable while the dock slides. Android system navigation regions
+  stay protected; compact widths and large text adapt the dock dimensions.
+
+See [Android floating dock implementation and verification](../workstreams/bottom-navigation.md).
+
 ### Device registration
 
 - Register the current installation's FCM token for a signed-in account when OS/channel notifications are enabled.
@@ -97,7 +115,7 @@ A user-facing change is complete only when its acceptance criteria are met and t
 
 ## Settings
 
-- The main settings tab groups notifications, legal links, app version, and account actions.
+- Settings opens from the MY header action and groups notifications, legal links, app version, and account actions. It is a detail destination; the floating dock is hidden.
 - Notifications and withdrawal are visible only for an authenticated session. The account action
   reads Login for guests and Logout for signed-in users.
 - Login opens the existing native login flow. Logout uses the shared session boundary to attempt server logout,

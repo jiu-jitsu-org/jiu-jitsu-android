@@ -33,6 +33,7 @@ include(":feature:login")
 include(":feature:nickname")
 include(":feature:profile")
 include(":feature:setting")
+include(":feature:competition")
 
 include(":core:webview")
 include(":feature:web")

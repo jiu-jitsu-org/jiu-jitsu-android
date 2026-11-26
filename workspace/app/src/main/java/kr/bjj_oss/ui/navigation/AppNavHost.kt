@@ -19,7 +19,6 @@ import kr.bjj_oss.profile.screen.ProfileCommunityDestination
 import kr.bjj_oss.nickname.screen.NickNameScreen
 import kr.bjj_oss.profile.screen.ModifyAcademyScreen
 import kr.bjj_oss.profile.screen.ModifyProfileScreen
-import kr.bjj_oss.profile.screen.ProfileScreen
 import kr.bjj_oss.profile.screen.ModifyCompetitionScreen
 import kr.bjj_oss.profile.screen.ModifyMyStyleScreen
 import kr.bjj_oss.BuildConfig
@@ -46,7 +45,6 @@ fun AppNavHost(
     nav: NavHostController,
     modifier: Modifier,
     padding: PaddingValues,
-    onWebFullscreenChanged: (Boolean) -> Unit,
     onStartupAuthenticated: () -> Unit,
     onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
     pendingPush: String? = null,
@@ -93,50 +91,13 @@ fun AppNavHost(
         }
         // Home
         navigation<HomeGraph>(startDestination = HomeScreen) {
-            composable<ProfileScreen> {
-                ProfileScreen(
-                    modifier = modifier,
-                    padding = padding,
-                    onAcademyClick = { academyName ->
-                        nav.navigate(ModifyAcademyScreen(academyName))
-                    },
-                    onMyStyleClick = { screenName ->
-                        nav.navigate(ModifyMyStyleScreen(screenName))
-                    },
-                    onCompetitionClick = { nav.navigate(ModifyCompetitionScreen) { launchSingleTop = true } },
-                    onNicknameClick = { nav.navigate(EditNicknameDestination(it)) { launchSingleTop = true } },
-                    onEditCompetition = { index, key -> nav.navigate(CompetitionEditorDestination(index, key)) { launchSingleTop = true } },
-                    onSettingsClick = { nav.navigate(SettingScreen) { launchSingleTop = true } },
-                    onCommunityClick = { nav.navigate(ProfileCommunityDestination) { launchSingleTop = true } },
-                    onLoginClick = { nav.navigate(LoginGraph) { launchSingleTop = true } },
-                    onHeaderAppearanceChanged = onProfileHeaderAppearanceChanged,
-                )
-            }
-
-            composable<HomeScreen>(
-                enterTransition = {
-                    // 스플래시에서 왔을 때는 앱 루트의 홈 슬라이드와 NavHost 전환을 겹치지 않는다.
-                    if (initialState.destination.hasRoute(SplashScreen::class)) {
-                        EnterTransition.None
-                    } else null
-                },
-            ) {
-                WebContentRoute(
-                    modifier = Modifier.fillMaxSize(),
-                    padding = padding,
-                    onFullscreenChanged = onWebFullscreenChanged,
-                    loginContent = { done -> WebLoginFlow(padding, done) },
-                    // TODO: 카테고리의 실제 상대 주소를 입력하세요: categoryPath = "/실제-경로"
-                    // 새 경로는 core:webview의 WebUrlPolicy와 계약 테스트에도 함께 등록해야 합니다.
-                    // 연결 전에는 카테고리 탭을 비활성화합니다. 피드는 기존 루트 "/"를 사용합니다.
-                    categoryPath = "/service-info",
-                    // 같은-origin 상대 경로만 전달한다. 실제 origin과 허용 경로는 웹 host가 검증한다.
-                    notificationPath = BuildConfig.COMMUNITY_NOTIFICATION_PATH,
-                    myCommunityPath = BuildConfig.COMMUNITY_ME_PATH,
-                    pushRequest = pendingPush,
-                    onPushConsumed = onPushConsumed,
-                )
-            }
+            // 실제 탭 본문은 MainTabHost에서 한 번 생성해 유지한다. NavHost는 목적지/상세 스택만 소유한다.
+            // 루트 목적지 전환에는 본문 페이드를 적용하지 않는다(도크의 선택 캡슐만 애니메이션).
+            composable<ProfileScreen>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) { }
+            composable<kr.bjj_oss.competition.navigation.CompetitionDestination>(
+                enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
+            ) { }
+            composable<HomeScreen>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) { }
 
             composable<SettingScreen> {
                 // 기존 설정 목적지를 설정 feature의 화면 진입점에 연결한다.

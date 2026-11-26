@@ -54,6 +54,8 @@ internal class WebHostController(
     private var initialSubviewClosed = false
     private var preparation: Job? = null
     private var surfaceTimeout: Job? = null
+    // 본문 보존은 비활성 문서에 화면 전환 권한을 주는 뜻이 아니다. Route가 표시 상태를 전달한다.
+    var active: Boolean = true
 
     fun prepare() {
         preparation?.cancel()
@@ -185,6 +187,15 @@ internal class WebHostController(
     private fun message(page: WebViewPage, generation: Long, message: WebMessage) {
         if (disposed) return
         val target = ReplyTarget(page, generation)
+        if (!active) {
+            when (message) {
+                is WebMessage.Login -> { target.send(NativeMessage.cancelled); return }
+                is WebMessage.Confirm -> { target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS)); return }
+                is WebMessage.Select -> { target.send(NativeMessage.select(message.request.requestId)); return }
+                is WebMessage.Open, WebMessage.Close, is WebMessage.Share -> return
+                else -> Unit // READY/세션 갱신은 보존된 문서의 기존 계약대로 처리한다.
+            }
+        }
         when (message) {
             WebMessage.Ready -> if (target.key !in refreshing && target.key !in lastTokens) {
                 scope.launch {
@@ -217,6 +228,7 @@ internal class WebHostController(
             is WebMessage.Open -> if (page == top && surface == null && !loginVisible) open(message.url, message.presentation, initializeOnFinished = true)
             WebMessage.Close -> close(page)
             is WebMessage.BackGuard -> Unit // Runtime updates this even before READY.
+            is WebMessage.SheetOpen -> Unit // Runtime owns/reset the document-scoped sheet state.
             is WebMessage.Confirm -> if (page.document.claim(message.request.requestId)) {
                 if (page != top || surface != null || loginVisible) target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS))
                 else showSurface(WebSurface.Confirm(target, message.request))

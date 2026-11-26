@@ -38,6 +38,7 @@ import kr.bjj_oss.profile.viewmodel.ProfileViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.io.File
+import kr.bjj_oss.ui.components.TabRootScroll
 
 @Serializable
 data class CompetitionEditorDestination(val originalIndex: Int = -1, val groupKey: String? = null)
@@ -60,14 +61,18 @@ fun ProfileScreen(
     onLoginClick: () -> Unit = {},
     onHeaderAppearanceChanged: (Boolean) -> Unit = {},
     onBackClick: (() -> Unit)? = null,
+    active: Boolean = true,
+    onRootScroll: (TabRootScroll) -> Unit = {},
+    onRootObscured: (Boolean) -> Unit = {},
 ) {
     val model = hiltViewModel<ProfileViewModel>()
     val state by model.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val owner = LocalLifecycleOwner.current
+    val currentlyActive by rememberUpdatedState(active)
     DisposableEffect(owner, model) {
         val observer =
-            LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) model.refresh() }
+            LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && currentlyActive) model.refresh() }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
@@ -81,6 +86,12 @@ fun ProfileScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var closingSheet by remember { mutableStateOf(false) }
+    // 탭 생성(미리 mount)과 실제 진입을 구분한다. MY 재선택은 active가 변하지 않아 재조회하지 않는다.
+    LaunchedEffect(active) { if (active) model.refresh() }
+    LaunchedEffect(active, sheet, cropUri, deleteGroup, state.imageOperation) {
+        onRootObscured(active && (sheet != null || cropUri != null || deleteGroup != null ||
+            state.imageOperation == ImageOperation.VERIFICATION))
+    }
 
     fun afterSheet(action: () -> Unit) {
         if (closingSheet) return
@@ -168,10 +179,14 @@ fun ProfileScreen(
         onSaveOrder = model::saveOrder,
         onBeginOrder = model::beginOrder,
         onChrome = onHeaderAppearanceChanged,
-        onBack = onBackClick
+        onBack = onBackClick,
+        active = active,
+        onRootScroll = onRootScroll,
     )
 
-    if (sheet != null) key(sheet) {
+    // Dialog는 별도 Window라 부모의 alpha/접근성 숨김만으로 가려지지 않는다.
+    // 푸시/외부 탐색으로 비활성화되면 표시만 중단하고, 복귀할 편집 상태는 유지한다.
+    if (active && sheet != null) key(sheet) {
         ModalBottomSheet(
             onDismissRequest = { sheet = null },
             sheetState = sheetState,
@@ -278,7 +293,7 @@ fun ProfileScreen(
     val pending =
         state.community?.competitions.orEmpty().competitionGroups().find { it.key == deleteGroup }
 
-    if (pending != null) AlertDialog(
+    if (active && pending != null) AlertDialog(
         onDismissRequest = { deleteGroup = null },
         title = { Text(stringResource(R.string.profile_competition_delete_title)) },
         text = {
@@ -300,12 +315,12 @@ fun ProfileScreen(
                 deleteGroup = null
             }) { Text(stringResource(R.string.profile_cancel)) }
         })
-    cropUri?.let { uri ->
+    if (active) cropUri?.let { uri ->
         ProfileCropDialog(uri, onCancel = { cropUri = null }, onCropped = { output ->
             cropUri = null; preview = output; model.uploadImage(output, false)
         })
     }
-    BackHandler(enabled = state.imageOperation == ImageOperation.VERIFICATION) {}
+    BackHandler(enabled = active && state.imageOperation == ImageOperation.VERIFICATION) {}
     if (state.imageOperation == ImageOperation.VERIFICATION) Box(
         Modifier
             .fillMaxSize()

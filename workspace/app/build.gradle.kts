@@ -74,6 +74,7 @@ dependencies {
     implementation(projects.feature.nickname)
     implementation(projects.feature.profile)
     implementation(projects.feature.setting)
+    implementation(projects.feature.competition)
     implementation(projects.feature.web)
 
     implementation(libs.androidx.core.ktx)

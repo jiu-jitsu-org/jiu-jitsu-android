@@ -175,3 +175,43 @@ origin/session preparation. Its optional `onCloseInitialSubview` callback return
 entry when the first pushed page closes. Nested children still close within the same retained web
 stack. Home callers leave this callback unset and keep their existing feed behavior. The MY detail
 has no bottom tabs. Runtime UI/web verification is reserved for the user.
+
+## Floating dock / root scroll (2026-11-19)
+
+- `WebContentRoute` accepts active-tab state, stable reserved height, scroll-to-top command tokens,
+  root scroll/sheet reporting, and a first-load completion callback. Inactive tabs keep their host,
+  pages, and DOM, with GONE/onPause, no Back handling, and no native surfaces displayed.
+- `RootScrollWebView` reports native document offset/range in px, including touch momentum; the
+  feature converts these values to dp. Explicit scroll-to-top is a native animated scroll, not reload.
+- `SET_SHEET_OPEN` with payload `{ "open": true }` is the additional iOS-spec inbound contract.
+  Only a JSON Boolean true opens it; missing/other types close it. No new ACK/capability negotiation
+  is introduced. `WebViewPage` resets this document-scoped state on navigation, failure, destruction,
+  renderer loss, and deactivation, so a missing close cannot permanently suppress the dock.
+- The root viewport extends behind the dock. Its document-end spacer reserves R even while the
+  dock is hidden. IME/web sheet changes the obscured space to zero. This is an Android DOM-based
+  alternative to WKWebView.obscuredContentInsets; nested CSS scroll containers need web acceptance.
+- CSS variables: `--app-tab-bar-reserved-height` is R; `--app-safe-area-inset-top` is zero below the
+  native header; `--app-safe-area-inset-bottom` is the overlapped Android navigation region B
+  (zero above the IME). Values are CSS px derived from actual WebView width. They are not additive
+  estimates of the same space. A fixed web FAB must consume the reserved-height variable in its
+  frontend layout; this Android change does not modify the separate frontend repository.
+- `[scrollToTopToken]` is consumed once per page. Recreating a document consumes the current token
+  without reloading it. The current native-scroll implementation targets document scrolling, not
+  arbitrary nested DOM scrollers. Live DOM retention ends with Activity/process destruction.
+
+See [dock implementation, platform decisions, and acceptance](../workstreams/bottom-navigation.md).
+
+### Home 글래스 배경 추출 원복 (2026-11-19)
+
+Home WebView의 하단 software Bitmap 추출/배율·좌표 재배치/80ms 지연 갱신을 제거했다.
+스크롤·로드·레이아웃·READY에서 글래스 배경 갱신을 예약하지 않으며, `WebBackdropFrame`과
+`observeBottomBackdrop`/`onDockBackdrop` 계약도 삭제했다. WebView는 원래 하드웨어 렌더 경로로
+표시하고, 글래스 효과를 위해 `view.draw(Canvas)`를 별도로 호출하지 않는다.
+
+홈 도크는 실제 backdrop을 제공하지 않는 `null` 상태로 기본 반투명 배경을 사용한다. 네이티브
+탭의 GraphicsLayer 기반 글래스는 그대로 유지한다. 도크 숨김/맨 위로/탭 상태 보존/웹 시트/
+하단 예약 공간은 최초 Bottom Navigation 요청의 동작이므로 유지한다. `RootScrollWebView`의
+스크롤 보고에는 글래스 재렌더링 부수효과가 없다.
+
+별도 대안을 이 변경에서 구현하지 않았다. 현재 조사와 제약은
+[WebView 글래스 대안](../workstreams/home-webview-glass-alternatives.md)을 참고한다.

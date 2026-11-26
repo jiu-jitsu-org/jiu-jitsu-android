@@ -13,11 +13,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import kr.bjj_oss.ui.components.TabRootScroll
 import androidx.hilt.navigation.compose.hiltViewModel
 import kr.bjj_oss.webview.*
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +52,14 @@ fun WebContentRoute(
     // 요청 ID와 경로가 함께 있어 같은 콘텐츠를 나중에 다시 누른 이벤트도 구별할 수 있다.
     pushRequest: String? = null,
     onPushConsumed: (String) -> Unit = {},
+    // 유지된 비활성 탭은 WebView/DOM만 보존하고 입력·Back·모달 표시를 받지 않는다.
+    active: Boolean = true,
+    dockReservedHeight: Dp = 0.dp,
+    scrollToTopToken: Long = 0,
+    refreshHeaderToken: Long = 0,
+    onRootScroll: (TabRootScroll) -> Unit = {},
+    onRootSheetOpen: (Boolean) -> Unit = {},
+    onRootLoadFinished: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val hasUnread by model.hasUnread.collectAsState()
@@ -63,6 +75,7 @@ fun WebContentRoute(
     val scope = rememberCoroutineScope()
     val policy = remember(model.origin) { runCatching { WebUrlPolicy(model.origin, model.debuggingEnabled) }.getOrNull() }
     if (policy == null) {
+        LaunchedEffect(Unit) { onRootLoadFinished() }
         WebFailure(stringResource(R.string.web_configuration_missing), {}, modifier.padding(padding))
         return
     }
@@ -119,10 +132,10 @@ fun WebContentRoute(
             },
         )
     }
-    SideEffect { controller = host }
+    SideEffect { controller = host; host.active = active }
     val consumePush by rememberUpdatedState(onPushConsumed)
     val pushPath = pushRequest?.substringAfter('|', "")
-    val pushReady = !host.preparing && !host.preparationFailed && !host.loginVisible &&
+    val pushReady = active && !host.preparing && !host.preparationFailed && !host.loginVisible &&
         host.surface == null && host.fileRequest == null && host.top?.backGuard != true
     LaunchedEffect(host, pushRequest, pushReady, host.entries.size) {
         // 성공적으로 웹 스택에 반영한 이후에만 Activity의 pending 입력을 제거한다.
@@ -132,7 +145,7 @@ fun WebContentRoute(
     }
     val fullscreen = host.entries.size > 1 || host.loginVisible
     val updateFullscreen by rememberUpdatedState(onFullscreenChanged)
-    LaunchedEffect(fullscreen) { updateFullscreen(fullscreen) }
+    LaunchedEffect(fullscreen, active) { updateFullscreen(active && fullscreen) }
     DisposableEffect(host) { onDispose { host.destroy(); updateFullscreen(false) } }
     LaunchedEffect(host) {
         var first = true
@@ -146,6 +159,37 @@ fun WebContentRoute(
     }
     val keyboard = LocalSoftwareKeyboardController.current
     val imeVisible = WindowInsets.isImeVisible
+    val density = LocalDensity.current
+    val rootPage = host.entries.firstOrNull()?.page
+    val rootSheet = rootPage?.sheetOpen == true
+    val deviceBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val reportScroll by rememberUpdatedState(onRootScroll)
+    val reportSheet by rememberUpdatedState(onRootSheetOpen)
+    val reportLoaded by rememberUpdatedState(onRootLoadFinished)
+    LaunchedEffect(active, refreshHeaderToken) { if (active || refreshHeaderToken > 0) model.unreadNoticeCnt() }
+    LaunchedEffect(host.preparing, host.preparationFailed, rootPage?.loading) {
+        if (!host.preparing && (host.preparationFailed || rootPage?.loading == false)) reportLoaded()
+    }
+    LaunchedEffect(rootSheet, active) { reportSheet(active && rootSheet) }
+    DisposableEffect(rootPage, active, density) {
+        if (active) rootPage?.reportRootScroll { offset, max, user ->
+            reportScroll(TabRootScroll(offset / density.density, max / density.density, user))
+        }
+        onDispose { rootPage?.reportRootScroll(null) }
+    }
+    LaunchedEffect(rootPage, active, fullscreen, scrollToTopToken) {
+        if (active && !fullscreen && !rootSheet) rootPage?.scrollToTop(scrollToTopToken)
+    }
+    // 도크가 스크롤로 숨겨져도 예약 공간은 고정. 웹 시트/IME만 예외로 0을 전달한다.
+    // 본문 viewport는 도크 뒤까지 유지하고 마지막 콘텐츠만 DOM 끝 여백으로 보호한다.
+    LaunchedEffect(rootPage, dockReservedHeight, imeVisible, rootSheet, deviceBottom, density) {
+        rootPage?.setBottomContentInset(with(density) {
+            if (imeVisible || rootSheet) 0 else dockReservedHeight.roundToPx()
+        })
+        rootPage?.setDeviceBottomInset(with(density) {
+            if (imeVisible || dockReservedHeight == 0.dp) 0 else deviceBottom.roundToPx()
+        })
+    }
     // 상단 버튼과 시스템 Back을 같은 경로로 연결한다. 표면/로그인을 먼저 닫고,
     // 일반 웹 입력 중에는 IME만 숨긴 뒤 다음 Back에서 guard/히스토리/pop을 판단한다.
     val onBack: () -> Unit = {
@@ -153,20 +197,22 @@ fun WebContentRoute(
         else if (imeVisible) keyboard?.hide()
         else host.back()
     }
-    BackHandler(enabled = host.canHandleBack() || imeVisible, onBack = onBack)
+    BackHandler(enabled = active && (host.canHandleBack() || imeVisible), onBack = onBack)
 
     Box(modifier) {
         Surface(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             Box(Modifier.fillMaxSize()) {
                 host.entries.forEachIndexed { index, entry ->
                     key(entry.page.document.id) {
-                        val visible = index == host.entries.lastIndex && !host.loginVisible
+                        val visible = active && index == host.entries.lastIndex && !host.loginVisible
                         // 모든 entry를 composition에 유지해야 AndroidView가 재생성되지 않는다.
                         // 부모는 그리기/접근성에서 제외하고 실제 WebView는 GONE/onPause 처리한다.
                         // 루트의 헤더 공간은 entry에 귀속시켜 자식 진입 시 제거하지 않는다.
-                        val visibilityModifier = if (visible) Modifier else Modifier
-                            .graphicsLayer { alpha = 0f }
-                            .clearAndSetSemantics { }
+                        // 표시 상태가 바뀌어도 modifier 노드를 추가/제거하지 않는다.
+                        // WebPageView의 composition도 고정해 부모/비활성 탭의 런타임을 보존한다.
+                        val visibilityModifier = Modifier
+                            .graphicsLayer { alpha = if (visible) 1f else 0f }
+                            .semantics { if (!visible) hideFromAccessibility() }
                         Column(Modifier.fillMaxSize().then(visibilityModifier)) {
                             if (index == 0) {
                                 // 사용자에게는 entries.size == 1 && !loginVisible일 때만 보인다.
@@ -218,9 +264,9 @@ fun WebContentRoute(
                 if (host.preparationFailed) WebFailure(stringResource(R.string.web_load_failed), host::prepare)
             }
         }
-        if (host.loginVisible) Surface(Modifier.fillMaxSize()) { loginContent(host::completeLogin) }
+        if (active && host.loginVisible) Surface(Modifier.fillMaxSize()) { loginContent(host::completeLogin) }
     }
-    WebNativeSurfaces(host)
+    if (active) WebNativeSurfaces(host)
 }
 
 @Composable

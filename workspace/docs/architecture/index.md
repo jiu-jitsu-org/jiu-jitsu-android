@@ -20,10 +20,16 @@ The data layer is the source of truth for application data. UI events flow downw
 | `:feature:login` | Social login UI and signup agreement flow |
 | `:feature:nickname` | Nickname validation, duplication check, signup completion |
 | `:feature:profile` | Community-profile display and editing |
+| `:feature:competition` | Competition tab navigation API and intentionally blank Route/Screen scaffold |
 | `:feature:setting` | Settings and native notification UI, observed session state, local logout, and temporary legal/account links |
 | `build-logic` | Shared Gradle convention plugins |
 
 Current module declarations are in [`settings.gradle.kts`](../../settings.gradle.kts).
+
+Main tab composition/lifetime is owned by `app/.../ui/navigation/MainTabHost.kt`; the root NavHost
+owns destination/back-stack entries and detail navigation. `TabDockController` owns scroll/visibility
+policy. `core:ui` only renders the dock and exposes presentation events; it does not own a NavController.
+See [floating dock](../workstreams/bottom-navigation.md).
 
 ## Current Runtime Shape
 

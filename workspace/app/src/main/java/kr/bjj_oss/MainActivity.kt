@@ -19,8 +19,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
@@ -40,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -64,8 +62,20 @@ import kr.bjj_oss.ui.belt.rememberWindowFold
 import kr.bjj_oss.ui.belt.selectBeltGreeting
 import kr.bjj_oss.ui.insets.StatusBarBackground
 import kr.bjj_oss.ui.components.MainBottomNavigationBar
+import kr.bjj_oss.ui.components.DockTab
+import kr.bjj_oss.ui.components.DockScrollToTop
+import kr.bjj_oss.ui.navigation.TabDockController
+import kr.bjj_oss.ui.navigation.MainTabHost
+import kr.bjj_oss.ui.navigation.selectMainTab
+import kr.bjj_oss.competition.navigation.CompetitionDestination
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableLongStateOf
 import kr.bjj_oss.ui.navigation.AppNavHost
-import kr.bjj_oss.ui.routes.SettingScreen
 import kr.bjj_oss.ui.routes.HomeGraph
 import kr.bjj_oss.ui.routes.LoginGraph
 import kr.bjj_oss.ui.routes.SplashScreen
@@ -75,7 +85,6 @@ import kr.bjj_oss.ui.routes.ModifyProfileScreen
 import kr.bjj_oss.ui.routes.HomeScreen
 import kr.bjj_oss.ui.routes.NickNameScreen
 import kr.bjj_oss.ui.theme.JiuJitsuPjtTheme
-import kr.bjj_oss.ui.theme.White
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -133,9 +142,13 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     // 홈을 먼저 구성하므로 인사가 보이는 동안에는 뒤로가기가 그 홈에 전달되지 않게 한다.
     BackHandler(enabled = greetingVisible) {}
     var webFullscreen by remember { mutableStateOf(false) }
-    val mainBottomNavItems = listOf(HomeScreen, ProfileScreen, SettingScreen)
-
-    val bottomBarDestinations = remember { setOf(HomeGraph::class) }
+    // 경로/딥링크/로그인 복귀도 같은 선택 상태로 수렴한다. 도크 클릭에서만 초기화하지 않는다.
+    var savedTab by rememberSaveable { mutableStateOf(DockTab.Home.name) }
+    val dock = remember { TabDockController(DockTab.valueOf(savedTab)) }
+    var mainMounted by rememberSaveable { mutableStateOf(false) }
+    var homeScrollToken by remember { mutableLongStateOf(0L) }
+    var headerRefreshToken by remember { mutableLongStateOf(0L) }
+    var profileObscured by remember { mutableStateOf(false) }
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
     val pendingPush by pushNavigation.pending.collectAsState()
@@ -176,16 +189,39 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
         }
     }
 
-    val showBottomBar = destination?.hierarchy?.any { node ->
-        bottomBarDestinations.any { route -> node.hasRoute(route) }
-    } == true && !webFullscreen
+    val rootDestination = destination?.let {
+        it.hasRoute(HomeScreen::class) || it.hasRoute(ProfileScreen::class) || it.hasRoute(CompetitionDestination::class)
+    } == true
+    val homeWebFullscreen = webFullscreen && destination?.hasRoute(HomeScreen::class) == true
+    SideEffect {
+        if (homeReady) mainMounted = true
+        when {
+            destination?.hasRoute(HomeScreen::class) == true -> dock.select(DockTab.Home)
+            destination?.hasRoute(CompetitionDestination::class) == true -> dock.select(DockTab.Competition)
+            destination?.hasRoute(ProfileScreen::class) == true -> dock.select(DockTab.My)
+        }
+        savedTab = dock.selected.name
+        dock.updateRootVisibility(rootDestination && !homeWebFullscreen && !profileObscured)
+    }
+    val density = LocalDensity.current
+    val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // iOS의 B-17은 홈 인디케이터 전용 보정이다. Android는 버튼/제스처 영역 위로 8dp 보호한다.
+    val dockBottomGap = navigationBottom + 8.dp
+    val dockHeight = maxOf(54.dp, with(density) { MaterialTheme.typography.headlineSmall.fontSize.toDp() * 1.25f + 38.dp }) + 8.dp
+    val reservedHeight = dockBottomGap + dockHeight + 4.dp
+    val circleBottom = maxOf(reservedHeight - 48.dp, navigationBottom + 4.dp)
+    val nativeBackdropLayer = rememberGraphicsLayer()
+    // 홈은 WebView 배경 추출을 원복해 실제 backdrop을 제공하지 않는다.
+    // null이면 도크가 기본 반투명 재질을 사용한다. 네이티브 탭의 기존 유리 효과는 유지한다.
+    val backdrop = if (dock.selected == DockTab.Home) null else nativeBackdropLayer
+    val scrollToTop: () -> Unit = { if (dock.selected == DockTab.Home && dock.rootInFront) homeScrollToken++ }
 
     var profileDarkIcons by remember { mutableStateOf(false) }
     val isProfile = destination?.hasRoute(ProfileScreen::class) == true || destination?.hasRoute(
         ModifyProfileScreen::class
     ) == true
     val destinationEdge = rememberEdgeBehavior(destination)
-    val edge = if (webFullscreen) EdgeBehavior.PadSystemBars else destinationEdge
+    val edge = if (homeWebFullscreen) EdgeBehavior.PadSystemBars else destinationEdge
 
     // (선택) 아이콘 밝기 정책: 예시로 배경이 밝은 홈탭에 어두운 아이콘, 컨텐츠가 어두운 상세에 밝은 아이콘
     val statusIconsDark = !greetingVisible && if (isProfile) profileDarkIcons else when (edge) {
@@ -228,40 +264,58 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                         clip = true
                     }
             } else Modifier
-            Scaffold(
-                modifier = homeLayer,
-                contentWindowInsets = contentInsets,
-                bottomBar = {
-                    AnimatedVisibility(
-                        visible = showBottomBar,
-                        enter = fadeIn(),
-                    ) {
-                        Surface(
-                            color = White,
-                            shadowElevation = 10.dp
-                        ) {
-                            MainBottomNavigationBar(
-                                navHostController = navController,
-                                navItems = mainBottomNavItems,
-                            )
-                        }
+            Box(homeLayer.clipToBounds()) {
+                Scaffold(
+                    contentWindowInsets = contentInsets,
+                ) { innerPadding ->
+                    Box(Modifier.fillMaxSize()) {
+                        if (mainMounted) MainTabHost(
+                            nav = navController, dock = dock, rootDestination = rootDestination,
+                            padding = innerPadding, reservedHeight = reservedHeight,
+                            greetingVisible = greetingVisible, homeScrollToken = homeScrollToken,
+                            headerRefreshToken = headerRefreshToken,
+                            onWebFullscreenChanged = { webFullscreen = it },
+                            onProfileObscured = { profileObscured = it },
+                            onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
+                            pendingPush = pendingPush, onPushConsumed = pushNavigation::consume,
+                            nativeBackdrop = nativeBackdropLayer,
+                        )
+                        AppNavHost(
+                            nav = navController,
+                            modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
+                            padding = innerPadding,
+                            onStartupAuthenticated = startGreeting,
+                            onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
+                            pendingPush = pendingPush, onPushConsumed = pushNavigation::consume,
+                        )
                     }
                 }
-            ) { innerPadding ->
-                AppNavHost(
-                    nav = navController,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .consumeWindowInsets(innerPadding),
-                    padding = innerPadding,
-                    onWebFullscreenChanged = { webFullscreen = it },
-                    onStartupAuthenticated = startGreeting,
-                    onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
-                    pendingPush = pendingPush,
-                    onPushConsumed = pushNavigation::consume,
+                // Scaffold.bottomBar 대신 본문 위에 겹친다. 스크롤로 숨겨져도 예약 높이는 바꾸지 않는다.
+                MainBottomNavigationBar(
+                    selectedTab = dock.selected, shown = dock.barShown, showsTopItem = dock.showsTopItem,
+                    onTabSelected = { tab ->
+                        if (tab == dock.selected) {
+                            // 대회는 빈 화면이라 명령 대상이 없다. MY 재선택은 의도적으로 아무 작업도 하지 않는다.
+                            if (tab == DockTab.Home) scrollToTop()
+                        } else {
+                            if (tab == DockTab.Competition) headerRefreshToken++
+                            navController.selectMainTab(tab)
+                        }
+                    },
+                    onScrollToTop = scrollToTop, backdrop = backdrop, bottomGap = dockBottomGap,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(bottom = dockBottomGap)
+                        .fillMaxWidth().height(dockHeight),
+                )
+                DockScrollToTop(
+                    shown = dock.circleShown, backdrop = backdrop, onClick = scrollToTop, bottomGap = circleBottom,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(end = 12.dp, bottom = circleBottom),
                 )
             }
-            if (webFullscreen && !greetingVisible) StatusBarBackground(color = Color.White)
+            if (homeWebFullscreen && !greetingVisible) StatusBarBackground(color = Color.White)
             if (greetingVisible) {
                 // 전환이 끝나기 전에 드러난 홈에 터치가 닿지 않도록 별도 입력 레이어에서 소비한다.
                 Box(Modifier

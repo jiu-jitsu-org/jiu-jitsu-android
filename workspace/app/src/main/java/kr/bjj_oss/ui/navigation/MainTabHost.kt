@@ -1,0 +1,130 @@
+package kr.bjj_oss.ui.navigation
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.unit.Dp
+import androidx.navigation.NavHostController
+import kr.bjj_oss.BuildConfig
+import kr.bjj_oss.competition.CompetitionRoute
+import kr.bjj_oss.nickname.EditNicknameDestination
+import kr.bjj_oss.profile.screen.CompetitionEditorDestination
+import kr.bjj_oss.profile.screen.ProfileCommunityDestination
+import kr.bjj_oss.profile.screen.ProfileScreen as ProfileTabScreen
+import kr.bjj_oss.ui.components.DockTab
+import kr.bjj_oss.ui.routes.*
+import kr.bjj_oss.web.WebContentRoute
+
+/**
+ * NavHost의 개별 destination 밖에서 탭 본문을 보유한다. 탭 이동/상세 push가 본문을 dispose하면
+ * WebView의 DOM·스크롤·입력과 MY 목록이 손실되므로 세 화면의 composition을 유지한다.
+ * Activity가 소유하며 프로세스 종료 후 DOM 복원까지 보장하지 않는다. 탭은 feature에 의존하지 않는다.
+ */
+@Composable
+fun MainTabHost(
+    nav: NavHostController,
+    dock: TabDockController,
+    rootDestination: Boolean,
+    padding: PaddingValues,
+    reservedHeight: Dp,
+    greetingVisible: Boolean,
+    homeScrollToken: Long,
+    headerRefreshToken: Long,
+    onWebFullscreenChanged: (Boolean) -> Unit,
+    onProfileObscured: (Boolean) -> Unit,
+    onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
+    pendingPush: String?,
+    onPushConsumed: (String) -> Unit,
+    nativeBackdrop: GraphicsLayer,
+) {
+    var homeLoaded by remember { mutableStateOf(false) }
+    val mounted = remember { mutableStateListOf(DockTab.Home) }
+    // 선택 탭은 즉시 mount하고, 홈 로딩(실패 포함)/인사가 끝나면 미방문 탭도 미리 만든다.
+    SideEffect {
+        if (dock.selected !in mounted) mounted.add(dock.selected)
+        if (homeLoaded && !greetingVisible) DockTab.entries.forEach { if (it !in mounted) mounted.add(it) }
+    }
+    // Android의 루트 Back은 홈으로 돌아간다. 비활성 WebView의 BackHandler는 등록하지 않는다.
+    BackHandler(rootDestination && dock.selected != DockTab.Home) { nav.selectMainTab(DockTab.Home) }
+    Box(Modifier.fillMaxSize()) {
+        DockTab.entries.filter { it in mounted }.forEach { tab ->
+            key(tab) {
+                val active = rootDestination && dock.selected == tab
+                // 투명도만으로는 Compose 클릭 영역이 남는다. 비활성 본문은 그리기/입력 좌표도
+                // 창 밖으로 옮기고 접근성을 제거한다. WebView는 별도로 GONE/onPause 처리한다.
+                // Modifier 노드 구조도 고정한다. 활성화 때 wrapper를 추가/제거하면 내부
+                // rememberLazyListState 등 보존 대상이 재생성될 수 있음을 기기에서 확인했다.
+                val visibility = Modifier.graphicsLayer {
+                    alpha = if (active) 1f else 0f
+                    translationX = if (active) 0f else size.width * 2f
+                }.semantics { if (!active) hideFromAccessibility() }
+                val nativeRecording = Modifier.drawWithContent {
+                    // 실제 네이티브 본문만 기록한다. 형제 WebView가 GONE으로 바뀌기 전의
+                    // 전환 프레임까지 GL functor가 섞이지 않도록 Scaffold 전체는 기록하지 않는다.
+                    if (tab != DockTab.Home && active) {
+                        nativeBackdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(nativeBackdrop)
+                    } else this@drawWithContent.drawContent()
+                }
+                Box(Modifier.fillMaxSize().then(visibility).then(nativeRecording)) {
+                    when (tab) {
+                        DockTab.Home -> WebContentRoute(
+                            // 비활성 탭의 레이아웃도 현재 탭(MY)의 Extend 정책에 따라 줄어들지 않게 한다.
+                            modifier = Modifier.fillMaxSize(), padding = if (dock.selected == DockTab.Home && rootDestination) padding
+                                else WindowInsets.statusBars.asPaddingValues(),
+                            active = active, dockReservedHeight = reservedHeight,
+                            scrollToTopToken = homeScrollToken, refreshHeaderToken = headerRefreshToken,
+                            onRootScroll = { dock.scroll(DockTab.Home, it) },
+                            onRootSheetOpen = { dock.sheet(DockTab.Home, it) },
+                            onRootLoadFinished = { homeLoaded = true },
+                            onFullscreenChanged = onWebFullscreenChanged,
+                            loginContent = { done -> WebLoginFlow(padding, done) },
+                            categoryPath = "/service-info",
+                            notificationPath = BuildConfig.COMMUNITY_NOTIFICATION_PATH,
+                            myCommunityPath = BuildConfig.COMMUNITY_ME_PATH,
+                            pushRequest = pendingPush, onPushConsumed = onPushConsumed,
+                        )
+                        DockTab.Competition -> CompetitionRoute(Modifier.fillMaxSize())
+                        DockTab.My -> ProfileTabScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            // 본문은 도크 뒤까지 그리되 스크롤 끝만 예약한다. 이미 포함한 B를 재가산하지 않는다.
+                            padding = PaddingValues(bottom = reservedHeight), active = active,
+                            onRootScroll = { dock.scroll(DockTab.My, it) },
+                            onRootObscured = onProfileObscured,
+                            onAcademyClick = { nav.navigate(ModifyAcademyScreen(it)) },
+                            onMyStyleClick = { nav.navigate(ModifyMyStyleScreen(it)) },
+                            onCompetitionClick = { nav.navigate(ModifyCompetitionScreen) { launchSingleTop = true } },
+                            onNicknameClick = { nav.navigate(EditNicknameDestination(it)) { launchSingleTop = true } },
+                            onEditCompetition = { index, key -> nav.navigate(CompetitionEditorDestination(index, key)) { launchSingleTop = true } },
+                            onSettingsClick = { nav.navigate(SettingScreen) { launchSingleTop = true } },
+                            onCommunityClick = { nav.navigate(ProfileCommunityDestination) { launchSingleTop = true } },
+                            onLoginClick = { nav.navigate(LoginGraph) { launchSingleTop = true } },
+                            onHeaderAppearanceChanged = onProfileHeaderAppearanceChanged,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 목적지만 바꾼다. 탭 화면은 MainTabHost가 유지하고 기존 Android 저장/복원 스택을 재사용한다. */
+fun NavHostController.selectMainTab(tab: DockTab) {
+    val target: Any = when (tab) {
+        DockTab.Home -> HomeScreen
+        DockTab.Competition -> kr.bjj_oss.competition.navigation.CompetitionDestination
+        DockTab.My -> ProfileScreen
+    }
+    navigate(target) {
+        popUpTo(HomeScreen) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}

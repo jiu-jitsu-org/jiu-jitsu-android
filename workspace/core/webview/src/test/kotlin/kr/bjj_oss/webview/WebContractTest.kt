@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WebContractTest {
+    @Test fun sheetOpenAcceptsOnlyJsonBooleanAndDefaultsClosed() {
+        assertEquals(WebMessage.SheetOpen(true), BridgeCodec.decode("""{"type":"SET_SHEET_OPEN","payload":{"open":true}}"""))
+        listOf("false", "null", "1", "\"true\"", "{}", "[]").forEach { value ->
+            assertEquals(WebMessage.SheetOpen(false), BridgeCodec.decode("""{"type":"SET_SHEET_OPEN","payload":{"open":$value}}"""))
+        }
+        assertEquals(WebMessage.SheetOpen(false), BridgeCodec.decode("""{"type":"SET_SHEET_OPEN"}"""))
+    }
     private val policy = WebUrlPolicy("https://web.example.com:443/")
     @Test fun trustedRoutesAndNormalizedPort() {
         listOf("/", "/community/3", "/community/write", "/community/3?sort=oldest", "/policies/privacy-policy", "/version-info?osName=ANDROID").forEach {
