@@ -20,9 +20,18 @@ class ProfileViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val sessionRepository: SessionRepository,
     private val imageRepository: ImageRepository,
+    private val profileHints: ProfileHintRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ProfileUiState())
     val state = mutableState.asStateFlow()
+    // 저장값을 읽기 전에는 이미 열어본 것으로 취급해 재방문 시 힌트가 잠깐 재생되는 것을 막는다.
+    val hasOpenedFavorites = profileHints.hasOpenedFavorites
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun recordFavoritesOpened() {
+        viewModelScope.launch { profileHints.recordFavoritesOpened() }
+    }
+
     private val messages = Channel<Int>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
     private var refresh: Job? = null

@@ -63,6 +63,10 @@ Current local persistence uses Preferences DataStore plus Android Keystore AES/G
 | `jjp_user_nick_name` | User nickname | Personal data |
 | `jjp_user_profile_img` | Profile image reference/URL | Personal data |
 
+The separate `profile_hints` DataStore keeps the non-sensitive `favoriteStyleCardsOpened`
+boolean across sessions. Opening a stacked deck sets it. It suppresses the introductory motion
+for every profile on the device. Each navigation entry keeps its own current deck position.
+
 Canonical implementation:
 
 - [`PreferencesDatastore.kt`](../../core/data/src/main/java/kr/bjj_oss/data/datastore/PreferencesDatastore.kt)

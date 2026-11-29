@@ -160,12 +160,15 @@ fun ProfileScreen(
             }
         }
 
+    val hasOpenedFavorites by model.hasOpenedFavorites.collectAsStateWithLifecycle()
     MyProfileContent(
         state, padding, modifier, preview,
         onNickname = { onNicknameClick(state.nickname) },
         onAcademy = { onAcademyClick(state.community?.academyName.orEmpty()) },
         onBelt = { sheet = "belt" },
         onStyle = onMyStyleClick,
+        hasOpenedFavorites = hasOpenedFavorites,
+        onFavoritesOpened = model::recordFavoritesOpened,
         onCompetition = onCompetitionClick,
         onGroup = { selectedGroup = it; sheet = "competition" },
         onImage = { verification = false; sheet = "image" },

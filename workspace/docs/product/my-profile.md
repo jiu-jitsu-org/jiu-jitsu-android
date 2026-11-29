@@ -1,7 +1,7 @@
 # MY profile
 
 - Status: Implemented; device/UI and live-server verification reserved for the user.
-- Updated: 2026-11-10
+- Updated: 2026-11-26
 - Source specification: repository-root `myprofile.md`, checked against the local iOS MyProfile
   sources and asset catalog. This document records Android behavior, not proof of backend responses.
 
@@ -12,7 +12,9 @@
 The app owns edge-to-edge and status-bar icon contrast; the feature reports header contrast and
 insets its controls below the runtime status bar. Scroll content accounts for the root bottom bar
 or navigation inset. Content is centered and limited to 680 dp; edit forms to 600 dp (nickname 560).
-Forms scroll with one IME owner. Narrow widths and large fonts stack the favorite cards.
+Forms scroll with one IME owner. The profile uses the larger available pane at a separating hinge.
+The favorite deck keeps three columns on the cover screen, unfolded display, and in split windows.
+Each card shares the height required by the tallest front at the current font scale.
 
 The profile action toolbar is a fixed, always-transparent overlay above the LazyColumn, including
 the owner-verification menu and settings actions. Only the system status-bar area (clock/battery)
@@ -31,7 +33,11 @@ persistence or legal/account flows.
 The belt-colored header, belt artwork, avatar, style illustrations, and medal vectors use iOS
 catalog assets at their declared densities. The unregistered state depends only on favorite styles
 and competitions, independently of belt, academy, and best styles. The populated state shows
-competition records before three favorite cards.
+competition records before three favorite cards. A populated deck opens on its first tap. Tapping an
+open card edits its category. When only competitions exist, the three empty cards start face up.
+Motion begins at the rightmost card for the spread and the leftmost for the flip. A hint lifts the
+last card until the first deliberate opening. Disabling system animation snaps the deck into place.
+The empty MY layout shows four decorative cards and offers registration to signed-in users.
 
 ## Reads and saves
 
@@ -136,3 +142,15 @@ after successful saves, while individual-category editing closes after one succe
 Verification: `./gradlew :app:assembleDebug --no-daemon` passed (30 seconds); `git diff --check`
 passed. UI/device/screenshot tests were not performed, as requested. The architecture scan continues
 to report the existing SettingViewModel DTO import, unrelated to this restoration.
+
+
+### Favorite style deck (2026-11-26)
+
+The deck follows the iOS card geometry, flip timing and belt-specific artwork. Android keeps the
+existing 680 dp profile column limit and grows the cards when scaled text requires more height.
+Pretendard uses the existing Android type family. CookieRun Black and the belt tones live in
+`:core:ui`. The initial Android camera distance is 2.5 times the measured card width.
+
+The app debug build passed. All 104 drawable files match the supplied references, including the
+12 existing decoration files. The architecture scan still reports the pre-existing data DTO
+import in SettingViewModel. Device interaction, perspective and visual comparisons await user review.

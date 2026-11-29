@@ -9,6 +9,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import kr.bjj_oss.ui.R
 
+val CookieRunBlack = FontFamily(Font(R.font.cookie_run_black, FontWeight.Black))
+
 internal val PretendardFont = FontFamily(
     Font(R.font.pretendard_bold, FontWeight.Bold),
     Font(R.font.pretendard_medium, FontWeight.Medium),

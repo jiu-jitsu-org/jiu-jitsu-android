@@ -20,9 +20,10 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import kr.bjj_oss.ui.R
+import kr.bjj_oss.ui.theme.BrandBlue
 import kotlin.random.Random
 
-val BeltSceneBlue = Color(0xFF0091FF)
+val BeltSceneBlue = BrandBlue
 
 // 점 말풍선의 크기는 원본 70 × 42 도형에 0.68을 곱한 값이다. 꼬리 끝은 몸통 밖에 있다.
 private const val DotWidth = 47.6f

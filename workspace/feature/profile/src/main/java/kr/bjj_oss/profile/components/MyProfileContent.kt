@@ -16,7 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -37,6 +36,7 @@ import coil.compose.AsyncImage
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.*
+import kr.bjj_oss.ui.theme.StyleCardColors
 import kr.bjj_oss.ui.theme.Blue300
 import kr.bjj_oss.ui.theme.Blue500
 import kr.bjj_oss.ui.theme.CoolGray200
@@ -54,6 +54,8 @@ fun MyProfileContent(
     onAcademy: () -> Unit,
     onBelt: () -> Unit,
     onStyle: (String) -> Unit,
+    hasOpenedFavorites: Boolean,
+    onFavoritesOpened: () -> Unit,
     onCompetition: () -> Unit,
     onGroup: (String) -> Unit,
     onImage: () -> Unit,
@@ -112,14 +114,20 @@ fun MyProfileContent(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     )
 
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(White)
+    // 게스트는 조회 없이 빈 화면을 보지만, 회원은 실제 응답이 있어야 빈 프로필로 판정한다.
+    val emptyStyleScreen = state.sessionReady && state.showsDefault && (state.isGuest || state.community != null)
+    ProfilePane(
+        modifier.fillMaxSize().background(StyleCardColors.profileBackground),
     ) {
+        if (emptyStyleScreen) {
+            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .offset(y = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                .height(433.dp)
+                .background(Brush.verticalGradient(listOf(Blue500.copy(alpha = 0f), Blue500.copy(alpha = 0.4f)))))
+        }
         LazyColumn(
             state = list, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = bottomPadding + 24.dp)
+            contentPadding = PaddingValues(bottom = bottomPadding + if (emptyStyleScreen) 18.dp else 29.dp)
         ) {
             item {
                 // This space belongs to the first scroll item, so it scrolls away with the
@@ -226,10 +234,18 @@ fun MyProfileContent(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        stringResource(if (belt == null) R.string.profile_belt_question else R.string.profile_belt_label),
+                                        stringResource(when {
+                                            state.loadFailed && state.community == null -> R.string.profile_load_error
+                                            belt == null -> R.string.profile_belt_question
+                                            else -> R.string.profile_belt_label
+                                        }),
                                         style = MaterialTheme.typography.labelLarge
                                     )
-                                    if (belt != null) Text(
+                                    if (state.loadFailed && state.community == null && !state.isGuest) {
+                                        TextButton(onClick = onRetry, enabled = !state.refreshing) {
+                                            Text(stringResource(R.string.profile_retry))
+                                        }
+                                    } else if (belt != null) Text(
                                         listOf(
                                             beltLabel(belt),
                                             stripeLabel(state.community?.beltStripe)
@@ -281,38 +297,38 @@ fun MyProfileContent(
                             .widthIn(max = 680.dp)
                             .fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                            .padding(horizontal = 20.dp, vertical = 36.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                            .padding(start = 20.dp, end = 20.dp, top = 36.dp),
                     ) {
-                        if (state.loading || !state.sessionReady) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (state.loadFailed) {
-                            Text(
-                                stringResource(R.string.profile_load_error),
-                                color = MaterialTheme.colorScheme.error
-                            )
+                        val profile = state.community
+                        if (profile != null && state.loadFailed) {
+                            Text(stringResource(R.string.profile_load_error), color = MaterialTheme.colorScheme.error)
                             TextButton(onClick = onRetry, enabled = !state.refreshing) {
-                                Text(
-                                    stringResource(R.string.profile_retry)
-                                )
+                                Text(stringResource(R.string.profile_retry))
                             }
+                            Spacer(Modifier.height(16.dp))
                         }
-                        if (state.community != null || state.isGuest) {
-                            if (state.showsDefault) EmptyStyles(
-                                !state.isGuest && !state.busy,
-                                onStyle
+                        when {
+                            !state.sessionReady || (profile == null && state.refreshing && !state.loadFailed) ->
+                                FavoriteStylePlaceholder()
+                            emptyStyleScreen -> EmptyFavoriteStyles(
+                                showRegister = !state.isGuest,
+                                enabled = !state.busy && !state.loading,
+                                onRegister = { onStyle("all") },
                             )
-                            else {
-                                CompetitionSection(
-                                    state,
-                                    onCompetition,
-                                    onGroup,
-                                    onMove,
-                                    onCancelOrder,
-                                    onSaveOrder,
-                                    onBeginOrder
+                            profile != null -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    CompetitionSection(state, onCompetition, onGroup, onMove, onCancelOrder, onSaveOrder, onBeginOrder)
+                                }
+                                Spacer(Modifier.height(36.dp))
+                                FavoriteStyleDeck(
+                                    profile = profile,
+                                    profileId = state.user?.id,
+                                    hasOpenedBefore = hasOpenedFavorites,
+                                    onFirstOpen = onFavoritesOpened,
+                                    onEdit = onStyle,
+                                    enabled = !state.busy && !state.loading,
+                                    active = active,
                                 )
-                                Spacer(Modifier.height(20.dp))
-                                FavoriteSection(state, onStyle)
                             }
                         }
                     }
@@ -466,114 +482,6 @@ private fun ProfileAvatar(state: ProfileUiState, preview: String?, onImage: () -
                 stringResource(R.string.profile_camera),
                 Modifier.padding(10.dp)
             )
-        }
-    }
-}
-
-@Composable
-private fun EmptyStyles(enabled: Boolean, onStyle: (String) -> Unit) {
-    Text(
-        stringResource(R.string.profile_style_empty_title),
-        style = MaterialTheme.typography.titleLarge
-    )
-    Text(
-        stringResource(R.string.profile_style_empty_body),
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    if (enabled) Button(onClick = { onStyle("all") }) { Text(stringResource(R.string.profile_style_register)) }
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .height(282.dp)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x660090FF))))
-    ) {
-        val unit = minOf(maxWidth / 320f, 1.dp)
-        Image(
-            painterResource(R.drawable.profile_card_style_top_position),
-            null,
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(x = unit * -80, y = unit * 59)
-                .width(unit * 142)
-                .rotate(-16.18f)
-        )
-        Image(
-            painterResource(R.drawable.profile_card_style_escape_defense),
-            null,
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(x = unit * -40, y = unit * 163)
-                .width(unit * 132)
-                .rotate(5.83f)
-        )
-        Image(
-            painterResource(R.drawable.profile_card_style_arm_lock),
-            null,
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(x = unit * 36, y = unit * 110)
-                .width(unit * 154)
-                .rotate(-11.04f)
-        )
-        Image(
-            painterResource(R.drawable.profile_card_style_guard_position),
-            null,
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(x = unit * 72, y = unit * 26)
-                .width(unit * 151)
-                .rotate(16.33f)
-        )
-    }
-}
-
-@Composable
-private fun FavoriteSection(state: ProfileUiState, onStyle: (String) -> Unit) {
-    Text(stringResource(R.string.profile_favorites), style = MaterialTheme.typography.titleLarge)
-    val profile = state.community
-    val items = listOf(
-        Triple("position", R.string.profile_position, profile?.favoritePosition?.name),
-        Triple("technique", R.string.profile_technique, profile?.favoriteTechnique?.name),
-        Triple("submission", R.string.profile_submission, profile?.favoriteSubmission?.name)
-    )
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stacked = maxWidth < 340.dp || LocalDensity.current.fontScale > 1.3f
-
-        @Composable
-        fun Card(item: Triple<String, Int, String?>, modifier: Modifier) {
-            Surface(
-                onClick = { onStyle(item.first) }, enabled = !state.busy, modifier = modifier,
-                shape = RoundedCornerShape(18.dp), color = Color(0xFFF5F6F8)
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Image(painterResource(styleIcon(item.third)), null, Modifier.size(36.dp))
-                    Text(stringResource(item.second), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(styleLabelRes(item.third)),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-            }
-        }
-        if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.forEach {
-                Card(
-                    it,
-                    Modifier.fillMaxWidth()
-                )
-            }
-        }
-        else Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.height(IntrinsicSize.Min)
-        ) {
-            items.forEach {
-                Card(
-                    it, Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
         }
     }
 }

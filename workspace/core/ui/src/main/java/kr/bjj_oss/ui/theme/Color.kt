@@ -17,6 +17,7 @@ val TrueBlack = Color(0xFF000000)
 val White = Color(0xFFFAFAFA)
 val TrueWhite = Color(0xFFFFFFFF)
 
+val BrandBlue = Color(0xFF0091FF)
 val Blue50 = Color(0xFFE6F5FF)
 val Blue75 = Color(0xFFC2E5FF)
 val Blue100 = Color(0xFFB0DDFF)

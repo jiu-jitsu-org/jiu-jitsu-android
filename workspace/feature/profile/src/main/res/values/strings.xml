@@ -67,14 +67,14 @@
     <string name="profile_belt_black">블랙</string>
     <string name="profile_stripe_zero">무그랄</string>
     <string name="profile_stripe_count">%1$d그랄</string>
-    <string name="profile_style_empty_title">나의 주짓수를 보여주세요</string>
-    <string name="profile_style_empty_body">최애 포지션, 기술 등을 등록해보세요.</string>
+    <string name="profile_style_empty_title">나의 주짓수를 보여 주세요</string>
+    <string name="profile_style_empty_body">최애 포지션, 기술 등을 등록해 보세요.</string>
     <string name="profile_style_register">내 스타일 등록하기</string>
     <string name="profile_favorites">최애 기술</string>
     <string name="profile_position">포지션</string>
     <string name="profile_technique">기술</string>
     <string name="profile_submission">서브미션</string>
-    <string name="profile_unspecified">지정해​주세요</string>
+    <string name="profile_unspecified">지정해 주세요</string>
     <string name="profile_none">없음</string>
     <string name="profile_favorite_title">최애 %1$s</string>
     <string name="profile_style_done">%1$s 설정 완료</string>
@@ -188,4 +188,10 @@
     <string name="profile_style_mini_choke">조르</string>
     <string name="profile_style_mini_arm">팔</string>
     <string name="profile_style_mini_leg">하체</string>
+    <string name="profile_favorite_unselected">아직 안 골랐어요</string>
+    <string name="profile_favorite_card_back">최애 %1$s 카드, 뒤집혀 있음</string>
+    <string name="profile_favorite_card_front">최애 %1$s, %2$s</string>
+    <string name="profile_favorite_open">세 장을 펼쳐요</string>
+    <string name="profile_favorite_close">다시 덮어요</string>
+    <string name="profile_favorite_choose">고르는 화면으로 가요</string>
 </resources>
