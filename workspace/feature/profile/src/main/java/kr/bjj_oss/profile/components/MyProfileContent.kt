@@ -491,10 +491,10 @@ fun MedalIcon(rank: COMPETITION_RANK?, modifier: Modifier = Modifier) {
     Image(
         painterResource(
             when (rank) {
-                is COMPETITION_RANK.GOLD -> R.drawable.profile_medal_gold
-                is COMPETITION_RANK.SILVER -> R.drawable.profile_medal_silver
-                is COMPETITION_RANK.BRONZE -> R.drawable.profile_medal_bronze
-                else -> R.drawable.profile_medal_default
+                is COMPETITION_RANK.GOLD -> R.drawable.medal_gold
+                is COMPETITION_RANK.SILVER -> R.drawable.medal_silver
+                is COMPETITION_RANK.BRONZE -> R.drawable.medal_bronze
+                else -> R.drawable.medal_default
             }
         ), medalLabel(rank), modifier.size(24.dp)
     )
@@ -523,6 +523,16 @@ private fun CompetitionSection(
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleLarge
         )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val count = state.community?.medalCount ?: MedalCount()
+            listOf(
+                COMPETITION_RANK.GOLD() to count.gold,
+                COMPETITION_RANK.SILVER() to count.silver,
+                COMPETITION_RANK.BRONZE() to count.bronze
+            ).filter { it.second > 0 }.forEach { (rank, total) ->
+                Row(verticalAlignment = Alignment.CenterVertically) { MedalIcon(rank); Text(total.toString()) }
+            }
+        }
         if (state.orderDraft != null) {
             TextButton(
                 onClick = onCancel,
@@ -540,16 +550,6 @@ private fun CompetitionSection(
                 painterResource(R.drawable.profile_icon_plus),
                 stringResource(R.string.profile_competition_add)
             )
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val count = state.community?.medalCount ?: MedalCount()
-        listOf(
-            COMPETITION_RANK.GOLD() to count.gold,
-            COMPETITION_RANK.SILVER() to count.silver,
-            COMPETITION_RANK.BRONZE() to count.bronze
-        ).filter { it.second > 0 }.forEach { (rank, total) ->
-            Row(verticalAlignment = Alignment.CenterVertically) { MedalIcon(rank); Text(total.toString()) }
         }
     }
     if (groups.isEmpty()) Surface(
