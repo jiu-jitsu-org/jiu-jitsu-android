@@ -92,27 +92,43 @@ class ProfileViewModel @Inject constructor(
         } }
     }
 
-    private fun save(update: CommunityProfileUpdate, message: Int?) {
+    private fun save(
+        update: CommunityProfileUpdate,
+        onSaved: suspend (CommunityProfileInfo) -> Unit = {},
+    ) {
         if (state.value.busy || state.value.isGuest || state.value.community == null) return
         refresh?.cancel()
+        val generation = sessionGeneration
         mutation = viewModelScope.launch {
             mutableState.update { it.copy(saving = true) }
             try {
-                when (communityRepository.modifyCommunityProfile(update)) {
-                    is AppResult.Success -> if (message != null) messages.send(message)
+                val result = communityRepository.modifyCommunityProfile(update)
+                if (generation != sessionGeneration) return@launch
+                when (result) {
+                    is AppResult.Success -> onSaved(result.data)
                     is AppResult.Failure -> messages.send(R.string.profile_save_error)
                 }
-            } finally { mutableState.update { it.copy(saving = false, orderDraft = null) } }
+            } finally {
+                if (generation == sessionGeneration) mutableState.update { it.copy(saving = false, orderDraft = null) }
+            }
         }
     }
 
     fun changeBelt(rank: BELT_RANK, stripe: BELT_STRIPE) {
         val profile = state.value.community ?: return
         if (profile.beltRank == rank && profile.beltStripe == stripe) return
-        save(
-            CommunityProfileUpdate(CommunityProfileField.BELT, beltRank = rank, beltStripe = stripe),
-            if (profile.beltRank == null) R.string.profile_belt_created else R.string.profile_belt_updated,
-        )
+        save(CommunityProfileUpdate(CommunityProfileField.BELT, beltRank = rank, beltStripe = stripe)) { saved ->
+            val promotion = BeltPromotion.from(profile, saved)
+            if (promotion != null) {
+                mutableState.update { it.copy(beltPromotion = promotion) }
+            } else {
+                messages.send(if (profile.beltRank == null) R.string.profile_belt_created else R.string.profile_belt_updated)
+            }
+        }
+    }
+
+    fun dismissBeltPromotion() {
+        mutableState.update { it.copy(beltPromotion = null) }
     }
 
     fun deleteGroup(key: String) {
@@ -120,7 +136,9 @@ class ProfileViewModel @Inject constructor(
         val entries = state.value.community?.competitions.orEmpty()
         val remaining = entries.filterNot { it.groupKey() == key }
         if (remaining.size == entries.size) return
-        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = remaining), R.string.profile_competition_deleted)
+        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = remaining)) {
+            messages.send(R.string.profile_competition_deleted)
+        }
     }
 
     fun togglePin(key: String) {
@@ -140,8 +158,9 @@ class ProfileViewModel @Inject constructor(
                 else -> entry
             }
         }
-        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = updated),
-            if (target.pinned) R.string.profile_unpinned else R.string.profile_pinned)
+        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = updated)) {
+            messages.send(if (target.pinned) R.string.profile_unpinned else R.string.profile_pinned)
+        }
     }
 
     fun moveGroup(key: String, direction: Int) {
@@ -167,7 +186,7 @@ class ProfileViewModel @Inject constructor(
             draft.filter { key -> groups.any { it.key == key && it.pinned == pin } } != groups.filter { it.pinned == pin }.map { it.key }
         }.toSet()
         if (changed.isEmpty()) { cancelOrder(); return }
-        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = entries.inGroupOrder(draft, changed)), null)
+        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = entries.inGroupOrder(draft, changed)))
     }
 
     fun uploadImage(uri: String, verification: Boolean) {

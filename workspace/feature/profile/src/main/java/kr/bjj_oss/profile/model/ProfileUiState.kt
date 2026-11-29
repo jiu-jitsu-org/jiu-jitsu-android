@@ -12,6 +12,7 @@ data class ProfileUiState(
     val loading: Boolean = false,
     val refreshing: Boolean = false,
     val saving: Boolean = false,
+    val beltPromotion: BeltPromotion? = null,
     val imageOperation: ImageOperation? = null,
     val loadFailed: Boolean = false,
     val orderDraft: List<String>? = null,

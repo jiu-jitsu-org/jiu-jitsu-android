@@ -94,6 +94,9 @@
     <string name="profile_leg_lock">하체 관절기</string>
     <string name="profile_load_error">프로필을 불러오는데 실패했어요</string>
     <string name="profile_save_error">저장에 실패했어요. 다시 시도해주세요</string>
+    <string name="profile_belt_promotion_rank">%1$s띠 승급을 축하해요!</string>
+    <string name="profile_belt_promotion_stripe">%1$s띠 %2$s을 축하해요!</string>
+    <string name="profile_belt_promotion_close">닫기</string>
     <string name="profile_belt_created">벨트 정보 입력을 완료했어요</string>
     <string name="profile_belt_updated">벨트 정보 수정을 완료했어요</string>
     <string name="profile_image_updated">프로필 이미지를 변경했어요</string>

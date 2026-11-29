@@ -96,8 +96,9 @@ fun ProfileScreen(
     var closingSheet by remember { mutableStateOf(false) }
     // 탭 생성(미리 mount)과 실제 진입을 구분한다. MY 재선택은 active가 변하지 않아 재조회하지 않는다.
     LaunchedEffect(active) { if (active) model.refresh() }
-    LaunchedEffect(active, sheet, cropUri, deleteGroup, state.imageOperation) {
-        onRootObscured(active && (sheet != null || cropUri != null || deleteGroup != null ||
+    val showPromotion = active && state.beltPromotion != null && sheet == null && cropUri == null && deleteGroup == null
+    LaunchedEffect(active, sheet, cropUri, deleteGroup, state.imageOperation, showPromotion) {
+        onRootObscured(active && (showPromotion || sheet != null || cropUri != null || deleteGroup != null ||
             state.imageOperation == ImageOperation.VERIFICATION))
     }
 
@@ -311,6 +312,12 @@ fun ProfileScreen(
                     }
                 }
             }
+        }
+    }
+
+    state.beltPromotion?.let { promotion ->
+        key(promotion) {
+            BeltPromotionScreen(promotion, state.user?.profileImageUrl, showPromotion, model::dismissBeltPromotion)
         }
     }
 
