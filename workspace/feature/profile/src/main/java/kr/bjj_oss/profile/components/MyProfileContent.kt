@@ -50,8 +50,6 @@ import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.*
 import kr.bjj_oss.ui.components.button.PrimaryButton
 import kr.bjj_oss.ui.theme.BeltBlack
-import kr.bjj_oss.ui.theme.BeltBrown
-import kr.bjj_oss.ui.theme.BeltPurple
 import kr.bjj_oss.ui.theme.ColorComponents
 import kr.bjj_oss.ui.theme.ColorSemantic
 import kr.bjj_oss.ui.theme.Red500
@@ -537,13 +535,7 @@ private fun FilledBeltRow(belt: BELT_RANK, stripe: BELT_STRIPE?, enabled: Boolea
 @Composable
 private fun BeltCardIcon(belt: BELT_RANK, stripeCount: Int) {
     val count = stripeCount.coerceIn(0, 4)
-    val body = when (belt) {
-        is BELT_RANK.WHITE -> White
-        is BELT_RANK.BLUE -> Blue500
-        is BELT_RANK.PURPLE -> BeltPurple
-        is BELT_RANK.BROWN -> BeltBrown
-        is BELT_RANK.BLACK -> BeltBlack
-    }
+    val body = belt.beltBodyColor()
     val shape = RoundedCornerShape(2.5.dp)
     Box(
         Modifier.size(40.dp).background(ColorSemantic.Surface.SurfaceSecondary, RoundedCornerShape(10.dp)),

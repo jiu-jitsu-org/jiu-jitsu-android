@@ -56,6 +56,7 @@
     <string name="profile_guest_description">로그인하고 내 프로필을 만들어 보세요</string>
     <string name="profile_camera">프로필 사진 변경</string>
     <string name="profile_community">커뮤니티 활동</string>
+    <string name="profile_belt_rank_label">벨트 등급</string>
     <string name="profile_belt_label">벨트</string>
     <string name="profile_belt_loading">프로필을 불러오는 중</string>
     <string name="profile_belt_load_error">프로필을 불러오지 못했어요</string>

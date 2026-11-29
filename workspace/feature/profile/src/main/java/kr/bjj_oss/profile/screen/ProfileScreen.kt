@@ -20,6 +20,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.LayoutDirection
+import kr.bjj_oss.ui.belt.LocalBeltFold
+import kr.bjj_oss.ui.theme.ColorSemantic
+import kr.bjj_oss.ui.theme.CoolGray200
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -117,8 +125,8 @@ fun ProfileScreen(
         }
     }
     LaunchedEffect(state.user?.id) { preview = null }
-    LaunchedEffect(state.isGuest) {
-        if (state.isGuest) {
+    LaunchedEffect(state.sessionReady, state.isGuest) {
+        if (state.sessionReady && state.isGuest) {
             sheet = null; cropUri = null; preview = null
         }
     }
@@ -190,10 +198,23 @@ fun ProfileScreen(
     // Dialog는 별도 Window라 부모의 alpha/접근성 숨김만으로 가려지지 않는다.
     // 푸시/외부 탐색으로 비활성화되면 표시만 중단하고, 복귀할 편집 상태는 유지한다.
     if (active && sheet != null) key(sheet) {
+        val beltSheet = sheet == "belt"
         ModalBottomSheet(
+            modifier = if (beltSheet) beltSheetPaneModifier() else Modifier,
             onDismissRequest = { sheet = null },
             sheetState = sheetState,
-            sheetMaxWidth = 600.dp
+            sheetMaxWidth = 600.dp,
+            containerColor = if (beltSheet) ColorSemantic.Surface.SurfaceContainer else BottomSheetDefaults.ContainerColor,
+            contentWindowInsets = {
+                if (beltSheet) WindowInsets.safeDrawing else BottomSheetDefaults.windowInsets
+            },
+            dragHandle = {
+                if (beltSheet) {
+                    Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
+                        Spacer(Modifier.size(48.dp, 4.dp).background(CoolGray200, RoundedCornerShape(50)))
+                    }
+                } else BottomSheetDefaults.DragHandle()
+            },
         ) {
             when (sheet) {
                 "belt" -> BeltPickerSheet(
@@ -389,5 +410,27 @@ private fun VerificationSheet(state: ProfileUiState, onAction: (Boolean) -> Unit
             ) { onAction(true) }
         }
         TextButton(onClick = { onAction(false) }) { Text(stringResource(if (status == VerificationStatus.APPROVED) R.string.profile_confirm else R.string.profile_cancel)) }
+    }
+}
+
+
+// Padding outside the sheet constrains both its surface and drag anchors in the dialog window.
+@Composable
+private fun beltSheetPaneModifier(): Modifier {
+    val fold = LocalBeltFold.current ?: return Modifier
+    val size = LocalWindowInfo.current.containerSize
+    val bounds = fold.boundsInWindow
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    return with(LocalDensity.current) {
+        if (fold.horizontal && bounds.top > 0 && bounds.bottom < size.height) {
+            val lower = size.height - bounds.bottom
+            if (lower >= bounds.top) Modifier.padding(top = bounds.bottom.toDp())
+            else Modifier.padding(bottom = (size.height - bounds.top).toDp())
+        } else if (!fold.horizontal && bounds.left > 0 && bounds.right < size.width) {
+            val right = size.width - bounds.right
+            val useLeft = bounds.left > right || (bounds.left == right && ltr)
+            if (useLeft) Modifier.absolutePadding(right = (size.width - bounds.left).toDp())
+            else Modifier.absolutePadding(left = bounds.right.toDp())
+        } else Modifier
     }
 }

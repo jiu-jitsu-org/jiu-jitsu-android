@@ -4,6 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
+import kr.bjj_oss.ui.theme.*
+
+internal fun BELT_RANK.beltBodyColor() = when (this) {
+    is BELT_RANK.WHITE -> White
+    is BELT_RANK.BLUE -> Blue500
+    is BELT_RANK.PURPLE -> BeltPurple
+    is BELT_RANK.BROWN -> BeltBrown
+    is BELT_RANK.BLACK -> BeltBlack
+}
 
 @Composable
 fun beltLabel(belt: BELT_RANK?): String = when (belt) {
