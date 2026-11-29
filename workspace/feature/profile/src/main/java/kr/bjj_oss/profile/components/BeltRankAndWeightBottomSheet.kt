@@ -36,28 +36,6 @@ import kr.bjj_oss.ui.components.picker.VerticalWheelPicker
 import kr.bjj_oss.ui.theme.Typography
 import kr.bjj_oss.ui.theme.White
 
-@Composable
-fun BeltRankAndWeightBottomSheet(
-    onFinished:(
-            beltRank: BELT_RANK,
-            beltStripe: BELT_STRIPE,
-    ) -> Unit,
-) {
-    var beltRank by remember { mutableStateOf(BELT_RANK_LIST[0]) }
-    var beltStripe by remember { mutableStateOf(BELT_STRIPE_LIST[0]) }
-
-    BeltRankPickerContent(
-        rankIndex = BELT_RANK_LIST.indexOf(beltRank).coerceAtLeast(0),
-        stripeIndex = BELT_STRIPE_LIST.indexOf(beltStripe).coerceAtLeast(0),
-        onRankChange = { selectedRank -> beltRank = selectedRank },
-        onStripeChange = { selectedStripe -> beltStripe = selectedStripe },
-        confirmText = stringResource(kr.bjj_oss.profile.R.string.profile_pass_belt),
-        onBottomBtnClick = {
-            onFinished(beltRank, beltStripe)
-        }
-    )
-}
-
 /** 벨트 정보 입력 */
 @Composable
 internal fun BeltRankPickerContent(

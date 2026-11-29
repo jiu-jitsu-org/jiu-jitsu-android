@@ -2,8 +2,10 @@ package kr.bjj_oss.profile.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
@@ -16,6 +18,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -28,14 +35,26 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.*
+import kr.bjj_oss.ui.components.button.PrimaryButton
+import kr.bjj_oss.ui.theme.BeltBlack
+import kr.bjj_oss.ui.theme.BeltBrown
+import kr.bjj_oss.ui.theme.BeltPurple
+import kr.bjj_oss.ui.theme.ColorComponents
+import kr.bjj_oss.ui.theme.ColorSemantic
+import kr.bjj_oss.ui.theme.Red500
 import kr.bjj_oss.ui.theme.StyleCardColors
 import kr.bjj_oss.ui.theme.Blue300
 import kr.bjj_oss.ui.theme.Blue500
@@ -202,7 +221,11 @@ fun MyProfileContent(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
+                            .height(
+                                if (state.isGuest || !state.community?.academyName.isNullOrBlank() ||
+                                    state.community == null
+                                ) 71.dp else 46.49.dp
+                            )
                             .background(background)
                     )
                     Column(
@@ -212,55 +235,7 @@ fun MyProfileContent(
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                             .padding(horizontal = 20.dp)
                     ) {
-                        Surface(
-                            Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            shadowElevation = 4.dp,
-                            color = White
-                        ) {
-                            Row(
-                                Modifier
-                                    .clickable(
-                                        enabled = !state.busy && (state.isGuest || state.community != null),
-                                        onClick = if (state.isGuest) onLogin else onBelt
-                                    )
-                                    .padding(20.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Image(painterResource(beltIcon(belt)), null, Modifier.size(40.dp))
-                                Column(
-                                    Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        stringResource(when {
-                                            state.loadFailed && state.community == null -> R.string.profile_load_error
-                                            belt == null -> R.string.profile_belt_question
-                                            else -> R.string.profile_belt_label
-                                        }),
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                    if (state.loadFailed && state.community == null && !state.isGuest) {
-                                        TextButton(onClick = onRetry, enabled = !state.refreshing) {
-                                            Text(stringResource(R.string.profile_retry))
-                                        }
-                                    } else if (belt != null) Text(
-                                        listOf(
-                                            beltLabel(belt),
-                                            stripeLabel(state.community?.beltStripe)
-                                        ).filter { it.isNotBlank() }.joinToString(" "),
-                                        style = MaterialTheme.typography.titleLarge
-                                    )
-                                    else TextButton(
-                                        onClick = if (state.isGuest) onLogin else onBelt,
-                                        enabled = !state.busy && (state.isGuest || state.community != null)
-                                    ) {
-                                        Text(stringResource(if (state.isGuest) R.string.profile_login else R.string.profile_belt_register))
-                                    }
-                                }
-                            }
-                        }
+                        BeltCardView(state, onLogin, onBelt, onRetry)
                         if (!state.isGuest) {
                             Spacer(Modifier.height(12.dp))
                             Surface(
@@ -422,13 +397,6 @@ private fun ProfileTopAppBar(
     }
 }
 
-private fun beltIcon(belt: BELT_RANK?) = when (belt) {
-    is BELT_RANK.BLACK -> R.drawable.profile_icon_belt_black; is BELT_RANK.BROWN -> R.drawable.profile_icon_belt_brown
-    is BELT_RANK.PURPLE -> R.drawable.profile_icon_belt_purple; is BELT_RANK.BLUE -> R.drawable.profile_icon_belt_blue
-    is BELT_RANK.WHITE -> R.drawable.profile_icon_belt_white
-    else -> R.drawable.ic_belt_and_weight_default
-}
-
 @Composable
 private fun ProfileAvatar(state: ProfileUiState, preview: String?, onImage: () -> Unit) {
     Box(
@@ -483,6 +451,157 @@ private fun ProfileAvatar(state: ProfileUiState, preview: String?, onImage: () -
                 Modifier.padding(10.dp)
             )
         }
+    }
+}
+
+@Composable
+fun BeltCardView(
+    state: ProfileUiState,
+    onLogin: () -> Unit,
+    onBelt: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val profile = state.community
+    val belt = profile?.beltRank
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth().dropShadow(
+            shape,
+            Shadow(radius = 4.dp, color = Color.Black.copy(alpha = 0.08f), offset = DpOffset(0.dp, 4.dp)),
+        ),
+        shape = shape,
+        color = ColorComponents.BeltCard.Default.Bg,
+    ) {
+        when {
+            !state.sessionReady || (!state.isGuest && profile == null && (state.refreshing || !state.loadFailed)) ->
+                BeltCardLoading()
+            !state.isGuest && profile == null && state.loadFailed -> BeltCardPrompt(
+                failed = true, buttonTitle = stringResource(R.string.profile_retry),
+                enabled = !state.busy, onClick = onRetry,
+            )
+            belt != null -> FilledBeltRow(belt, profile.beltStripe, !state.busy, onBelt)
+            else -> BeltCardPrompt(
+                failed = false,
+                buttonTitle = stringResource(if (state.isGuest) R.string.profile_login else R.string.profile_belt_register),
+                enabled = !state.busy && (state.isGuest || profile != null),
+                onClick = if (state.isGuest) onLogin else onBelt,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BeltCardLoading() {
+    val description = stringResource(R.string.profile_belt_loading)
+    val placeholder = ColorSemantic.Surface.SurfaceDisabled
+    Row(
+        Modifier.fillMaxWidth().semantics { contentDescription = description }
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Spacer(Modifier.size(40.dp).background(placeholder, RoundedCornerShape(10.dp)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.size(32.dp, 12.dp).background(placeholder, RoundedCornerShape(50)))
+            Spacer(Modifier.size(112.dp, 18.dp).background(placeholder, RoundedCornerShape(50)))
+        }
+    }
+}
+
+@Composable
+private fun FilledBeltRow(belt: BELT_RANK, stripe: BELT_STRIPE?, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        BeltCardIcon(belt, BELT_STRIPE_LIST.indexOf(stripe))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                stringResource(R.string.profile_belt_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = ColorComponents.BeltCard.Filled.LabelText,
+            )
+            val rank = beltLabel(belt)
+            Text(
+                if (stripe == null) rank else stringResource(R.string.profile_belt_with_stripe, rank, stripeLabel(stripe)),
+                style = MaterialTheme.typography.titleSmall,
+                color = ColorComponents.BeltCard.Filled.ContentText,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BeltCardIcon(belt: BELT_RANK, stripeCount: Int) {
+    val count = stripeCount.coerceIn(0, 4)
+    val body = when (belt) {
+        is BELT_RANK.WHITE -> White
+        is BELT_RANK.BLUE -> Blue500
+        is BELT_RANK.PURPLE -> BeltPurple
+        is BELT_RANK.BROWN -> BeltBrown
+        is BELT_RANK.BLACK -> BeltBlack
+    }
+    val shape = RoundedCornerShape(2.5.dp)
+    Box(
+        Modifier.size(40.dp).background(ColorSemantic.Surface.SurfaceSecondary, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val outline = if (belt is BELT_RANK.WHITE) Modifier.border(1.dp, CoolGray200, shape) else Modifier
+        Canvas(Modifier.size(36.dp, 12.dp).clip(shape).then(outline)) {
+            drawRect(body)
+            val full = count == 4
+            val bandWidth = (if (full) 20.dp else 13.dp).toPx()
+            val bandStart = size.width - (if (full) 2.dp else 4.dp).toPx() - bandWidth
+            val stripeWidth = (if (full) 2.dp else 1.75.dp).toPx()
+            val gap = (if (full) 2.dp else 1.25.dp).toPx()
+            drawRect(
+                if (belt is BELT_RANK.BLACK) Red500 else BeltBlack,
+                Offset(bandStart, 0f), Size(bandWidth, size.height),
+            )
+            val stripesStart = bandStart + (bandWidth - count * stripeWidth - (count - 1) * gap) / 2
+            repeat(count) { index ->
+                drawRect(White, Offset(stripesStart + index * (stripeWidth + gap), 0f), Size(stripeWidth, size.height))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BeltCardPrompt(failed: Boolean, buttonTitle: String, enabled: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (!failed) {
+            Box(Modifier.height(56.dp), contentAlignment = Alignment.Center) {
+                Image(
+                    painterResource(R.drawable.profile_icon_belt_blue), contentDescription = null,
+                    modifier = Modifier.rotate(-6.8f).padding(top = 13.dp).size(40.dp).clip(RoundedCornerShape(10.dp)),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Text(
+            stringResource(if (failed) R.string.profile_belt_load_error else R.string.profile_belt_question),
+            style = MaterialTheme.typography.titleSmall,
+            color = ColorComponents.BeltCard.Default.Text,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        PrimaryButton(
+            text = buttonTitle,
+            textStyle = MaterialTheme.typography.headlineMedium.copy(textAlign = TextAlign.Center),
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 38.dp).semantics { role = Role.Button },
+            roundedCorner = 10.dp,
+            horizontalPadding = 20.dp,
+            verticalPadding = 8.dp,
+        )
     }
 }
 

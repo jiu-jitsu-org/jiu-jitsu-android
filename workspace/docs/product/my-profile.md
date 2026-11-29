@@ -1,7 +1,7 @@
 # MY profile
 
 - Status: Implemented; device/UI and live-server verification reserved for the user.
-- Updated: 2026-11-26
+- Updated: 2026-11-29
 - Source specification: repository-root `myprofile.md`, checked against the local iOS MyProfile
   sources and asset catalog. This document records Android behavior, not proof of backend responses.
 
@@ -30,8 +30,15 @@ existing native edit flows. Guests skip profile requests and see Login and Setti
 Settings continues to use the existing settings feature; this change does not alter its notification
 persistence or legal/account flows.
 
-The belt-colored header, belt artwork, avatar, style illustrations, and medal vectors use iOS
-catalog assets at their declared densities. The unregistered state depends only on favorite styles
+The belt card shows a placeholder during the initial community read and a Retry button if it fails.
+A cached profile keeps its card during refresh. The empty card uses the blue belt PNG and offers
+Register to members or Login to guests. A registered row opens the belt editor from anywhere in
+the row. It draws the rank and stripes, including a red bar for black belts. A missing stripe shows
+only the rank name. An explicit zero adds “무그랄”. Confirming the saved rank and stripe closes the
+editor without issuing an update.
+
+The avatar, style illustrations, and medal vectors use iOS catalog assets at their declared
+densities. The unregistered state depends only on favorite styles
 and competitions, independently of belt, academy, and best styles. The populated state shows
 competition records before three favorite cards. A populated deck opens on its first tap. Tapping an
 open card edits its category. When only competitions exist, the three empty cards start face up.

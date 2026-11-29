@@ -106,10 +106,14 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun changeBelt(rank: BELT_RANK, stripe: BELT_STRIPE) = save(
-        CommunityProfileUpdate(CommunityProfileField.BELT, beltRank = rank, beltStripe = stripe),
-        if (state.value.community?.beltRank == null) R.string.profile_belt_created else R.string.profile_belt_updated,
-    )
+    fun changeBelt(rank: BELT_RANK, stripe: BELT_STRIPE) {
+        val profile = state.value.community ?: return
+        if (profile.beltRank == rank && profile.beltStripe == stripe) return
+        save(
+            CommunityProfileUpdate(CommunityProfileField.BELT, beltRank = rank, beltStripe = stripe),
+            if (profile.beltRank == null) R.string.profile_belt_created else R.string.profile_belt_updated,
+        )
+    }
 
     fun deleteGroup(key: String) {
         if (state.value.orderDraft != null) return

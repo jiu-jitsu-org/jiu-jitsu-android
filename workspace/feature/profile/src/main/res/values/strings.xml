@@ -57,6 +57,9 @@
     <string name="profile_camera">프로필 사진 변경</string>
     <string name="profile_community">커뮤니티 활동</string>
     <string name="profile_belt_label">벨트</string>
+    <string name="profile_belt_loading">프로필을 불러오는 중</string>
+    <string name="profile_belt_load_error">프로필을 불러오지 못했어요</string>
+    <string name="profile_belt_with_stripe">%1$s %2$s</string>
     <string name="profile_belt_question">벨트가 어떻게 되세요?</string>
     <string name="profile_belt_register">벨트 등록하기</string>
     <string name="profile_stripe_label">그랄</string>
