@@ -4,6 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WebContractTest {
+    @Test fun openUserProfileDecodesBothFields() {
+        assertEquals(WebMessage.OpenUserProfile(5, false),
+            BridgeCodec.decode("""{"type":"OPEN_USER_PROFILE","payload":{"userId":5,"isMe":false}}"""))
+        assertEquals(WebMessage.OpenUserProfile(17, true),
+            BridgeCodec.decode("""{"type":"OPEN_USER_PROFILE","payload":{"userId":17,"isMe":true}}"""))
+    }
+
+    @Test fun openUserProfileRequiresIntegerIdAndBooleanIsMe() {
+        listOf(
+            """{"userId":5}""", """{"isMe":false}""",
+            """{"userId":"5","isMe":false}""", """{"userId":5,"isMe":"false"}""",
+        ).forEach { payload ->
+            assertNull(payload, BridgeCodec.decode("""{"type":"OPEN_USER_PROFILE","payload":$payload}"""))
+        }
+    }
+
     @Test fun sheetOpenAcceptsOnlyJsonBooleanAndDefaultsClosed() {
         assertEquals(WebMessage.SheetOpen(true), BridgeCodec.decode("""{"type":"SET_SHEET_OPEN","payload":{"open":true}}"""))
         listOf("false", "null", "1", "\"true\"", "{}", "[]").forEach { value ->

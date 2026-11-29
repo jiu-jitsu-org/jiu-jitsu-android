@@ -49,6 +49,7 @@ WebUrlPolicy.resolveScreenPath가 런타임 origin과 조합하며 전체 URL/�
 - 개발 WEB_ORIGIN과 운영 WEB_ORIGIN은 독립 설정이다. API 주소로부터 추측하지 않는다.
 - AppBridge.postMessage(String)를 모든 인스턴스에 로드 전에 등록한다.
 - JSON 필드 타입을 검증하고 JSON serializer로 JS 문자열을 escape한다. 전체 payload를 로그에 쓰지 않는다.
+- `OPEN_USER_PROFILE`의 payload에는 JSON 정수 `userId`(Kotlin `Int`)와 Boolean `isMe`가 모두 필요하다. 필드가 누락되거나 타입이 잘못되면 메시지를 무시한다.
 - 문서 시작마다 generation/ready/guard/대기 결과를 초기화한다. READY 전 요청은 수신하고 응답만 대기한다.
 - onPageFinished 자체를 READY나 인증 ACK로 간주하지 않는다. 아래 임시 예외에서는 동일한 준비 검사를 시도하는 계기로만 사용한다. 반복 READY에 토큰/reload를 반복하지 않는다.
 - 결과는 webViewId + generation + requestId에 묶는다. 재생성·닫힘 이후 결과는 폐기한다.

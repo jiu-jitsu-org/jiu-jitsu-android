@@ -229,6 +229,7 @@ internal class WebHostController(
             WebMessage.Close -> close(page)
             is WebMessage.BackGuard -> Unit // Runtime updates this even before READY.
             is WebMessage.SheetOpen -> Unit // Runtime owns/reset the document-scoped sheet state.
+            is WebMessage.OpenUserProfile -> Unit // Profile navigation is not wired yet.
             is WebMessage.Confirm -> if (page.document.claim(message.request.requestId)) {
                 if (page != top || surface != null || loginVisible) target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS))
                 else showSurface(WebSurface.Confirm(target, message.request))

@@ -15,6 +15,7 @@ sealed interface WebMessage {
     data class SheetOpen(val open: Boolean) : WebMessage
     data class Confirm(val request: ConfirmRequest) : WebMessage
     data class Select(val request: SelectRequest) : WebMessage
+    data class OpenUserProfile(val userId: Int, val isMe: Boolean) : WebMessage
     data class Share(val url: String, val title: String?) : WebMessage
     data class RejectedDialog(val requestId: String, val select: Boolean) : WebMessage
 }
@@ -77,9 +78,7 @@ object BridgeCodec {
             "SET_SHEET_OPEN" -> WebMessage.SheetOpen((p["open"] as? JsonPrimitive)?.let {
                 !it.isString && it.booleanOrNull == true
             } == true)
-            "BACK_GUARD" -> WebMessage.BackGuard(p.getValue("enabled").jsonPrimitive.let {
-                require(!it.isString); requireNotNull(it.booleanOrNull)
-            })
+            "BACK_GUARD" -> WebMessage.BackGuard(p.requiredBoolean("enabled"))
             "OPEN_SUBVIEW" -> WebMessage.Open(p.requiredString("url"), p.optionalString("title"),
                 (p.optionalString("presentation") ?: "push").also { require(it in setOf("push", "modal")) })
             "SHOW_SHARE_SHEET" -> WebMessage.Share(p.requiredString("url"), p.optionalString("title"))
@@ -91,6 +90,10 @@ object BridgeCodec {
                 require(it.options.size in 1..100 && it.options.all { o -> o.value.isNotBlank() && o.label.isNotBlank() })
                 require(it.options.map { o -> o.value }.distinct().size == it.options.size)
             })
+            "OPEN_USER_PROFILE" -> WebMessage.OpenUserProfile(
+                userId = p.requiredInt("userId"),
+                isMe = p.requiredBoolean("isMe"),
+            )
             else -> null
         }
     }.getOrElse { rejectedDialog(raw) }
@@ -133,6 +136,14 @@ object BridgeCodec {
         .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     private fun JsonObject.requiredString(key: String): String = getValue(key).jsonPrimitive.let {
         require(it.isString && it.content.isNotBlank()); it.content
+    }
+    private fun JsonObject.requiredInt(key: String): Int = getValue(key).jsonPrimitive.let {
+        require(!it.isString)
+        requireNotNull(it.intOrNull)
+    }
+    private fun JsonObject.requiredBoolean(key: String): Boolean = getValue(key).jsonPrimitive.let {
+        require(!it.isString)
+        requireNotNull(it.booleanOrNull)
     }
     private fun JsonObject.optionalString(key: String): String? = get(key)?.let {
         require(it is JsonPrimitive && it.isString); it.content

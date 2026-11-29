@@ -338,6 +338,7 @@ class WebViewPage(
     private inner class Transport {
         @JavascriptInterface
         fun postMessage(raw: String) {
+            Log.d("@@@@@@@@", "WebviewPage Transport : $raw")
             val generation = document.generation
             val message = BridgeCodec.decode(raw) ?: return
             handler.post {
