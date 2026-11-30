@@ -20,7 +20,7 @@ The data layer is the source of truth for application data. UI events flow downw
 | `:feature:login` | Social login UI and signup agreement flow |
 | `:feature:nickname` | Nickname validation, duplication check, signup completion |
 | `:feature:profile` | Community-profile display and editing |
-| `:feature:competition` | Competition tab navigation API and intentionally blank Route/Screen scaffold |
+| `:feature:competition` | Competition tab navigation destination. The app hosts its content in the shared WebView. |
 | `:feature:setting` | Settings and native notification UI, observed session state, local logout, and temporary legal/account links |
 | `build-logic` | Shared Gradle convention plugins |
 

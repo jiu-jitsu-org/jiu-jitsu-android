@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 @Serializable object HomeGraph
 @Serializable object ProfileScreen
 @Serializable object HomeScreen
+@Serializable object Competition
 @Serializable object SettingScreen
 
 @Serializable object LoginGraph

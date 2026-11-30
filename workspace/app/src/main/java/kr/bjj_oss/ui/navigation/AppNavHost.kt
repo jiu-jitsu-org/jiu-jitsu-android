@@ -20,6 +20,7 @@ import androidx.navigation.navigation
 import androidx.navigation.toRoute
 import kr.bjj_oss.login.screen.LoginScreen
 import kr.bjj_oss.nickname.EditNicknameDestination
+import kr.bjj_oss.competition.navigation.CompetitionDestination
 import kr.bjj_oss.profile.screen.CompetitionEditorDestination
 import kr.bjj_oss.profile.screen.ProfileCommunityDestination
 import kr.bjj_oss.nickname.screen.NickNameScreen
@@ -100,7 +101,7 @@ fun AppNavHost(
             // 실제 탭 본문은 MainTabHost에서 한 번 생성해 유지한다. NavHost는 목적지/상세 스택만 소유한다.
             // 루트 목적지 전환에는 본문 페이드를 적용하지 않는다(도크의 선택 캡슐만 애니메이션).
             composable<ProfileScreen>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) { }
-            composable<kr.bjj_oss.competition.navigation.CompetitionDestination>(
+            composable<CompetitionDestination>(
                 enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
             ) { }
             composable<HomeScreen>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) { }
@@ -271,11 +272,11 @@ fun AppNavHost(
 /** Only the WebView's current parent destination can place a profile above it. */
 internal fun NavHostController.openAuthorProfile(request: WebMessage.OpenUserProfile) {
     val destination = currentDestination ?: return
-    val home = destination.hasRoute(HomeScreen::class)
-    if (!home && !destination.hasRoute(ProfileCommunityDestination::class)) return
+    val webTab = destination.hasRoute(HomeScreen::class) || destination.hasRoute(CompetitionDestination::class)
+    if (!webTab && !destination.hasRoute(ProfileCommunityDestination::class)) return
     when {
         !request.isMe -> navigate(PublicProfileDestination(request.userId))
-        home -> navigate(ModifyProfileScreen)
+        webTab -> navigate(ModifyProfileScreen)
         else -> navigate(ProfileScreen) { popUpTo(HomeScreen); launchSingleTop = true }
     }
 }

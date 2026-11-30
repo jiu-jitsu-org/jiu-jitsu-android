@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import kr.bjj_oss.BuildConfig
-import kr.bjj_oss.competition.CompetitionRoute
+import kr.bjj_oss.competition.navigation.CompetitionDestination
 import kr.bjj_oss.nickname.EditNicknameDestination
 import kr.bjj_oss.profile.screen.CompetitionEditorDestination
 import kr.bjj_oss.profile.screen.ProfileCommunityDestination
@@ -37,8 +37,9 @@ fun MainTabHost(
     reservedHeight: Dp,
     greetingVisible: Boolean,
     homeScrollToken: Long,
+    competitionScrollToken: Long,
     headerRefreshToken: Long,
-    onWebFullscreenChanged: (Boolean) -> Unit,
+    onWebFullscreenChanged: (DockTab, Boolean) -> Unit,
     onProfileObscured: (Boolean) -> Unit,
     onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
     pendingPush: String?,
@@ -69,35 +70,42 @@ fun MainTabHost(
                 val nativeRecording = Modifier.drawWithContent {
                     // 실제 네이티브 본문만 기록한다. 형제 WebView가 GONE으로 바뀌기 전의
                     // 전환 프레임까지 GL functor가 섞이지 않도록 Scaffold 전체는 기록하지 않는다.
-                    if (tab != DockTab.Home && active) {
+                    if (tab == DockTab.My && active) {
                         nativeBackdrop.record { this@drawWithContent.drawContent() }
                         drawLayer(nativeBackdrop)
                     } else this@drawWithContent.drawContent()
                 }
                 Box(Modifier.fillMaxSize().then(visibility).then(nativeRecording)) {
                     when (tab) {
-                        DockTab.Home -> WebContentRoute(
-                            // 비활성 탭의 레이아웃도 현재 탭(MY)의 Extend 정책에 따라 줄어들지 않게 한다.
-                            modifier = Modifier.fillMaxSize(), padding = if (dock.selected == DockTab.Home && rootDestination) padding
-                                else WindowInsets.statusBars.asPaddingValues(),
-                            onOpenProfile = { request ->
-                                if (nav.currentDestination?.hasRoute(HomeScreen::class) == true) {
-                                    nav.openAuthorProfile(request)
-                                }
-                            },
-                            active = active, dockReservedHeight = reservedHeight,
-                            scrollToTopToken = homeScrollToken, refreshHeaderToken = headerRefreshToken,
-                            onRootScroll = { dock.scroll(DockTab.Home, it) },
-                            onRootSheetOpen = { dock.sheet(DockTab.Home, it) },
-                            onRootLoadFinished = { homeLoaded = true },
-                            onFullscreenChanged = onWebFullscreenChanged,
-                            loginContent = { done -> WebLoginFlow(padding, done) },
-                            categoryPath = "/service-info",
-                            notificationPath = BuildConfig.COMMUNITY_NOTIFICATION_PATH,
-                            myCommunityPath = BuildConfig.COMMUNITY_ME_PATH,
-                            pushRequest = pendingPush, onPushConsumed = onPushConsumed,
-                        )
-                        DockTab.Competition -> CompetitionRoute(Modifier.fillMaxSize())
+                        DockTab.Home, DockTab.Competition -> {
+                            val home = tab == DockTab.Home
+                            val destination = if (home) HomeScreen::class else CompetitionDestination::class
+                            WebContentRoute(
+                                modifier = Modifier.fillMaxSize(),
+                                padding = if (active) padding else WindowInsets.statusBars.asPaddingValues(),
+                                initialPath = if (home) "/" else "/competition",
+                                useCommunityRoot = home,
+                                active = active,
+                                dockReservedHeight = reservedHeight,
+                                scrollToTopToken = if (home) homeScrollToken else competitionScrollToken,
+                                onRootScroll = { dock.scroll(tab, it) },
+                                onRootSheetOpen = { dock.sheet(tab, it) },
+                                onRootLoadFinished = { if (home) homeLoaded = true },
+                                onFullscreenChanged = { onWebFullscreenChanged(tab, it) },
+                                loginContent = { done -> WebLoginFlow(padding, done) },
+                                onOpenProfile = { request ->
+                                    if (nav.currentDestination?.hasRoute(destination) == true) {
+                                        nav.openAuthorProfile(request)
+                                    }
+                                },
+                                categoryPath = "/service-info",
+                                notificationPath = BuildConfig.COMMUNITY_NOTIFICATION_PATH,
+                                myCommunityPath = BuildConfig.COMMUNITY_ME_PATH,
+                                refreshHeaderToken = headerRefreshToken,
+                                pushRequest = if (home) pendingPush else null,
+                                onPushConsumed = onPushConsumed,
+                            )
+                        }
                         DockTab.My -> ProfileTabScreen(
                             modifier = Modifier.fillMaxSize(),
                             // 본문은 도크 뒤까지 그리되 스크롤 끝만 예약한다. 이미 포함한 B를 재가산하지 않는다.
@@ -125,7 +133,7 @@ fun MainTabHost(
 fun NavHostController.selectMainTab(tab: DockTab) {
     val target: Any = when (tab) {
         DockTab.Home -> HomeScreen
-        DockTab.Competition -> kr.bjj_oss.competition.navigation.CompetitionDestination
+        DockTab.Competition -> CompetitionDestination
         DockTab.My -> ProfileScreen
     }
     navigate(target) {

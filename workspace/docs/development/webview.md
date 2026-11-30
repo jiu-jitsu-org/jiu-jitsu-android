@@ -222,7 +222,8 @@ Home WebView의 하단 software Bitmap 추출/배율·좌표 재배치/80ms 지�
 홈의 목록·push·모달 상세에서 작성자를 누르면 활성 WebView 위에 프로필이 열린다.
 본인은 기존 편집 MY 목적지, 타인은 회원 번호로 조회하는 공개 프로필 목적지다.
 MY 커뮤니티 활동에서 본인을 누르면 MY 루트로 돌아간다. 게스트 본인 요청은 현재 문서의 로그인 안내를 연다.
-대회 탭에는 현재 웹 컨테이너가 없다.
+대회 탭도 동일한 작성자 브리지를 사용한다. `initialPath = "/competition", useCommunityRoot = false`로
+목록을 첫 entry로 열며, 대회 전용 네이티브 상단 바 구현 전까지 본문이 상태 바 아래부터 표시된다.
 
 AndroidX WebKit의 메시지 리스너는 기존 `AppBridge.postMessage(String)` 이름을 사용한다.
 허용 origin의 메인 프레임과 활성 문서만 프로필을 열 수 있다. 리스너 미지원 WebView의

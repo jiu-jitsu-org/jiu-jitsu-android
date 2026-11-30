@@ -46,16 +46,13 @@ See [MY profile behavior and verification](my-profile.md). Device/UI tests are r
 ### Main navigation
 
 - Main tabs are Home / Competition / MY (`홈` / `대회` / `MY`), rendered as a floating capsule over content.
-- Home uses a basic translucent dock material; the experimental WebView backdrop capture was rolled
-  back by user request. Native tabs keep their current glass material. No scroll-driven background
-  bitmap capture is performed.
-- Competition is intentionally blank. It has its own feature module, Route, Screen, and serializable
-  destination; it does not fetch or imply competition data.
-- Tab changes retain the live Home WebView/DOM and MY scroll state. Home reselection scrolls to top
-  without reloading; MY reselection does not refresh or scroll. Guest MY entry remains allowed.
-- User scrolling down hides the dock; scrolling up by 8dp shows it. At <=44dp the dock is shown.
-  Home at >400dp offers a fourth scroll-to-top action, or a circle when the dock is hidden.
-  MY never offers scroll-to-top. Detail/edit screens and an active web sheet suppress the dock.
+- Home and Competition use a translucent dock over their WebViews. MY uses the native backdrop.
+- Competition opens `/competition` through the shared WebView bridge. Its native top bar is pending.
+- Tab changes retain both live WebViews and the MY scroll state. Reselecting either web tab scrolls
+  its own document to the top. Guest MY entry remains allowed.
+- Scrolling down hides the dock. Scrolling up by 8dp or reaching the top 44dp shows it again.
+  Both web tabs offer a scroll-to-top action past 400dp. Detail screens, login, and an active web
+  sheet hide the dock.
 - Content-end reservation remains stable while the dock slides. Android system navigation regions
   stay protected; compact widths and large text adapt the dock dimensions.
 

@@ -1,7 +1,7 @@
 # Android floating Bottom Navigation
 
 - 기준: 저장소 루트 `ios-bottom-navigation-android-spec.md` (2026-11-19).
-- 범위: 홈 / 대회 / MY 도크, 스크롤/재선택/보존/시트 연동. 대회 본문은 요구대로 빈 화면.
+- 범위: 홈 / 대회 / MY 도크, 스크롤/재선택/보존/시트 연동. 대회 본문은 공통 WebView의 `/competition` 루트.
 - 상태: Home 글래스 배경 추출 원복 반영. Android 구현·Debug APK 빌드·추가 단위 테스트·핵심 기기 상호작용 검증 완료. 기존 검사 실패와 웹 공동 검수 항목은 아래 별도 기록.
 
 ## 기존 구현 분석
@@ -30,17 +30,15 @@ app Scaffold.bottomBar가 본문 높이를 줄였으며 HomeGraph 전체에서 �
 | `feature:web` | 실제 진입 헤더 갱신, 활성 루트만 스크롤/시트 보고, IME/예약 영역 연결 |
 | `core:webview` | 실제 px 스크롤/프로그램 명령, 문서별 SET_SHEET_OPEN 수명, DOM 끝 여백/CSS 변수 |
 | `feature:profile` | 활성 MY 진입 갱신, LazyColumn 측정 스크롤 보고, 편집 표면 신호 |
-| `feature:competition` | 공개 `CompetitionRoute`, 내부 `screen/CompetitionScreen`, `navigation/CompetitionDestination` |
+| `feature:competition` | 대회 탭의 `navigation/CompetitionDestination` |
 
 설정은 MY 헤더 버튼에서 열며 알림/설정/프로필 편집/웹 상세에서는 도크와 원형 버튼을 숨긴다.
 MY는 게스트도 접근 가능하고 재선택 시 아무 명령도 보내지 않는다. 홈 재선택과 두 맨 위로 버튼은
 동일한 증가 토큰 명령을 보내며 탭 선택/문서 로드/목록 새로고침을 변경하지 않는다.
 화면 전환은 루트 목적지의 Enter/ExitTransition.None을 사용하고, 도크 선택 배경만 이동한다.
 
-대회 실제 개발 시 Route에서 상태/탐색을 연결하고 Screen에서 상태를 렌더링한다. API 계약이
-확정되면 repository와 필요한 UiState/ViewModel을 추가한다. 현재는 가짜 목록/로딩/에러/통신이나
-미사용 UseCase를 만들지 않는다. MY 대회 기록 편집은 다른 기능이므로 feature 간 의존하지 않는다.
-대회 목록이 생기면 TabRootScroll과 맨 위로 토큰을 연결해야 한다(현재 빈 화면에는 명령 대상 없음).
+대회 목록과 상세는 공통 WebView 브리지를 사용한다. 대회 루트에도 스크롤·시트 보고를 연결하고
+탭 재선택과 맨 위로 버튼은 해당 탭의 WebView에만 전달한다.
 
 ## iOS 대응과 Android 정책
 

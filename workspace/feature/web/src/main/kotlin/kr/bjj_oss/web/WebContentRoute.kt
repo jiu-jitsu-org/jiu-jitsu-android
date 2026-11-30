@@ -61,65 +61,106 @@ fun WebContentRoute(
     onRootScroll: (TabRootScroll) -> Unit = {},
     onRootSheetOpen: (Boolean) -> Unit = {},
     onRootLoadFinished: () -> Unit = {},
+    // 커뮤니티는 피드 루트 위에 상세를 열고, 독립 탭은 initialPath 자체를 루트로 사용한다.
+    useCommunityRoot: Boolean = true,
 ) {
     val context = LocalContext.current
     val hasUnread by model.hasUnread.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, model) {
+    DisposableEffect(lifecycleOwner, model, useCommunityRoot) {
         // SDK가 백그라운드 알림을 직접 표시하면 Service 수신 신호가 없으므로 복귀 때 재조회한다.
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) model.unreadNoticeCnt()
+            if (useCommunityRoot && event == Lifecycle.Event.ON_RESUME) model.unreadNoticeCnt()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val scope = rememberCoroutineScope()
-    val policy = remember(model.origin) { runCatching { WebUrlPolicy(model.origin, model.debuggingEnabled) }.getOrNull() }
+    val policy = remember(model.origin) {
+        runCatching {
+            WebUrlPolicy(
+                model.origin,
+                model.debuggingEnabled
+            )
+        }.getOrNull()
+    }
     if (policy == null) {
         LaunchedEffect(Unit) { onRootLoadFinished() }
-        WebFailure(stringResource(R.string.web_configuration_missing), {}, modifier.padding(padding))
+        WebFailure(
+            stringResource(R.string.web_configuration_missing),
+            {},
+            modifier.padding(padding)
+        )
         return
     }
     var controller by remember { mutableStateOf<WebHostController?>(null) }
     var launchedFile by remember { mutableStateOf<FileRequest?>(null) }
-    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val request = launchedFile
-        launchedFile = null
-        if (request != null) scope.launch {
-            val uris = withContext(Dispatchers.IO) {
-                if (result.resultCode != android.app.Activity.RESULT_OK) null else runCatching {
-                    val data = result.data
-                    val candidates = data?.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
-                        ?: listOfNotNull(data?.data)
-                    candidates.distinct().take(if (request.multiple) 3 else 1).filter { uri ->
-                        uri.scheme == "content" &&
-                            context.packageManager.resolveContentProvider(uri.authority.orEmpty(), 0)?.packageName != context.packageName &&
-                            uri.authority != "${context.packageName}.fileprovider" &&
-                            context.contentResolver.getType(uri)?.startsWith("image/") == true &&
-                            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } == true
-                    }.takeIf { it.isNotEmpty() }?.toTypedArray()
-                }.getOrNull()
+    val fileLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val request = launchedFile
+            launchedFile = null
+            if (request != null) scope.launch {
+                val uris = withContext(Dispatchers.IO) {
+                    if (result.resultCode != android.app.Activity.RESULT_OK) null else runCatching {
+                        val data = result.data
+                        val candidates = data?.clipData?.let { clip ->
+                            (0 until clip.itemCount).map {
+                                clip.getItemAt(it).uri
+                            }
+                        }
+                            ?: listOfNotNull(data?.data)
+                        candidates.distinct().take(if (request.multiple) 3 else 1).filter { uri ->
+                            uri.scheme == "content" &&
+                                    context.packageManager.resolveContentProvider(
+                                        uri.authority.orEmpty(),
+                                        0
+                                    )?.packageName != context.packageName &&
+                                    uri.authority != "${context.packageName}.fileprovider" &&
+                                    context.contentResolver.getType(uri)
+                                        ?.startsWith("image/") == true &&
+                                    context.contentResolver.openAssetFileDescriptor(uri, "r")
+                                        ?.use { true } == true
+                        }.takeIf { it.isNotEmpty() }?.toTypedArray()
+                    }.getOrNull()
+                }
+                controller?.finishFile(uris, request)
             }
-            controller?.finishFile(uris, request)
         }
-    }
     val initialUrl = remember(policy, initialPath) {
-        (policy.origin + initialPath).also { require(initialPath.startsWith("/") && policy.isTrustedDocument(it)) }
+        (policy.origin + initialPath).also {
+            require(
+                initialPath.startsWith("/") && policy.isTrustedDocument(
+                    it
+                )
+            )
+        }
     }
     val openProfile by rememberUpdatedState(onOpenProfile)
     val keyboard = LocalSoftwareKeyboardController.current
-    val host = remember(policy, model, initialUrl) {
-        WebHostController(context, policy, initialUrl, model, scope,
+    val rootUrl = if (useCommunityRoot) "${policy.origin}/" else initialUrl
+    val host = remember(policy, model, rootUrl, initialUrl) {
+        WebHostController(
+            context, policy, rootUrl, initialUrl, model, scope,
             external = { url ->
-                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.web_external_unavailable, Toast.LENGTH_SHORT).show() }
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(context, R.string.web_external_unavailable, Toast.LENGTH_SHORT)
+                        .show()
+                }
             },
             share = { url, title ->
                 try {
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, url); putExtra(Intent.EXTRA_SUBJECT, title)
+                        type = "text/plain"; putExtra(
+                        Intent.EXTRA_TEXT,
+                        url
+                    ); putExtra(Intent.EXTRA_SUBJECT, title)
                     }, context.getString(R.string.web_share)))
-                } catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.web_external_unavailable, Toast.LENGTH_SHORT).show() }
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(context, R.string.web_external_unavailable, Toast.LENGTH_SHORT)
+                        .show()
+                }
             },
             openProfile = { request -> openProfile(request) },
             closeInitialSubview = onCloseInitialSubview,
@@ -127,11 +168,15 @@ fun WebContentRoute(
                 if (launchedFile != null) controller?.finishFile(null, request)
                 else {
                     launchedFile = request
-                    try { fileLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, request.multiple)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }) } catch (_: ActivityNotFoundException) { launchedFile = null; controller?.finishFile(null, request) }
+                    try {
+                        fileLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, request.multiple)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        })
+                    } catch (_: ActivityNotFoundException) {
+                        launchedFile = null; controller?.finishFile(null, request)
+                    }
                 }
             },
         )
@@ -140,7 +185,7 @@ fun WebContentRoute(
     val consumePush by rememberUpdatedState(onPushConsumed)
     val pushPath = pushRequest?.substringAfter('|', "")
     val pushReady = active && !host.preparing && !host.preparationFailed && !host.loginVisible &&
-        host.surface == null && host.fileRequest == null && host.top?.backGuard != true
+            host.surface == null && host.fileRequest == null && host.top?.backGuard != true
     LaunchedEffect(host, pushRequest, pushReady, host.entries.size) {
         // 성공적으로 웹 스택에 반영한 이후에만 Activity의 pending 입력을 제거한다.
         if (pushRequest != null && pushPath != null && pushReady && host.openPushDetail(pushPath)) {
@@ -154,12 +199,14 @@ fun WebContentRoute(
     LaunchedEffect(host) {
         var first = true
         model.revisions.collect {
-            if (first) { first = false; host.prepare() } else host.sessionChanged(model.token())
+            if (first) {
+                first = false; host.prepare()
+            } else host.sessionChanged(model.token())
         }
     }
     LaunchedEffect(host.entries.size) {
         // 알림함/상세에서 돌아오면 웹·서버가 반영한 읽음 상태를 다시 조회한다.
-        model.unreadNoticeCnt()
+        if (useCommunityRoot) model.unreadNoticeCnt()
     }
     LaunchedEffect(host) { model.profileEvents.collect(host::profileChanged) }
     val imeVisible = WindowInsets.isImeVisible
@@ -170,7 +217,10 @@ fun WebContentRoute(
     val reportScroll by rememberUpdatedState(onRootScroll)
     val reportSheet by rememberUpdatedState(onRootSheetOpen)
     val reportLoaded by rememberUpdatedState(onRootLoadFinished)
-    LaunchedEffect(active, refreshHeaderToken) { if (active || refreshHeaderToken > 0) model.unreadNoticeCnt() }
+    LaunchedEffect(
+        active,
+        refreshHeaderToken
+    ) { if (useCommunityRoot && (active || refreshHeaderToken > 0)) model.unreadNoticeCnt() }
     LaunchedEffect(host.preparing, host.preparationFailed, rootPage?.loading) {
         if (!host.preparing && (host.preparationFailed || rootPage?.loading == false)) reportLoaded()
     }
@@ -204,11 +254,16 @@ fun WebContentRoute(
     BackHandler(enabled = active && (host.canHandleBack() || imeVisible), onBack = onBack)
 
     Box(modifier) {
-        Surface(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+        Surface(Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .consumeWindowInsets(padding)
+            .imePadding()) {
             Box(Modifier.fillMaxSize()) {
                 host.entries.forEachIndexed { index, entry ->
                     key(entry.page.document.id) {
-                        val visible = active && index == host.entries.lastIndex && !host.loginVisible
+                        val visible =
+                            active && index == host.entries.lastIndex && !host.loginVisible
                         // 모든 entry를 composition에 유지해야 AndroidView가 재생성되지 않는다.
                         // 부모는 그리기/접근성에서 제외하고 실제 WebView는 GONE/onPause 처리한다.
                         // 루트의 헤더 공간은 entry에 귀속시켜 자식 진입 시 제거하지 않는다.
@@ -217,8 +272,10 @@ fun WebContentRoute(
                         val visibilityModifier = Modifier
                             .graphicsLayer { alpha = if (visible) 1f else 0f }
                             .semantics { if (!visible) hideFromAccessibility() }
-                        Column(Modifier.fillMaxSize().then(visibilityModifier)) {
-                            if (index == 0) {
+                        Column(Modifier
+                            .fillMaxSize()
+                            .then(visibilityModifier)) {
+                            if (index == 0 && useCommunityRoot) {
                                 // 사용자에게는 entries.size == 1 && !loginVisible일 때만 보인다.
                                 // 숨겨진 부모도 같은 composition/레이아웃 구조를 유지한다.
                                 WebRootTopBar(
@@ -228,7 +285,7 @@ fun WebContentRoute(
                                         it.startsWith("/") && policy.isTrustedDocument(policy.origin + it)
                                     } == true,
                                     enabled = visible && !host.preparing && !host.preparationFailed &&
-                                        (entry.page.failed || !entry.page.backGuard) && host.surface == null,
+                                            (entry.page.failed || !entry.page.backGuard) && host.surface == null,
                                     notificationsEnabled = policy.resolveScreenPath(notificationPath) != null,
                                     profileEnabled = policy.resolveScreenPath(myCommunityPath) != null,
                                     hasUnread = hasUnread,
@@ -254,18 +311,25 @@ fun WebContentRoute(
                             }
                             // 바깥 Column은 스크롤하지 않는다. 서브뷰에는 헤더가 없으므로
                             // 이 본문이 상단 바 영역까지 포함한 남은 전체 높이를 사용한다.
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                            Box(Modifier
+                                .weight(1f)
+                                .fillMaxWidth()) {
                                 WebPageView(entry.page, visible, Modifier.fillMaxSize())
                                 if (visible && entry.page.loading) WebLoading()
                                 if (visible && entry.page.failed) {
-                                    WebFailure(stringResource(R.string.web_load_failed), { host.retry(entry.page) })
+                                    WebFailure(
+                                        stringResource(R.string.web_load_failed),
+                                        { host.retry(entry.page) })
                                 }
                             }
                         }
                     }
                 }
                 if (host.preparing) WebLoading()
-                if (host.preparationFailed) WebFailure(stringResource(R.string.web_load_failed), host::prepare)
+                if (host.preparationFailed) WebFailure(
+                    stringResource(R.string.web_load_failed),
+                    host::prepare
+                )
             }
         }
         if (active && host.loginVisible) Surface(Modifier.fillMaxSize()) { loginContent(host::completeLogin) }
@@ -276,7 +340,11 @@ fun WebContentRoute(
 @Composable
 private fun WebLoading() {
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             CircularProgressIndicator()
             Text(stringResource(R.string.web_loading), Modifier.padding(16.dp))
         }
@@ -286,9 +354,21 @@ private fun WebLoading() {
 @Composable
 private fun WebFailure(message: String, retry: () -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             Text(message)
-            Button(onClick = retry, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.web_retry)) }
+            Button(onClick = retry, modifier = Modifier.padding(top = 16.dp)) {
+                Text(
+                    stringResource(
+                        R.string.web_retry
+                    )
+                )
+            }
         }
     }
 }

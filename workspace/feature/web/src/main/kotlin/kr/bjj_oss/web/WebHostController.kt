@@ -32,6 +32,7 @@ internal class WebEntry(val page: WebViewPage, val presentation: String)
 internal class WebHostController(
     private val context: Context,
     val policy: WebUrlPolicy,
+    private val rootUrl: String,
     private val initialUrl: String,
     private val model: WebViewModel,
     private val scope: CoroutineScope,
@@ -43,7 +44,7 @@ internal class WebHostController(
 ) {
     val entries = mutableStateListOf<WebEntry>()
     val top get() = entries.lastOrNull()?.page
-    var rootPath by mutableStateOf("/"); private set
+    var rootPath by mutableStateOf(rootUrl.removePrefix(policy.origin)); private set
     var preparing by mutableStateOf(true); private set
     var preparationFailed by mutableStateOf(false); private set
     var surface by mutableStateOf<WebSurface?>(null); private set
@@ -75,8 +76,8 @@ internal class WebHostController(
                 is AppResult.Success -> {
                     token = result.data
                     if (entries.isEmpty()) {
-                        open("${policy.origin}/")
-                        if (initialUrl != "${policy.origin}/") open(initialUrl)
+                        open(rootUrl)
+                        if (initialUrl != rootUrl) open(initialUrl)
                     }
                 }
                 is AppResult.Failure -> preparationFailed = true
@@ -380,7 +381,7 @@ internal class WebHostController(
         openingProfile?.cancel()
         val old = entries.toList()
         entries.clear()
-        rootPath = "/"
+        rootPath = rootUrl.removePrefix(policy.origin)
         old.forEach { it.page.destroy() }
         token = null
     }

@@ -52,7 +52,7 @@ class WebUrlPolicy private constructor(
 
     private fun isScreenPath(path: String): Boolean = path in setOf(
         "", "/", "/community/write", "/community/notifications", "/community/me",
-        "/policies", "/policies/terms-of-service",
+        "/policies", "/policies/terms-of-service", "/competition",
         "/policies/privacy-policy", "/policies/marketing-consent", "/service-info", "/version-info",
     ) || Regex("/community/[1-9][0-9]*").matches(path)
         // FCM type/data에서 생성한 상세와 웹 알림함 OPEN_SUBVIEW가 같은 검증을 사용한다.

@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableLongStateOf
 import kr.bjj_oss.ui.navigation.AppNavHost
 import kr.bjj_oss.ui.routes.HomeGraph
@@ -141,12 +142,13 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val greetingVisible = greetingTime != null && !greetingFinished
     // 홈을 먼저 구성하므로 인사가 보이는 동안에는 뒤로가기가 그 홈에 전달되지 않게 한다.
     BackHandler(enabled = greetingVisible) {}
-    var webFullscreen by remember { mutableStateOf(false) }
+    val webFullscreen = remember { mutableStateMapOf<DockTab, Boolean>() }
     // 경로/딥링크/로그인 복귀도 같은 선택 상태로 수렴한다. 도크 클릭에서만 초기화하지 않는다.
     var savedTab by rememberSaveable { mutableStateOf(DockTab.Home.name) }
     val dock = remember { TabDockController(DockTab.valueOf(savedTab)) }
     var mainMounted by rememberSaveable { mutableStateOf(false) }
     var homeScrollToken by remember { mutableLongStateOf(0L) }
+    var competitionScrollToken by remember { mutableLongStateOf(0L) }
     var headerRefreshToken by remember { mutableLongStateOf(0L) }
     var profileObscured by remember { mutableStateOf(false) }
     val backStack by navController.currentBackStackEntryAsState()
@@ -192,7 +194,11 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val rootDestination = destination?.let {
         it.hasRoute(HomeScreen::class) || it.hasRoute(ProfileScreen::class) || it.hasRoute(CompetitionDestination::class)
     } == true
-    val homeWebFullscreen = webFullscreen && destination?.hasRoute(HomeScreen::class) == true
+    val activeWebFullscreen = when {
+        destination?.hasRoute(HomeScreen::class) == true -> webFullscreen[DockTab.Home] == true
+        destination?.hasRoute(CompetitionDestination::class) == true -> webFullscreen[DockTab.Competition] == true
+        else -> false
+    }
     SideEffect {
         if (homeReady) mainMounted = true
         when {
@@ -201,7 +207,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
             destination?.hasRoute(ProfileScreen::class) == true -> dock.select(DockTab.My)
         }
         savedTab = dock.selected.name
-        dock.updateRootVisibility(rootDestination && !homeWebFullscreen && !profileObscured)
+        dock.updateRootVisibility(rootDestination && !activeWebFullscreen && !profileObscured)
     }
     val density = LocalDensity.current
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -211,17 +217,22 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val reservedHeight = dockBottomGap + dockHeight + 4.dp
     val circleBottom = maxOf(reservedHeight - 48.dp, navigationBottom + 4.dp)
     val nativeBackdropLayer = rememberGraphicsLayer()
-    // 홈은 WebView 배경 추출을 원복해 실제 backdrop을 제공하지 않는다.
-    // null이면 도크가 기본 반투명 재질을 사용한다. 네이티브 탭의 기존 유리 효과는 유지한다.
-    val backdrop = if (dock.selected == DockTab.Home) null else nativeBackdropLayer
-    val scrollToTop: () -> Unit = { if (dock.selected == DockTab.Home && dock.rootInFront) homeScrollToken++ }
+    // WebView의 GL 콘텐츠는 기록하지 않고 네이티브 MY 탭만 backdrop을 제공한다.
+    val backdrop = if (dock.selected == DockTab.My) nativeBackdropLayer else null
+    val scrollToTop: () -> Unit = {
+        if (dock.rootInFront) when (dock.selected) {
+            DockTab.Home -> homeScrollToken++
+            DockTab.Competition -> competitionScrollToken++
+            DockTab.My -> Unit
+        }
+    }
 
     var profileDarkIcons by remember { mutableStateOf(false) }
     val isProfile = destination?.hasRoute(ProfileScreen::class) == true || destination?.hasRoute(
         ModifyProfileScreen::class
     ) == true
     val destinationEdge = rememberEdgeBehavior(destination)
-    val edge = if (homeWebFullscreen) EdgeBehavior.PadSystemBars else destinationEdge
+    val edge = if (activeWebFullscreen) EdgeBehavior.PadSystemBars else destinationEdge
 
     // (선택) 아이콘 밝기 정책: 예시로 배경이 밝은 홈탭에 어두운 아이콘, 컨텐츠가 어두운 상세에 밝은 아이콘
     val statusIconsDark = !greetingVisible && if (isProfile) profileDarkIcons else when (edge) {
@@ -273,8 +284,8 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                             nav = navController, dock = dock, rootDestination = rootDestination,
                             padding = innerPadding, reservedHeight = reservedHeight,
                             greetingVisible = greetingVisible, homeScrollToken = homeScrollToken,
-                            headerRefreshToken = headerRefreshToken,
-                            onWebFullscreenChanged = { webFullscreen = it },
+                            competitionScrollToken = competitionScrollToken, headerRefreshToken = headerRefreshToken,
+                            onWebFullscreenChanged = { tab, fullscreen -> webFullscreen[tab] = fullscreen },
                             onProfileObscured = { profileObscured = it },
                             onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
                             pendingPush = pendingPush, onPushConsumed = pushNavigation::consume,
@@ -295,8 +306,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                     selectedTab = dock.selected, shown = dock.barShown, showsTopItem = dock.showsTopItem,
                     onTabSelected = { tab ->
                         if (tab == dock.selected) {
-                            // 대회는 빈 화면이라 명령 대상이 없다. MY 재선택은 의도적으로 아무 작업도 하지 않는다.
-                            if (tab == DockTab.Home) scrollToTop()
+                            scrollToTop()
                         } else {
                             if (tab == DockTab.Competition) headerRefreshToken++
                             navController.selectMainTab(tab)
@@ -315,7 +325,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                         .padding(end = 12.dp, bottom = circleBottom),
                 )
             }
-            if (homeWebFullscreen && !greetingVisible) StatusBarBackground(color = Color.White)
+            if (activeWebFullscreen && !greetingVisible) StatusBarBackground(color = Color.White)
             if (greetingVisible) {
                 // 전환이 끝나기 전에 드러난 홈에 터치가 닿지 않도록 별도 입력 레이어에서 소비한다.
                 Box(Modifier
