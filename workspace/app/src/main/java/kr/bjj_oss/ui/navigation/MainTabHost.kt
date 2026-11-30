@@ -85,6 +85,7 @@ fun MainTabHost(
                                 padding = if (active) padding else WindowInsets.statusBars.asPaddingValues(),
                                 initialPath = if (home) "/" else "/competition",
                                 useCommunityRoot = home,
+                                pullToRefreshEnabled = true,
                                 active = active,
                                 dockReservedHeight = reservedHeight,
                                 scrollToTopToken = if (home) homeScrollToken else competitionScrollToken,

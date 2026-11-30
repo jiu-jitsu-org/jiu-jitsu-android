@@ -1,7 +1,7 @@
 # MY profile
 
 - Status: Implemented; device/UI and live-server verification reserved for the user.
-- Updated: 2026-11-29
+- Updated: 2026-11-30
 - Source specification: repository-root `myprofile.md`, checked against the local iOS MyProfile
   sources and asset catalog. This document records Android behavior, not proof of backend responses.
 
@@ -16,13 +16,27 @@ Forms scroll with one IME owner. The profile uses the larger available pane at a
 The favorite deck keeps three columns on the cover screen, unfolded display, and in split windows.
 Each card shares the height required by the tallest front at the current font scale.
 
-The profile action toolbar is a fixed, always-transparent overlay above the LazyColumn, including
-the owner-verification menu and settings actions. Only the system status-bar area (clock/battery)
-changes background on scroll: transparent at the exact origin, white at 80% opacity after scrolling.
-That background uses the actual runtime status-bar height and is separate from the action toolbar.
-The first colored header reserves the measured toolbar height including its top inset, so its avatar
-starts below the controls. This space scrolls with the first item; later content passes behind the
-transparent toolbar. System-bar icon contrast remains owned by the app.
+The colored header scrolls with the owner-verification menu and the MY tab’s settings button.
+The pushed MY screen keeps a Back button above the list. The status-bar area uses its runtime
+height and gains a white background at 80% opacity after scrolling.
+
+The 112 dp avatar box starts 57 dp below the pane’s safe top. At default text size the guest
+greeting and the member nickname use a 29 dp frame followed by a 32 dp secondary row.
+An unresolved community profile reserves that row. A successful read with no academy name
+shows the academy-entry button. The belt card overlaps the header by 71 dp, or 46.49 dp
+when the entry button is visible. A wrapping guest greeting increases the header height
+and moves the card down with it.
+The 90 dp photo and camera strip scale together. Only the belt ring, rank bar and stripes rotate.
+Tapping the photo or ring replays the 1.4 second motion, including the dashed guest ring. Members
+also see it on first entry with a belt, on rank changes, and after dismissing a promotion.
+System animation settings apply. The 26 dp camera strip has a separate 48 dp edit target.
+Members with a belt can tap the empty background or use the TalkBack action to open the
+pattern sheet. Plain, OSS hand, belt tip and wrap use the same tile geometry as the header and
+public profile. Tiles repeat from the measured pane’s top-left, including the area behind the
+belt card. Thumbnails scale the grid by half around their upper-center anchor. Applying a
+change updates the background immediately with a 300 ms transition. A failed save restores
+the repository value. Closing the sheet discards its draft. The sheet opens at 343 dp when
+space permits and expands within the available pane.
 
 The header uses the user API for the avatar/OWNER badge and the community profile, then session,
 for the nickname. Nickname, academy, belt, favorite style, and competition actions open their
@@ -61,13 +75,20 @@ technique, and submission separately; Skip leaves previously saved steps intact.
 the editor and its draft. Nickname edit checks the exact 2–12 character Hangul/ASCII-letter/digit
 input, then requires a second tap to save the same checked value. Stale checks are canceled/discarded.
 
-The belt sheet uses the same `BeltRankPickerContent` layout as BeltRankAndWeightBottomSheet:
-white background, 20 dp horizontal/15 dp vertical padding, a belt title, side-by-side snapping belt
-and stripe wheels, and the shared primary button. At normal font size, wheel items are 44 dp high
-and 86 dp wide with an 8 dp gap. Larger fonts scale the item height while widths respect the offered
-space; the sheet content scrolls in short windows. BeltPickerSheet retains saveable draft indices,
-initializes from the current profile (WHITE/STRIPE_0 when absent), and confirms through the existing
-BELT update callback. Its button says Confirm because this entry saves belt/stripe immediately.
+The belt sheet presents independent, center-snapping wheels in descending rank and stripe order.
+Tapping a visible row selects it immediately. Each rank has a belt drawing with no stripes.
+At standard text size the sheet uses a 24 dp handle area, a 48 dp title, a 181 dp picker area
+and an 83 dp confirmation area. Larger text increases row height. When the labels cannot fit
+side by side the wheels stack in a scrolling body. A separating or occluding hinge bounds
+the sheet to one pane. The editor restores draft rank and stripe keys across window changes.
+Missing values initially select white and zero. Only Confirm delivers the two values to MY.
+
+After the sheet closes, a successful belt save compares the returned profile with the profile
+before the edit. A higher rank, or more stripes at the same rank, opens a full-screen celebration
+once. A missing stripe counts as zero for this comparison. First registration and downward edits
+show their usual completion toast. Refreshing the profile cannot trigger a celebration.
+The portrait ring shows the transition and bursts once with belt-colored confetti. With system
+animations disabled it opens on the final ring. The close button returns to MY.
 
 ## Competitions
 
@@ -98,7 +119,9 @@ decode and JPEG processing run off the main thread. Uploads are limited to 1024 
 
 Image work completes signing, anonymous ImageKit upload, server registration, and account linking
 before success. Image IDs are Long. Profile deletion calls the server, restoring the prior avatar
-on failure. Local previews are cleared on failure and retained after success. Duplicate image writes
+on failure. After cropping, the local preview covers the remote photo. Linking completion removes the busy
+indicator. The matching remote photo becoming available or a subsequent successful user-profile
+refresh clears the preview. An upload failure restores the server photo. Duplicate image writes
 are blocked. Verification uses NONE/PENDING/REJECTED/APPROVED sheets, records PENDING after successful
 submission, and blocks input/Back while uploading. An OWNER with no verification history sees the
 approved sheet; ADMIN alone does not receive the badge.
@@ -116,6 +139,12 @@ and guard/history behavior. No separate token cache or production domain is intr
 - No UI, screenshot, emulator, unit, or live-server tests run, per the requested build-only scope.
 - Device acceptance remains with the user: compact/landscape, foldable/tablet resizing, large fonts,
   IME, camera/picker cancellation, nested web Back, save failures, and server null-clearing behavior.
+
+### MY header (2026-11-30)
+
+The reference layouts and ring timing are recorded in [MyProfileHeader.md](../../../MyProfileHeader-Android/MyProfileHeader.md)
+and [ProfileImageView-Android.md](../../../ProfileImageView-Android.md). The final `:app:assembleDebug` build passed.
+Fold posture changes, visual spacing, playback, and server save/rollback remain for device review.
 
 ### Navigation serializer fix (2026-11-10)
 

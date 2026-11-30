@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
@@ -39,9 +40,11 @@ internal fun WebRootTopBar(
     notificationsEnabled: Boolean = true,
     profileEnabled: Boolean = true,
     hasUnread: Boolean = false,
+    headerTint: Color? = null,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surface) {
+    val background = headerTint ?: MaterialTheme.colorScheme.surface
+    Surface(modifier = modifier, color = background) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp).padding(horizontal = 4.dp),
@@ -74,7 +77,7 @@ internal fun WebRootTopBar(
                                 modifier = Modifier.padding(vertical = 8.dp),
                             )
                             Box(Modifier.width(24.dp).height(2.dp).background(
-                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                if (selected) MaterialTheme.colorScheme.primary else background,
                             ))
                         }
                     }

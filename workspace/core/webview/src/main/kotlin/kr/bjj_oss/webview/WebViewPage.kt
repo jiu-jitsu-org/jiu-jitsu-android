@@ -44,6 +44,16 @@ class WebViewPage(
     var canGoBack by mutableStateOf(false); private set
     var currentUrl by mutableStateOf(initialUrl); private set
     var sheetOpen by mutableStateOf(false); private set
+    private var finishedDocument = false
+    private var pullRequest: PullRequest? = null
+    var loadingFromPull by mutableStateOf(false); private set
+    private class PullRequest(val url: String, val complete: (Boolean) -> Unit) {
+        var issued = false
+        var redirect: String? = null
+        var generation: Long? = null
+        val marker = UUID.randomUUID().toString()
+    }
+
     private var lastScrollToTopToken: Long = 0
     private val handler = Handler(Looper.getMainLooper())
     private var readyBinding = false
@@ -57,6 +67,7 @@ class WebViewPage(
     private var bottomContentInset: Int? = null
     private var deviceBottomInset: Int = 0
     private val scrollView = RootScrollWebView(context)
+    private val originalOverscroll = scrollView.overScrollMode
     val view: WebView get() = scrollView
 
     private val frameAwareBridge = bridgeEnabled &&
@@ -104,12 +115,26 @@ class WebViewPage(
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
+                val pull = pullRequest
+                if (request.isForMainFrame && pull?.issued == true) {
+                    if (request.isRedirect && policy.isTrustedDocument(url)) pull.redirect = url
+                    else if (pull.generation != null || pull.url != url || request.hasGesture()) finishPull(false)
+                }
                 if (policy.isTrustedDocument(url)) return false
                 if (request.isForMainFrame && request.hasGesture() && policy.isExternalWebUrl(url)) onExternalUrl(url)
                 return true
             }
             override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
+                val request = pullRequest
+                if (request != null) {
+                    val startsReload = request.issued && request.generation == null && request.url == url
+                    val followsRedirect = request.issued && url != null && request.redirect == url
+                    if (!startsReload && !followsRedirect) finishPull(false)
+                    request.redirect = null
+                }
+                loadingFromPull = pullRequest != null
                 endDocument()
+                pullRequest?.generation = document.generation
                 if (!policy.isTrustedDocument(url)) {
                     v.stopLoading()
                     v.removeJavascriptInterface("AppBridge")
@@ -128,6 +153,19 @@ class WebViewPage(
             }
             override fun onPageFinished(v: WebView, url: String?) {
                 if (url == null || url != v.url || !policy.isTrustedDocument(url) || failed) return
+                val request = pullRequest
+                val generation = document.generation
+                if (request != null && request.generation == generation) {
+                    // WebViewClient has no navigation handle. A late same-URL finish must also
+                    // see a complete, replacement DOM, never the marked document being reloaded.
+                    v.evaluateJavascript("""document.readyState === 'complete' &&
+                        window.__ossPullLeaving !== '${request.marker}'""") { ready ->
+                        if (pullRequest === request && isCurrent(generation) && v.url == url && ready == "true") {
+                            finishedDocument = true
+                            finishPull(true)
+                        }
+                    }
+                } else if (request == null) finishedDocument = true
                 applyBottomContentInset()
                 if (!bridgeEnabled) {
                     loading = false
@@ -144,17 +182,18 @@ class WebViewPage(
                 if (policy.isTrustedDocument(url)) currentUrl = requireNotNull(url)
             }
             override fun onReceivedError(v: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) fail()
+                if (request.isForMainFrame && relevantError(request.url.toString())) fail()
             }
             override fun onReceivedHttpError(v: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                if (request.isForMainFrame) fail()
+                if (request.isForMainFrame && relevantError(request.url.toString())) fail()
             }
             override fun onReceivedSslError(v: WebView, handler: SslErrorHandler, error: SslError) {
                 handler.cancel()
-                fail()
+                if (relevantError(error.url)) fail()
             }
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
                 endDocument()
+                finishPull(false)
                 rendererGone = true
                 (v.parent as? ViewGroup)?.removeView(v)
                 v.destroy()
@@ -163,6 +202,49 @@ class WebViewPage(
                 return true
             }
         }
+    }
+
+    private fun relevantError(url: String?): Boolean {
+        val request = pullRequest ?: return true
+        return request.issued && url != null &&
+            (url == currentUrl || url == view.url || url == request.redirect)
+    }
+
+    fun setPullListener(listener: WebPullListener?) {
+        if (disposed || rendererGone) return
+        scrollView.pull.listener = listener
+        view.overScrollMode = if (listener == null) originalOverscroll else View.OVER_SCROLL_NEVER
+    }
+
+    val canReloadForPull get() = visible && !disposed && !rendererGone && finishedDocument &&
+        !loading && !failed && !backGuard && !sheetOpen && pullRequest == null
+
+    /** Reload this entry in place. Bind completion to its replacement main document. */
+    fun reloadForPull(onFinished: (Boolean) -> Unit) {
+        if (!canReloadForPull) { onFinished(false); return }
+        val url = view.url ?: currentUrl
+        if (!policy.isTrustedDocument(url)) { onFinished(false); return }
+        val request = PullRequest(url, onFinished)
+        val previous = document.generation
+        pullRequest = request
+        handler.postDelayed({
+            if (pullRequest === request && request.generation == null) finishPull(false)
+        }, READY_TIMEOUT_MS)
+        view.evaluateJavascript("window.__ossPullLeaving = '${request.marker}'") {
+            if (pullRequest !== request) return@evaluateJavascript
+            if (!isCurrent(previous) || !visible || backGuard || sheetOpen || (view.url ?: currentUrl) != url) {
+                finishPull(false)
+            } else {
+                request.issued = true
+                if (view.url == null) view.loadUrl(url) else view.reload()
+            }
+        }
+    }
+
+    private fun finishPull(success: Boolean) {
+        val request = pullRequest ?: return
+        pullRequest = null
+        request.complete(success)
     }
 
     fun load() {
@@ -275,6 +357,8 @@ class WebViewPage(
     fun destroy() {
         if (disposed) return
         disposed = true
+        scrollView.pull.listener = null
+        finishPull(false)
         scrollView.clearScrollReporting()
         onDocumentEnded(this)
         document.destroy()
@@ -289,6 +373,8 @@ class WebViewPage(
     }
 
     private fun endDocument() {
+        finishedDocument = false
+        scrollView.pull.cancel()
         sheetOpen = false
         onDocumentEnded(this)
         document.start()
@@ -301,6 +387,7 @@ class WebViewPage(
 
     private fun fail() {
         if (disposed || failed) return
+        finishPull(false)
         endDocument()
         failed = true
         loading = false

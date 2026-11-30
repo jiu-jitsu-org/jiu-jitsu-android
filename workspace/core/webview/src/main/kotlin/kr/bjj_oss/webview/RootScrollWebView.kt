@@ -13,6 +13,7 @@ import android.webkit.WebView
  * Compose nestedScroll로 WebView 내부 스크롤을 추측하지 않으므로 DOM reload가 필요 없다.
  */
 internal class RootScrollWebView(context: Context) : WebView(context) {
+    val pull = WebPullGesture(this)
     var report: ((Float, Float, Boolean) -> Unit)? = null
     private var userMotion = false
     private var programmatic: ValueAnimator? = null
@@ -23,7 +24,13 @@ internal class RootScrollWebView(context: Context) : WebView(context) {
             MotionEvent.ACTION_DOWN -> { programmatic?.cancel(); programmatic = null; userMotion = true; removeCallbacks(settled) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> postDelayed(settled, 160L)
         }
+        if (pull.handle(event) { super.onTouchEvent(it) }) return true
         return super.onTouchEvent(event)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        if (w != ow || h != oh) pull.cancel()
     }
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {

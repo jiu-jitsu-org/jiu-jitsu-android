@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -63,6 +64,8 @@ fun WebContentRoute(
     onRootLoadFinished: () -> Unit = {},
     // 커뮤니티는 피드 루트 위에 상세를 열고, 독립 탭은 initialPath 자체를 루트로 사용한다.
     useCommunityRoot: Boolean = true,
+    pullToRefreshEnabled: Boolean = false,
+    headerTint: Color? = null,
 ) {
     val context = LocalContext.current
     val hasUnread by model.hasUnread.collectAsState()
@@ -138,6 +141,7 @@ fun WebContentRoute(
     val openProfile by rememberUpdatedState(onOpenProfile)
     val keyboard = LocalSoftwareKeyboardController.current
     val rootUrl = if (useCommunityRoot) "${policy.origin}/" else initialUrl
+    val competitionRoot = !useCommunityRoot && Uri.parse(initialUrl).path?.trimEnd('/') == "/competition"
     val host = remember(policy, model, rootUrl, initialUrl) {
         WebHostController(
             context, policy, rootUrl, initialUrl, model, scope,
@@ -279,6 +283,7 @@ fun WebContentRoute(
                                 // 사용자에게는 entries.size == 1 && !loginVisible일 때만 보인다.
                                 // 숨겨진 부모도 같은 composition/레이아웃 구조를 유지한다.
                                 WebRootTopBar(
+                                    headerTint = headerTint,
                                     selectedTab = if (categoryPath != null && host.rootPath == categoryPath)
                                         WebRootTab.Category else WebRootTab.Feed,
                                     categoryEnabled = categoryPath?.let {
@@ -314,12 +319,18 @@ fun WebContentRoute(
                             Box(Modifier
                                 .weight(1f)
                                 .fillMaxWidth()) {
-                                WebPageView(entry.page, visible, Modifier.fillMaxSize())
-                                if (visible && entry.page.loading) WebLoading()
-                                if (visible && entry.page.failed) {
-                                    WebFailure(
-                                        stringResource(R.string.web_load_failed),
-                                        { host.retry(entry.page) })
+                                RefreshableWebPage(
+                                    page = entry.page, visible = visible, enabled = pullToRefreshEnabled,
+                                    inputAllowed = !imeVisible && !host.preparing && host.surface == null &&
+                                        host.fileRequest == null && !entry.page.backGuard && !entry.page.sheetOpen,
+                                    detail = index > 0 || (!useCommunityRoot && !competitionRoot),
+                                    competition = index == 0 && competitionRoot,
+                                    headerTint = headerTint,
+                                ) { bandVisible ->
+                                    if (visible && entry.page.loading && !entry.page.loadingFromPull && !bandVisible) WebLoading()
+                                    if (visible && entry.page.failed && !bandVisible) {
+                                        WebFailure(stringResource(R.string.web_load_failed), { host.retry(entry.page) })
+                                    }
                                 }
                             }
                         }

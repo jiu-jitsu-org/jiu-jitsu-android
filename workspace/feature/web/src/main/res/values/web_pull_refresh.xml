@@ -1,0 +1,21 @@
+<resources>
+    <string-array name="web_pull_feed">
+        <item>OSS! 새 글 스윕 중</item>
+        <item>샤카~ 오늘도 매트 위로</item>
+        <item>탭 치기 전에 새로고침</item>
+        <item>롤링 한 판 더 불러오는 중</item>
+        <item>가드 다시 세우는 중</item>
+        <item>숨 고르고, OSS</item>
+        <item>띠 꽉 묶고 불러올게요</item>
+        <item>오늘 수련 후기 도착 중</item>
+    </string-array>
+    <string-array name="web_pull_competition">
+        <item>새 대회 찾는 중</item>
+        <item>접수 일정 다시 확인하는 중</item>
+        <item>다음 매트 찾는 중</item>
+        <item>띠 꽉 묶고 대회 불러올게요</item>
+    </string-array>
+    <string name="web_pull_release">놓으면 OSS!</string>
+    <string name="web_pull_feed_done">오쓰! 최신 소식을 가져왔어요</string>
+    <string name="web_pull_competition_done">OSS! 대회 소식을 새로 가져왔어요</string>
+</resources>
