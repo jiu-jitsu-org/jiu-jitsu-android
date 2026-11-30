@@ -201,4 +201,22 @@
     <string name="profile_favorite_open">세 장을 펼쳐요</string>
     <string name="profile_favorite_close">다시 덮어요</string>
     <string name="profile_favorite_choose">고르는 화면으로 가요</string>
+    <string name="public_profile_failed">잠시 문제가 생겼어요</string>
+    <string name="public_profile_missing">존재하지 않는 회원이에요</string>
+    <string name="public_profile_no_belt">아직 등록하지 않았어요</string>
+    <string name="public_profile_no_records">아직 남긴 대회 기록이 없어요</string>
+    <string name="public_profile_belt_prompt">내 벨트도 보여 줄까요?</string>
+    <string name="public_profile_later">나중에</string>
+    <string name="public_profile_report">신고하기</string>
+    <string name="public_profile_reported">신고를 접수했어요</string>
+    <string name="public_profile_reason_detail">신고 사유 (최대 200자)</string>
+    <string name="public_profile_block">차단하기</string>
+    <string name="public_profile_unblock">차단 해제</string>
+    <string name="public_profile_block_confirm">%1$s님을 차단할까요?</string>
+    <string name="public_profile_action_failed">요청을 처리하지 못했어요. 다시 시도해 주세요.</string>
+    <string name="public_profile_photo">%1$s 프로필 사진</string>
+    <string-array name="public_profile_reasons">
+        <item>욕설 및 비방</item><item>광고 및 홍보</item><item>음란 또는 부적절한 콘텐츠</item><item>분쟁유도</item>
+        <item>혐오 및 괴롭힘</item><item>개인정보 노출 및 권리 침해</item><item>불법촬영물</item><item>기타</item>
+    </string-array>
 </resources>

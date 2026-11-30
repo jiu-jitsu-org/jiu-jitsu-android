@@ -27,6 +27,7 @@
         android:theme="@style/Theme.JiuJitsuPjt">
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:exported="true"

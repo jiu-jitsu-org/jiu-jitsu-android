@@ -36,7 +36,7 @@ data class SelectOption(val value: String, val label: String, val allowsCustomTe
 
 enum class ConfirmResult(val wire: String) { CONFIRM("confirm"), CANCEL("cancel"), DISMISS("dismiss") }
 
-/** The only seven native-to-web message names in the current web contract. */
+/** Native-to-web messages are delivered to a specific document generation. */
 class NativeMessage private constructor(internal val type: String, private val payload: JsonObject? = null) {
     internal fun json(): String = buildJsonObject {
         put("type", type)
@@ -48,6 +48,11 @@ class NativeMessage private constructor(internal val type: String, private val p
         val cancelled get() = NativeMessage("AUTH_LOGIN_CANCELLED")
         val expired get() = NativeMessage("AUTH_SESSION_EXPIRED")
         val logout get() = NativeMessage("AUTH_LOGOUT")
+        val profileUpdated get() = NativeMessage("PROFILE_UPDATED")
+        fun userBlockChanged(userId: Int, blocked: Boolean) = NativeMessage("USER_BLOCK_CHANGED", buildJsonObject {
+            put("userId", userId)
+            put("blocked", blocked)
+        })
         val back get() = NativeMessage("BACK_PRESSED")
         fun confirm(id: String, result: ConfirmResult) = NativeMessage("CONFIRM_DIALOG_RESULT", buildJsonObject {
             put("requestId", id); put("result", result.wire)

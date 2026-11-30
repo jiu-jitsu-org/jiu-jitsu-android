@@ -10,10 +10,13 @@ import kr.bjj_oss.data.repository.UserRepository
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.LoginInfo
 import kr.bjj_oss.model.UserProfileInfo
+import kr.bjj_oss.data.repository.ProfileChanges
+import kr.bjj_oss.model.ProfileChange
 import javax.inject.Inject
 
 internal class UserRepositoryImpl @Inject constructor(
     private val userService: UserService,
+    private val changes: ProfileChanges,
 ): UserRepository {
 
     override suspend fun getUserProfileInfo(): AppResult<UserProfileInfo> =
@@ -34,7 +37,9 @@ internal class UserRepositoryImpl @Inject constructor(
         }.mapEnvelope { response -> response.toInfo() }
 
     override suspend fun updateNickname(nickname: String): AppResult<UserProfileInfo> =
-        safeApiCall { userService.updateNickname(nickname) }.mapEnvelope { it.toInfo() }
+        safeApiCall { userService.updateNickname(nickname) }.mapEnvelope { it.toInfo() }.also {
+            if (it is AppResult.Success) changes.publish(ProfileChange.Updated)
+        }
 
     override suspend fun signupUser(
         nickname: String,

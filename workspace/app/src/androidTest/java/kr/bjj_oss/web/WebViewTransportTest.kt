@@ -13,7 +13,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Runs the real @JavascriptInterface/evaluateJavascript path without server writes or credentials. */
+/** Runs the real AppBridge.postMessage/evaluateJavascript path without server writes or credentials. */
 @RunWith(AndroidJUnit4::class)
 class WebViewTransportTest {
     @Test fun readyQueueAndQuotedReplyRoundTripInPlatformWebView() {
@@ -21,11 +21,16 @@ class WebViewTransportTest {
         val origin = "http://127.0.0.1:${server.localPort}"
         val html = """
             <html><body><script>
+            window.addEventListener('load', () => {
+                AppBridge.postMessage(JSON.stringify({type:'OPEN_USER_PROFILE',payload:{userId:7,isMe:false}}));
+            });
             window.WebBridge = { receive: input => { window.reply = JSON.parse(input); } };
             AppBridge.postMessage(JSON.stringify({type:'BACK_GUARD',payload:{enabled:true}}));
             AppBridge.postMessage(JSON.stringify({type:'WEBVIEW_READY'}));
             AppBridge.postMessage(JSON.stringify({type:'WEBVIEW_READY'}));
-            </script></body></html>
+            </script>
+            <iframe srcdoc="<script>window.AppBridge?.postMessage(JSON.stringify({type:'OPEN_USER_PROFILE',payload:{userId:8,isMe:true}}))</script>"></iframe>
+            </body></html>
         """.trimIndent().toByteArray(Charsets.UTF_8)
         val worker = Thread {
             runCatching {
@@ -44,10 +49,16 @@ class WebViewTransportTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val ready = CountDownLatch(1)
             val readyCount = AtomicInteger()
+            val mainProfileRequest = CountDownLatch(1)
+            val profileRequests = mutableListOf<WebMessage.OpenUserProfile>()
             lateinit var page: WebViewPage
             scenario.onActivity { activity ->
                 page = WebViewPage(activity, WebUrlPolicy(origin, true), "$origin/", true,
                     onMessage = { source, generation, message ->
+                        if (message is WebMessage.OpenUserProfile) {
+                            profileRequests.add(message)
+                            if (message.userId == 7) mainProfileRequest.countDown()
+                        }
                         if (message is WebMessage.BackGuard) {
                             source.send(generation, NativeMessage.select("fixture", "OTHER", "quote'\"\\\n한글"))
                         }
@@ -57,9 +68,11 @@ class WebViewTransportTest {
                 page.load()
             }
             assertTrue("Real JS bridge should become ready", ready.await(15, TimeUnit.SECONDS))
+            assertTrue("Author tap should arrive from the main frame", mainProfileRequest.await(5, TimeUnit.SECONDS))
             val delivered = CountDownLatch(1)
             var result: String? = null
             scenario.onActivity {
+                assertEquals(listOf(WebMessage.OpenUserProfile(7, false)), profileRequests)
                 assertTrue(page.backGuard)
                 page.view.evaluateJavascript("window.reply?.type + ':' + window.reply?.payload?.requestId + ':' + window.reply?.payload?.customText?.includes('한글')") {
                     result = it; delivered.countDown()

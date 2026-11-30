@@ -7,7 +7,9 @@ import android.net.Uri
 import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.*
@@ -57,6 +59,9 @@ class WebViewPage(
     private val scrollView = RootScrollWebView(context)
     val view: WebView get() = scrollView
 
+    private val frameAwareBridge = bridgeEnabled &&
+        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+
     init {
         require(policy.isTrustedDocument(initialUrl))
         WebView.setWebContentsDebuggingEnabled(debug)
@@ -80,7 +85,13 @@ class WebViewPage(
             if (right - left != oldRight - oldLeft) applyBottomContentInset()
             scrollView.reportPosition()
         }
-        if (bridgeEnabled) view.addJavascriptInterface(Transport(), "AppBridge")
+        if (frameAwareBridge) {
+            WebViewCompat.addWebMessageListener(view, "AppBridge", setOf(policy.origin)) { _, data, origin, mainFrame, _ ->
+                if (mainFrame && policy.isTrustedDocument(origin.toString()) && data.type == WebMessageCompat.TYPE_STRING) {
+                    data.data?.let { receive(it, document.generation, true) }
+                }
+            }
+        } else if (bridgeEnabled) view.addJavascriptInterface(Transport(), "AppBridge")
         view.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(v: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 if (!isCurrent(document.generation) || !visible) { callback.onReceiveValue(null); return true }
@@ -270,7 +281,7 @@ class WebViewPage(
         handler.removeCallbacksAndMessages(null)
         if (!rendererGone) {
             view.stopLoading()
-            view.removeJavascriptInterface("AppBridge")
+            removeBridge()
             view.webChromeClient = null
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
@@ -335,29 +346,36 @@ class WebViewPage(
         }
     }
 
+    private fun removeBridge() {
+        if (frameAwareBridge) WebViewCompat.removeWebMessageListener(view, "AppBridge")
+        else if (bridgeEnabled) view.removeJavascriptInterface("AppBridge")
+    }
+
     private inner class Transport {
         @JavascriptInterface
         fun postMessage(raw: String) {
-            Log.d("@@@@@@@@", "WebviewPage Transport : $raw")
             val generation = document.generation
-            val message = BridgeCodec.decode(raw) ?: return
-            handler.post {
-                if (!isCurrent(generation) || failed) return@post
-                if (message == WebMessage.Ready) {
-                    tryInitializeBridge(generation)
-                } else {
-                    if (message is WebMessage.BackGuard) {
-                        document.backGuard = message.enabled
-                        backGuard = message.enabled
-                    }
-                    if (message is WebMessage.SheetOpen) {
-                        // 숨은 문서의 늦은 메시지로 도크가 영구히 숨지 않게 한다.
-                        sheetOpen = visible && message.open
-                    }
-                    onMessage(this@WebViewPage, generation, message)
-                }
-            }
+            if (raw.length <= 65536) handler.post { receive(raw, generation, false) }
         }
+    }
+
+    private fun receive(raw: String, generation: Long, mainFrameVerified: Boolean) {
+        if (!isCurrent(generation) || failed) return
+        val message = BridgeCodec.decode(raw) ?: return
+        when (message) {
+            WebMessage.Ready -> {
+                tryInitializeBridge(generation)
+                return
+            }
+            is WebMessage.OpenUserProfile -> if (!mainFrameVerified || !visible) return
+            is WebMessage.BackGuard -> {
+                document.backGuard = message.enabled
+                backGuard = message.enabled
+            }
+            is WebMessage.SheetOpen -> sheetOpen = visible && message.open
+            else -> Unit
+        }
+        onMessage(this, generation, message)
     }
 
     companion object { private const val READY_TIMEOUT_MS = 20_000L }

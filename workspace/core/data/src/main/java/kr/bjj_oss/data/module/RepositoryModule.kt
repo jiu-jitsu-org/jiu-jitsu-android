@@ -1,5 +1,8 @@
 package kr.bjj_oss.data.module
 
+import kr.bjj_oss.data.repository.PublicProfileRepository
+import kr.bjj_oss.data.repository.impl.PublicProfileRepositoryImpl
+import kr.bjj_oss.data.repository.ProfileChanges
 import android.content.Context
 import kr.bjj_oss.data.repository.WebSessionRepository
 import kr.bjj_oss.data.repository.impl.WebSessionRepositoryImpl
@@ -59,14 +62,18 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideUserRepository(
-        userService: UserService
-    ): UserRepository = UserRepositoryImpl(userService)
+        userService: UserService, changes: ProfileChanges,
+    ): UserRepository = UserRepositoryImpl(userService, changes)
 
     @Provides
     @Singleton
     fun provideCommunityRepository(
-        communityService: CommunityService
-    ): CommunityRepository = CommunityRepositoryImpl(communityService)
+        communityService: CommunityService, changes: ProfileChanges,
+    ): CommunityRepository = CommunityRepositoryImpl(communityService, changes)
+
+    @Provides
+    fun providePublicProfileRepository(service: CommunityService, changes: ProfileChanges): PublicProfileRepository =
+        PublicProfileRepositoryImpl(service, changes)
 
     @Provides
     @Singleton
@@ -75,7 +82,8 @@ object RepositoryModule {
         imageService: ImageService,
         imageKitService: ImageKitService,
         userService: UserService,
-    ): ImageRepository = ImageRepositoryImpl(context, imageService, imageKitService, userService)
+        changes: ProfileChanges,
+    ): ImageRepository = ImageRepositoryImpl(context, imageService, imageKitService, userService, changes)
 
     @Provides
     @Singleton

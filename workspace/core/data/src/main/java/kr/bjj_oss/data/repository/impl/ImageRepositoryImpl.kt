@@ -25,6 +25,8 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import java.io.ByteArrayOutputStream
+import kr.bjj_oss.data.repository.ProfileChanges
+import kr.bjj_oss.model.ProfileChange
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -33,6 +35,7 @@ internal class ImageRepositoryImpl @Inject constructor(
     private val imageService: ImageService,
     private val imageKitService: ImageKitService,
     private val userService: UserService,
+    private val changes: ProfileChanges,
 ) : ImageRepository {
     override suspend fun uploadCommunityImage(imageUri: String, publicKey: String) =
         upload(imageUri, publicKey, verification = false)
@@ -44,7 +47,7 @@ internal class ImageRepositoryImpl @Inject constructor(
         safeApiCall {
             val response = imageService.deleteImage(imageId)
             if (!response.isSuccessful) throw HttpException(response)
-        }.toAppResult { Unit }
+        }.toAppResult { Unit }.also { if (it is AppResult.Success) changes.publish(ProfileChange.Updated) }
 
     private suspend fun upload(imageUri: String, publicKey: String, verification: Boolean): AppResult<CdnImageInfo> =
         withContext(Dispatchers.IO) {
@@ -71,6 +74,7 @@ internal class ImageRepositoryImpl @Inject constructor(
                 if (verification) userService.requestOwnerVerification(image.id).requiredData()
                 else userService.updateUserProfileImage(image.id).requiredData()
             }.toAppResult { image }
+            if (linked is AppResult.Success && !verification) changes.publish(ProfileChange.Updated)
             if (linked is AppResult.Failure) linked.copy(error = linked.error.copy(serverCode = "IMAGE_LINK")) else linked
         }
 

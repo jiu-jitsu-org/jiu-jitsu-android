@@ -59,6 +59,7 @@ internal fun ApiError.toAppError(): AppError = when (this) {
         kind = AppErrorKind.HTTP,
         message = body?.error ?: message,
         httpCode = code,
+        serverCode = body?.code,
         retryable = code in 500..599,
     )
 

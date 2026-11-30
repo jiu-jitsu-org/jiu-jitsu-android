@@ -358,7 +358,7 @@ private fun ProfileTopAppBar(
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (onBack != null) IconButton(onClick = onBack) {
+                if (onBack != null) IconButton(onClick = onBack, enabled = !state.busy) {
                     Icon(
                         painterResource(R.drawable.profile_icon_arrow_left),
                         stringResource(R.string.profile_back),
@@ -413,7 +413,7 @@ private fun ProfileAvatar(state: ProfileUiState, preview: String?, onImage: () -
             contentAlignment = Alignment.Center
         ) {
             val data = if (state.imageOperation == ImageOperation.DELETE) null else preview
-                ?: state.user?.profileImageUrl?.takeIf {
+                ?: (if (state.user != null) state.user.profileImageUrl else state.community?.profileImageUrl)?.takeIf {
                     it.startsWith("https://") || it.startsWith(
                         "http://"
                     )
@@ -508,9 +508,10 @@ private fun BeltCardLoading() {
 }
 
 @Composable
-private fun FilledBeltRow(belt: BELT_RANK, stripe: BELT_STRIPE?, enabled: Boolean, onClick: () -> Unit) {
+internal fun FilledBeltRow(belt: BELT_RANK, stripe: BELT_STRIPE?, enabled: Boolean, onClick: (() -> Unit)?) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().then(if (onClick == null) Modifier else
+            Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick))
             .padding(horizontal = 20.dp, vertical = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

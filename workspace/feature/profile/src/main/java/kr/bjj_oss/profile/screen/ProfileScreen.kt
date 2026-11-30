@@ -351,7 +351,7 @@ fun ProfileScreen(
             cropUri = null; preview = output; model.uploadImage(output, false)
         })
     }
-    BackHandler(enabled = active && state.imageOperation == ImageOperation.VERIFICATION) {}
+    BackHandler(enabled = active && (state.imageOperation == ImageOperation.VERIFICATION || (onBackClick != null && state.busy))) {}
     if (state.imageOperation == ImageOperation.VERIFICATION) Box(
         Modifier
             .fillMaxSize()
@@ -423,7 +423,7 @@ private fun VerificationSheet(state: ProfileUiState, onAction: (Boolean) -> Unit
 
 // Padding outside the sheet constrains both its surface and drag anchors in the dialog window.
 @Composable
-private fun beltSheetPaneModifier(): Modifier {
+internal fun beltSheetPaneModifier(): Modifier {
     val fold = LocalBeltFold.current ?: return Modifier
     val size = LocalWindowInfo.current.containerSize
     val bounds = fold.boundsInWindow

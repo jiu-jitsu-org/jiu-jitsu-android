@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.Dp
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import kr.bjj_oss.BuildConfig
 import kr.bjj_oss.competition.CompetitionRoute
@@ -79,6 +80,11 @@ fun MainTabHost(
                             // 비활성 탭의 레이아웃도 현재 탭(MY)의 Extend 정책에 따라 줄어들지 않게 한다.
                             modifier = Modifier.fillMaxSize(), padding = if (dock.selected == DockTab.Home && rootDestination) padding
                                 else WindowInsets.statusBars.asPaddingValues(),
+                            onOpenProfile = { request ->
+                                if (nav.currentDestination?.hasRoute(HomeScreen::class) == true) {
+                                    nav.openAuthorProfile(request)
+                                }
+                            },
                             active = active, dockReservedHeight = reservedHeight,
                             scrollToTopToken = homeScrollToken, refreshHeaderToken = headerRefreshToken,
                             onRootScroll = { dock.scroll(DockTab.Home, it) },

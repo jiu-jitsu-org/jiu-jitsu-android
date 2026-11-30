@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import kr.bjj_oss.webview.WebMessage
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.dialog
+import androidx.compose.ui.window.DialogProperties
+import kr.bjj_oss.profile.screen.PublicProfileDestination
+import kr.bjj_oss.profile.screen.PublicProfileScreen
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navigation
@@ -178,10 +184,23 @@ fun AppNavHost(
             ModifyCompetitionScreen(modifier, padding, onCompleteClick = { nav.popBackStack() },
                 onBackClick = { nav.popBackStack() }, originalIndex = args.originalIndex, groupKey = args.groupKey)
         }
-        composable<ProfileCommunityDestination> {
+        // A full-screen floating destination retains the MY activity WebView and its nested documents.
+        dialog<PublicProfileDestination>(dialogProperties = DialogProperties(
+            usePlatformDefaultWidth = false, dismissOnClickOutside = false,
+        )) { entry ->
+            PublicProfileScreen(onBack = {
+                if (nav.currentBackStackEntry === entry) nav.popBackStack()
+            })
+        }
+        composable<ProfileCommunityDestination> { entry ->
+            val current = nav.currentBackStackEntryAsState().value
             WebContentRoute(padding = padding, modifier = Modifier.fillMaxSize(), initialPath = "/community/me",
                 onFullscreenChanged = {}, loginContent = { done -> WebLoginFlow(padding, done) },
-                onCloseInitialSubview = { nav.popBackStack() })
+                active = current === entry,
+                onOpenProfile = { request ->
+                    if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(request)
+                },
+                onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() })
         }
         // Modify Profile
         composable<ModifyProfileScreen> {
@@ -246,5 +265,17 @@ fun AppNavHost(
             )
         }
 
+    }
+}
+
+/** Only the WebView's current parent destination can place a profile above it. */
+internal fun NavHostController.openAuthorProfile(request: WebMessage.OpenUserProfile) {
+    val destination = currentDestination ?: return
+    val home = destination.hasRoute(HomeScreen::class)
+    if (!home && !destination.hasRoute(ProfileCommunityDestination::class)) return
+    when {
+        !request.isMe -> navigate(PublicProfileDestination(request.userId))
+        home -> navigate(ModifyProfileScreen)
+        else -> navigate(ProfileScreen) { popUpTo(HomeScreen); launchSingleTop = true }
     }
 }

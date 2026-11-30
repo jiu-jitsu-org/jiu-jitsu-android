@@ -38,6 +38,7 @@ fun WebContentRoute(
     padding: PaddingValues,
     onFullscreenChanged: (Boolean) -> Unit,
     loginContent: @Composable (onFinished: (Boolean) -> Unit) -> Unit,
+    onOpenProfile: (WebMessage.OpenUserProfile) -> Unit,
     modifier: Modifier = Modifier,
     initialPath: String = "/",
     model: WebViewModel = hiltViewModel(),
@@ -105,6 +106,8 @@ fun WebContentRoute(
     val initialUrl = remember(policy, initialPath) {
         (policy.origin + initialPath).also { require(initialPath.startsWith("/") && policy.isTrustedDocument(it)) }
     }
+    val openProfile by rememberUpdatedState(onOpenProfile)
+    val keyboard = LocalSoftwareKeyboardController.current
     val host = remember(policy, model, initialUrl) {
         WebHostController(context, policy, initialUrl, model, scope,
             external = { url ->
@@ -118,6 +121,7 @@ fun WebContentRoute(
                     }, context.getString(R.string.web_share)))
                 } catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.web_external_unavailable, Toast.LENGTH_SHORT).show() }
             },
+            openProfile = { request -> openProfile(request) },
             closeInitialSubview = onCloseInitialSubview,
             chooseFile = { request ->
                 if (launchedFile != null) controller?.finishFile(null, request)
@@ -157,7 +161,7 @@ fun WebContentRoute(
         // 알림함/상세에서 돌아오면 웹·서버가 반영한 읽음 상태를 다시 조회한다.
         model.unreadNoticeCnt()
     }
-    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(host) { model.profileEvents.collect(host::profileChanged) }
     val imeVisible = WindowInsets.isImeVisible
     val density = LocalDensity.current
     val rootPage = host.entries.firstOrNull()?.page

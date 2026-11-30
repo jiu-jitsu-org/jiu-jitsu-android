@@ -216,3 +216,20 @@ Home WebView의 하단 software Bitmap 추출/배율·좌표 재배치/80ms 지�
 
 별도 대안을 이 변경에서 구현하지 않았다. 현재 조사와 제약은
 [WebView 글래스 대안](../workstreams/home-webview-glass-alternatives.md)을 참고한다.
+
+## 작성자 탭과 네이티브 프로필
+
+홈의 목록·push·모달 상세에서 작성자를 누르면 활성 WebView 위에 프로필이 열린다.
+본인은 기존 편집 MY 목적지, 타인은 회원 번호로 조회하는 공개 프로필 목적지다.
+MY 커뮤니티 활동에서 본인을 누르면 MY 루트로 돌아간다. 게스트 본인 요청은 현재 문서의 로그인 안내를 연다.
+대회 탭에는 현재 웹 컨테이너가 없다.
+
+AndroidX WebKit의 메시지 리스너는 기존 `AppBridge.postMessage(String)` 이름을 사용한다.
+허용 origin의 메인 프레임과 활성 문서만 프로필을 열 수 있다. 리스너 미지원 WebView의
+기존 수신구는 발신 프레임을 확인할 수 없어 프로필 요청을 무시한다.
+공개 프로필은 전체 화면 내비게이션 대화상자로 표시해 MY 활동의 중첩 WebView까지 유지한다.
+회전·창 크기 변경은 MainActivity에서 처리해 같은 WebView와 입력을 유지한다.
+
+공개 조회는 `GET /api/community/profile/{userId}`를 사용한다. `U0011`은 없는 회원이며 다른 오류는 화면에서 재시도한다.
+신고·차단에는 별도로 조회한 로그인 회원 번호가 필요하다. 내 벨트 안내는 기기 기준 하루 한 번 확인하며 닫으면 7일 미룬다.
+성공한 프로필 변경은 열린 문서에 `PROFILE_UPDATED`, 차단 상태 변경은 `USER_BLOCK_CHANGED`와 정수 `userId`·불리언 `blocked`를 보낸다.

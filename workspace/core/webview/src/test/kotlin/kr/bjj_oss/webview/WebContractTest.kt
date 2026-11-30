@@ -20,6 +20,12 @@ class WebContractTest {
         }
     }
 
+    @Test fun profileChangesUseTheWebContractWithoutAnOpenAcknowledgement() {
+        assertEquals("""{"type":"PROFILE_UPDATED"}""", NativeMessage.profileUpdated.json())
+        assertEquals("""{"type":"USER_BLOCK_CHANGED","payload":{"userId":17,"blocked":false}}""",
+            NativeMessage.userBlockChanged(17, false).json())
+    }
+
     @Test fun sheetOpenAcceptsOnlyJsonBooleanAndDefaultsClosed() {
         assertEquals(WebMessage.SheetOpen(true), BridgeCodec.decode("""{"type":"SET_SHEET_OPEN","payload":{"open":true}}"""))
         listOf("false", "null", "1", "\"true\"", "{}", "[]").forEach { value ->

@@ -12,10 +12,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kr.bjj_oss.data.repository.ProfileChanges
+import kr.bjj_oss.model.ProfileChange
 import javax.inject.Inject
 
 internal class CommunityRepositoryImpl @Inject constructor(
     private val communityService: CommunityService,
+    private val changes: ProfileChanges,
 ) : CommunityRepository {
     private val mutableCommunityProfile = MutableStateFlow<CommunityProfileInfo?>(null)
     override val communityProfile = mutableCommunityProfile.asStateFlow()
@@ -56,7 +59,10 @@ internal class CommunityRepositoryImpl @Inject constructor(
                 teachingDetail = current?.teachingDetail,
             )
             safeApiCall { communityService.modifyCommunityProfile(command.toRequest()) }
-                .mapEnvelope { it.toInfo() }.also { cache(it, revision) }
+                .mapEnvelope { it.toInfo() }.also { result ->
+                    cache(result, revision)
+                    if (result is AppResult.Success) changes.publish(ProfileChange.Updated)
+                }
         }
     }
 

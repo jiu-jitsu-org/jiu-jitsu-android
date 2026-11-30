@@ -2,6 +2,8 @@ package kr.bjj_oss.web
 
 import android.content.Context
 import android.net.Uri
+import android.view.inputmethod.InputMethodManager
+import kr.bjj_oss.model.ProfileChange
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.compose.runtime.*
@@ -36,6 +38,7 @@ internal class WebHostController(
     private val external: (String) -> Unit,
     private val share: (String, String?) -> Unit,
     private val chooseFile: (FileRequest) -> Unit,
+    private val openProfile: (WebMessage.OpenUserProfile) -> Unit,
     private val closeInitialSubview: (() -> Unit)? = null,
 ) {
     val entries = mutableStateListOf<WebEntry>()
@@ -47,11 +50,13 @@ internal class WebHostController(
     var loginVisible by mutableStateOf(false); private set
     var fileRequest by mutableStateOf<FileRequest?>(null); private set
     private val loginTargets = linkedMapOf<String, ReplyTarget>()
+    private var nativeLoginTarget: ReplyTarget? = null
     private val lastTokens = mutableMapOf<String, String?>()
     private val refreshing = mutableSetOf<String>()
     private var token: String? = null
     private var disposed = false
     private var initialSubviewClosed = false
+    private var openingProfile: Job? = null
     private var preparation: Job? = null
     private var surfaceTimeout: Job? = null
     // 본문 보존은 비활성 문서에 화면 전환 권한을 주는 뜻이 아니다. Route가 표시 상태를 전달한다.
@@ -192,7 +197,7 @@ internal class WebHostController(
                 is WebMessage.Login -> { target.send(NativeMessage.cancelled); return }
                 is WebMessage.Confirm -> { target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS)); return }
                 is WebMessage.Select -> { target.send(NativeMessage.select(message.request.requestId)); return }
-                is WebMessage.Open, WebMessage.Close, is WebMessage.Share -> return
+                is WebMessage.Open, is WebMessage.OpenUserProfile, WebMessage.Close, is WebMessage.Share -> return
                 else -> Unit // READY/세션 갱신은 보존된 문서의 기존 계약대로 처리한다.
             }
         }
@@ -229,7 +234,17 @@ internal class WebHostController(
             WebMessage.Close -> close(page)
             is WebMessage.BackGuard -> Unit // Runtime updates this even before READY.
             is WebMessage.SheetOpen -> Unit // Runtime owns/reset the document-scoped sheet state.
-            is WebMessage.OpenUserProfile -> Unit // Profile navigation is not wired yet.
+            is WebMessage.OpenUserProfile -> {
+                if (!canOpenProfile(target) || openingProfile?.isActive == true) return
+                context.getSystemService(InputMethodManager::class.java)
+                    ?.hideSoftInputFromWindow(page.view.windowToken, 0)
+                page.view.clearFocus()
+                openingProfile = scope.launch {
+                    val needsLogin = message.isMe && !model.isLoggedIn()
+                    if (!canOpenProfile(target)) return@launch
+                    if (needsLogin) showSurface(WebSurface.Login(target, null)) else openProfile(message)
+                }
+            }
             is WebMessage.Confirm -> if (page.document.claim(message.request.requestId)) {
                 if (page != top || surface != null || loginVisible) target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS))
                 else showSurface(WebSurface.Confirm(target, message.request))
@@ -245,12 +260,25 @@ internal class WebHostController(
         }
     }
 
+    private fun canOpenProfile(target: ReplyTarget) = active && !disposed && target.alive() &&
+        top === target.page && surface == null && !loginVisible && fileRequest == null && !initialSubviewClosed
+
+    fun profileChanged(change: ProfileChange) {
+        val message = when (change) {
+            ProfileChange.Updated -> NativeMessage.profileUpdated
+            is ProfileChange.BlockChanged -> NativeMessage.userBlockChanged(change.userId, change.blocked)
+        }
+        entries.forEach { it.page.send(it.page.document.generation, message) }
+    }
+
     private fun sendAuth(target: ReplyTarget, access: String?) {
         lastTokens[target.key] = access
         target.send(if (access.isNullOrBlank()) NativeMessage.logout else NativeMessage.login(access))
     }
 
     fun startLogin() {
+        // A native guest prompt has no pending web login request. Sync auth only on success.
+        nativeLoginTarget = (surface as? WebSurface.Login)?.target?.takeIf { it.key !in loginTargets }
         surfaceTimeout?.cancel()
         surface = null
         if (loginVisible) return
@@ -261,6 +289,8 @@ internal class WebHostController(
     fun completeLogin(success: Boolean) {
         if (!loginVisible) return
         loginVisible = false
+        val nativeTarget = nativeLoginTarget
+        nativeLoginTarget = null
         val targets = loginTargets.values.toList()
         loginTargets.clear()
         scope.launch {
@@ -269,6 +299,9 @@ internal class WebHostController(
             if (disposed || model.revision() != epoch) return@launch
             // If a pre-existing account changed outside this flow, its views are reset by revision observation.
             token = access
+            if (success && !access.isNullOrBlank() && nativeTarget?.alive() == true && targets.none { it.key == nativeTarget.key }) {
+                sendAuth(nativeTarget, access)
+            }
             targets.filter { it.alive() }.forEach {
                 if (!success || access.isNullOrBlank()) it.send(NativeMessage.cancelled) else sendAuth(it, access)
             }
@@ -332,6 +365,7 @@ internal class WebHostController(
     private fun documentEnded(page: WebViewPage) {
         if (surface?.target?.page == page) { surface = null; surfaceTimeout?.cancel() }
         if (fileRequest?.target?.page == page) finishFile(null)
+        if (nativeLoginTarget?.page === page) nativeLoginTarget = null
         loginTargets.entries.removeAll { it.value.page == page }
         lastTokens.keys.removeAll { it.startsWith("${page.document.id}:") }
         refreshing.removeAll { it.startsWith("${page.document.id}:") }
@@ -342,6 +376,8 @@ internal class WebHostController(
         surfaceTimeout?.cancel()
         loginVisible = false
         loginTargets.clear()
+        nativeLoginTarget = null
+        openingProfile?.cancel()
         val old = entries.toList()
         entries.clear()
         rootPath = "/"

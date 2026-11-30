@@ -2,6 +2,7 @@ package kr.bjj_oss.web
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kr.bjj_oss.data.repository.ProfileChanges
 import kr.bjj_oss.data.repository.SessionRepository
 import kr.bjj_oss.data.repository.WebSessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,8 +17,12 @@ import javax.inject.Inject
 class WebViewModel @Inject constructor(
     private val sessions: SessionRepository,
     private val webSessions: WebSessionRepository,
-    private val  noticeRepository: NoticeRepository,
+    profileChanges: ProfileChanges,
+    private val noticeRepository: NoticeRepository,
 ) : ViewModel() {
+    val profileEvents = profileChanges.events
+    suspend fun isLoggedIn() = sessions.isLoggedIn()
+
     val origin get() = webSessions.origin
     val debuggingEnabled get() = webSessions.debuggingEnabled
     val revisions get() = sessions.revision
