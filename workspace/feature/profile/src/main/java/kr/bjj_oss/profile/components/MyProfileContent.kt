@@ -1,7 +1,6 @@
 package kr.bjj_oss.profile.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -26,7 +25,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -54,7 +52,7 @@ import kr.bjj_oss.ui.theme.ColorComponents
 import kr.bjj_oss.ui.theme.ColorSemantic
 import kr.bjj_oss.ui.theme.Red500
 import kr.bjj_oss.ui.theme.StyleCardColors
-import kr.bjj_oss.ui.theme.Blue300
+import kr.bjj_oss.ui.theme.CoolGray900
 import kr.bjj_oss.ui.theme.Blue500
 import kr.bjj_oss.ui.theme.CoolGray200
 import kr.bjj_oss.ui.theme.White
@@ -76,6 +74,7 @@ fun MyProfileContent(
     onCompetition: () -> Unit,
     onGroup: (String) -> Unit,
     onImage: () -> Unit,
+    onPickPattern: () -> Unit,
     onVerification: () -> Unit,
     onSettings: () -> Unit,
     onCommunity: () -> Unit,
@@ -91,16 +90,12 @@ fun MyProfileContent(
     onRootScroll: (TabRootScroll) -> Unit = {},
 ) {
     val belt = state.community?.beltRank
-    val background by animateColorAsState(
-        targetValue = avatarHeaderColor(belt),
-        animationSpec = tween(300, easing = AvatarEaseInOut),
-        label = "profileHeader"
-    )
-    val foreground = if (background.luminance() > 0.45f) Color(0xFF242830) else White
+    val lightBelt = belt is BELT_RANK.WHITE
+    val foreground = if (lightBelt) CoolGray900 else White
     val motion = key(state.avatarSession) { rememberAvatarMotion(state, active) }
     val list = rememberLazyListState()
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
-    LaunchedEffect(scrolled, background, active) { if (active) onChrome(scrolled || background.luminance() > 0.45f) }
+    LaunchedEffect(scrolled, lightBelt, active) { if (active) onChrome(scrolled || lightBelt) }
     val density = LocalDensity.current
     val reportScroll by rememberUpdatedState(onRootScroll)
     val itemSizes = remember(list, density) { mutableMapOf<Int, Int>() }
@@ -115,19 +110,13 @@ fun MyProfileContent(
                 reportScroll(TabRootScroll((before + firstOffset) / density.density, Float.MAX_VALUE, user))
             }
     }
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val statusTop = maxOf(statusBarHeight, padding.calculateTopPadding())
-    var appBarHeightPx by remember { mutableIntStateOf(0) }
-    val appBarHeight =
-        maxOf(statusTop + 56.dp, with(LocalDensity.current) { appBarHeightPx.toDp() })
-    val avatarTop = maxOf(statusTop + 57.dp, appBarHeight)
-    val avatarCenterY = avatarTop + 56.dp
-    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        .union(WindowInsets(top = padding.calculateTopPadding()))
     val statusBarBackground by animateColorAsState(
         targetValue = if (scrolled) WhiteOpacity80 else Color.Transparent,
         label = "profileStatusBarBackground",
     )
-    val appBarForeground = if (scrolled) Color(0xFF242830) else foreground
+    val appBarForeground = if (scrolled) CoolGray900 else foreground
     val bottomPadding = maxOf(
         padding.calculateBottomPadding(),
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -149,87 +138,17 @@ fun MyProfileContent(
             contentPadding = PaddingValues(bottom = bottomPadding + if (emptyStyleScreen) 18.dp else 29.dp)
         ) {
             item {
-                // This space belongs to the first scroll item, so it scrolls away with the
-                // header. Later content can pass behind the always-transparent action toolbar.
-                Box(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }.background(background)) {
-                    AvatarHeaderPattern(belt, state.community?.backgroundPattern, avatarCenterY, Modifier.matchParentSize())
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = avatarTop),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        ProfileAvatar(state, motion, onImage, onAvatarDisplayed)
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            Modifier
-                                .widthIn(max = 560.dp)
-                                .padding(horizontal = 20.dp)
-                                .heightIn(min = 48.dp)
-                                .clickable(
-                                    enabled = !state.isGuest && !state.busy,
-                                    onClick = onNickname
-                                ), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            if (state.user?.role == "OWNER") Image(
-                                painterResource(R.drawable.profile_icon_badge_check_light),
-                                stringResource(R.string.profile_verification_approved),
-                                Modifier.size(24.dp)
-                            )
-                            Text(
-                                if (state.isGuest) stringResource(R.string.profile_hello) else state.nickname,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = foreground,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (!state.isGuest) Icon(
-                                painterResource(R.drawable.profile_icon_pencil),
-                                null,
-                                Modifier
-                                    .padding(start = 8.dp)
-                                    .size(18.dp),
-                                tint = foreground
-                            )
-                        }
-                        if (state.isGuest) Text(
-                            stringResource(R.string.profile_guest_description),
-                            Modifier.padding(horizontal = 20.dp),
-                            color = foreground.copy(alpha = 0.7f)
-                        )
-                        else TextButton(
-                            onClick = onAcademy,
-                            enabled = !state.busy && state.community != null
-                        ) {
-                            Text(state.community?.academyName?.takeIf { it.isNotBlank() }
-                                ?: stringResource(R.string.profile_input_academy),
-                                color = foreground.copy(alpha = 0.8f))
-                            if (!state.community?.academyName.isNullOrBlank()) Icon(
-                                painterResource(R.drawable.profile_icon_pencil),
-                                null,
-                                Modifier
-                                    .padding(start = 6.dp)
-                                    .size(16.dp),
-                                tint = foreground
-                            )
-                        }
-                        Spacer(Modifier.height(36.dp))
-                    }
-                }
-            }
-            item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(
-                                if (state.isGuest || !state.community?.academyName.isNullOrBlank() ||
-                                    state.community == null
-                                ) 71.dp else 46.49.dp
-                            )
-                            .background(background)
-                    ) {
-                        val continuationCenter = avatarCenterY - with(density) { headerHeightPx.toDp() }
-                        AvatarHeaderPattern(belt, state.community?.backgroundPattern, continuationCenter, Modifier.matchParentSize())
-                    }
+                val overlap = if (state.showsAcademyPrompt) 46.49.dp else 71.dp
+                Column(
+                    Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(-overlap),
+                ) {
+                    MyProfileHeader(
+                        state, motion, headerInsets, foreground, showSettings = onBack == null,
+                        onSettings = onSettings, onVerification = onVerification, onImage = onImage,
+                        onAvatarDisplayed = onAvatarDisplayed, onNickname = onNickname,
+                        onAcademy = onAcademy, onPattern = onPickPattern,
+                    )
                     Column(
                         Modifier
                             .widthIn(max = 680.dp)
@@ -317,83 +236,19 @@ fun MyProfileContent(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(statusBarHeight)
+                .windowInsetsTopHeight(WindowInsets.statusBars)
                 .background(statusBarBackground)
         )
-        ProfileTopAppBar(
-            state = state,
-            foreground = appBarForeground,
-            topInset = statusTop,
-            onBack = onBack,
-            onVerification = onVerification,
-            onSettings = onSettings,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .onSizeChanged { appBarHeightPx = it.height },
-        )
-    }
-}
-
-/** Always-transparent action overlay; its measured height is reserved in the first scroll item. */
-@Composable
-private fun ProfileTopAppBar(
-    state: ProfileUiState,
-    foreground: Color,
-    topInset: androidx.compose.ui.unit.Dp,
-    onBack: (() -> Unit)?,
-    onVerification: () -> Unit,
-    onSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var more by rememberSaveable { mutableStateOf(false) }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = Color.Transparent,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Box(Modifier.padding(top = topInset), contentAlignment = Alignment.TopCenter) {
-            Row(
-                modifier = Modifier
-                    .widthIn(max = 680.dp)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        if (onBack != null) {
+            Box(
+                Modifier.align(Alignment.TopStart)
+                    .windowInsetsPadding(headerInsets)
+                    .padding(start = 8.dp, top = 8.dp)
+                    .size(40.dp).clickable(enabled = !state.busy, role = Role.Button, onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                if (onBack != null) IconButton(onClick = onBack, enabled = !state.busy) {
-                    Icon(
-                        painterResource(R.drawable.profile_icon_arrow_left),
-                        stringResource(R.string.profile_back),
-                        tint = foreground
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                if (!state.isGuest && state.sessionReady) Box {
-                    IconButton(onClick = { more = !more }, enabled = !state.busy) {
-                        Icon(
-                            painterResource(R.drawable.profile_icon_menu),
-                            stringResource(R.string.profile_more),
-                            tint = foreground
-                        )
-                    }
-                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.profile_verification)) },
-                            onClick = { more = false; onVerification() },
-                            enabled = state.user != null,
-                        )
-                    }
-                }
-                if (onBack == null) IconButton(onClick = { more = false; onSettings() }) {
-                    Icon(
-                        painterResource(R.drawable.profile_settings),
-                        stringResource(R.string.profile_settings),
-                        tint = foreground,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                Icon(painterResource(kr.bjj_oss.ui.R.drawable.dock_chevron_left), stringResource(R.string.profile_back),
+                    Modifier.size(24.dp), tint = appBarForeground)
             }
         }
     }

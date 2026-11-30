@@ -29,6 +29,7 @@ data class UpdateCommunityProfileRequest(
     val teachingPhilosophy: String? = null,
     val teachingStartDate: String? = null,
     val teachingDetail: String? = null,
+    val backgroundPattern: String? = null,
 )
 
 /** Converts an app command to the exact JSON request expected by the backend. */
@@ -53,6 +54,7 @@ internal fun CommunityProfileUpdate.toRequest(): UpdateCommunityProfileRequest =
         teachingPhilosophy = teachingPhilosophy,
         teachingStartDate = teachingStartDate,
         teachingDetail = teachingDetail,
+        backgroundPattern = backgroundPattern,
     )
 
 /** Wire grouping deliberately preserves case and internal whitespace, unlike UI grouping. */

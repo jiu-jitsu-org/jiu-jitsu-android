@@ -275,7 +275,7 @@ data class CommunityProfileInfo(
     val gender: GENDER? = null,
     val weightKg: Double? = null,
     val isWeightHidden: Boolean? = null,
-    val academyName: String = "",
+    val academyName: String? = null,
     val competitions: List<CompetitionInfo>? = null,
     val bestSubmission: SUBMISSION? = null,
     val favoriteSubmission: SUBMISSION? = null,
@@ -317,7 +317,7 @@ fun CommunityProfileInfo?.isDataEmpty(): Boolean =
     this == null || (
         beltRank == null &&
             beltStripe == null &&
-            academyName.isEmpty() &&
+            academyName.isNullOrEmpty() &&
             competitions.isNullOrEmpty() &&
             bestSubmission == null &&
             favoriteSubmission == null &&
@@ -336,6 +336,7 @@ fun CommunityProfileInfo?.isShowModify(): Boolean = !isDataEmpty()
  * The wire value is centralized here so feature code does not depend on request DTO definitions.
  */
 enum class CommunityProfileField(val wireValue: String) {
+    BACKGROUND_PATTERN("BACKGROUND_PATTERN"),
     ACADEMY("ACADEMY"),
     BELT("BELT"),
     BELT_WEIGHT("BELT_WEIGHT"),
@@ -373,4 +374,5 @@ data class CommunityProfileUpdate(
     val teachingPhilosophy: String? = null,
     val teachingStartDate: String? = null,
     val teachingDetail: String? = null,
+    val backgroundPattern: String? = null,
 )

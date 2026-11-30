@@ -13,13 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,17 +25,18 @@ import kotlinx.coroutines.launch
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.competitionGroups
-import kr.bjj_oss.ui.theme.Blue300
+import kr.bjj_oss.ui.theme.White
+import kr.bjj_oss.ui.theme.CoolGray900
 
 @Composable
 internal fun PublicProfileContent(author: PublicProfile) {
     val profile = author.profile
     val belt = profile.beltRank
-    val background = belt?.beltBodyColor() ?: Blue300
-    val foreground = if (background.luminance() > 0.45f) Color.Black else Color.White
+    val background = avatarHeaderColor(belt)
+    val foreground = if (belt is BELT_RANK.WHITE) CoolGray900 else White
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().background(background)) {
-            HeaderPattern(author.backgroundPattern, foreground, Modifier.matchParentSize())
+        Box(Modifier.fillMaxWidth()) {
+            ProfileHeaderBackground(belt, author.backgroundPattern, 61.dp, Modifier.matchParentSize())
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 val ring = remember { Animatable(1f) }
@@ -60,7 +57,7 @@ internal fun PublicProfileContent(author: PublicProfile) {
                         stringResource(R.string.profile_verification_approved), Modifier.size(24.dp))
                     Text(profile.nickname, color = foreground, style = MaterialTheme.typography.titleLarge)
                 }
-                if (profile.academyName.isNotEmpty()) Text(profile.academyName, color = foreground)
+                profile.academyName?.takeIf { it.isNotEmpty() }?.let { Text(it, color = foreground) }
             }
         }
         Box(Modifier.fillMaxWidth().drawBehind {
@@ -78,37 +75,6 @@ internal fun PublicProfileContent(author: PublicProfile) {
             verticalArrangement = Arrangement.spacedBy(36.dp)) {
             PublicCompetitions(profile)
             FavoriteStyleDeck(profile, author.userId, hasOpenedBefore = true, onFirstOpen = {}, onEdit = null)
-        }
-    }
-}
-
-@Composable
-private fun HeaderPattern(pattern: String?, foreground: Color, modifier: Modifier) {
-    if (pattern == "BIG_BELT") return
-    val hand = painterResource(R.drawable.public_profile_shaka)
-    Canvas(modifier.clip(RoundedCornerShape(0.dp))) {
-        val ink = foreground.copy(alpha = 0.14f)
-        val step = 92.dp.toPx()
-        for (row in 0..(size.height / step).toInt() + 1) {
-            for (column in 0..(size.width / step).toInt() + 1) {
-                val start = Offset(column * step - (row % 2) * step / 2, row * step)
-                rotate(if (row % 2 == 0) -18f else 14f, start) {
-                    when (pattern) {
-                        "BELT_TIP" -> {
-                            drawRect(ink, start, Size(44.dp.toPx(), 12.dp.toPx()))
-                            drawLine(ink, start + Offset(31.dp.toPx(), 0f), start + Offset(31.dp.toPx(), 12.dp.toPx()), 3.dp.toPx())
-                        }
-                        "WRAP" -> repeat(2) { line ->
-                            val offset = start + Offset(0f, line * 9.dp.toPx())
-                            drawLine(ink, offset, offset + Offset(step * 0.7f, 0f), 4.dp.toPx())
-                        }
-                        else -> {
-                            drawContext.transform.translate(start.x, start.y)
-                            with(hand) { draw(Size(34.dp.toPx(), 32.dp.toPx()), colorFilter = ColorFilter.tint(ink)) }
-                        }
-                    }
-                }
-            }
         }
     }
 }

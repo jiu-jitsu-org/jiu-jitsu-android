@@ -52,6 +52,7 @@ internal fun rememberAvatarMotion(state: ProfileUiState, active: Boolean): Avata
     var seenPromotion by rememberSaveable { mutableIntStateOf(0) }
     val rank = state.community?.beltRank?.name
     LaunchedEffect(active, rank, state.isGuest, state.saving, state.beltPromotion, state.promotionDismissals) {
+        if (rank == null && state.community != null) playedRank = null
         if (active && !state.isGuest && rank != null && !state.saving && state.beltPromotion == null &&
             (rank != playedRank || seenPromotion != state.promotionDismissals)
         ) {

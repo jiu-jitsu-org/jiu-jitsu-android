@@ -225,4 +225,10 @@
         <item>욕설 및 비방</item><item>광고 및 홍보</item><item>음란 또는 부적절한 콘텐츠</item><item>분쟁유도</item>
         <item>혐오 및 괴롭힘</item><item>개인정보 노출 및 권리 침해</item><item>불법촬영물</item><item>기타</item>
     </string-array>
+    <string name="profile_pick_pattern">배경 고르기</string>
+    <string name="profile_pattern_plain">단색</string>
+    <string name="profile_pattern_hand">OSS 손</string>
+    <string name="profile_pattern_tip">띠 끝</string>
+    <string name="profile_pattern_wrap">감긴 띠</string>
+    <string name="profile_pattern_apply">적용하기</string>
 </resources>

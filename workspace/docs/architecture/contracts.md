@@ -108,6 +108,12 @@ older callers. The repository fills untouched profile fields from its current sn
 preserve best values. The edited favorite key explicitly serializes null to request clearing; other
 null keys retain omission. Academy deletion sends `academyName: ""`.
 
+Header edits use `profileRequestType: BACKGROUND_PATTERN` and `backgroundPattern`.
+The accepted values are `BIG_BELT` (plain), `OSS_HAND`, `BELT_TIP`, and `WRAP`.
+Android retains the raw response for save comparisons and displays OSS hands for missing or
+unrecognized values. The Android client has no earlier locally stored pattern to migrate.
+The community read preserves the distinction between a missing academy name and an empty string.
+
 Community responses decode `competitions` with nested `divisions`, `medalCount`, and owner teaching
 fields. The old flat `competitionInfoList` remains a read fallback. Writes send only `competitions`,
 only for COMPETITION, including an empty list after final deletion. Wire grouping uses exact trimmed

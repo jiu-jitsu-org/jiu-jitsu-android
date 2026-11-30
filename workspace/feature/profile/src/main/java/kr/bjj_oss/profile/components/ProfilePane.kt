@@ -21,6 +21,8 @@ internal fun ProfilePane(modifier: Modifier, content: @Composable BoxScope.() ->
     val fold = LocalBeltFold.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     Layout(
+        // The tab host translates inactive tabs off-screen. Root coordinates in that
+        // state are not system insets; descendants must inherit the window insets.
         content = { Box(Modifier.clipToBounds(), content = content) },
         modifier = modifier.onGloballyPositioned { origin = it.positionInWindow() },
     ) { measurables, constraints ->

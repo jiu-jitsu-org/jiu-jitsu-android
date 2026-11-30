@@ -128,6 +128,9 @@ fun ProfileScreen(
             else if (!state.isGuest) Toast.makeText(context, R.string.profile_image_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
+    LaunchedEffect(sheet, state.sessionReady, state.community?.beltRank) {
+        if (sheet == "pattern" && state.sessionReady && state.community?.beltRank == null) sheet = null
+    }
     LaunchedEffect(state.sessionReady, state.isGuest) {
         if (state.sessionReady && state.isGuest) {
             sheet = null; cropUri = null; pickedUri = null; waitingForImageEditor = false
@@ -202,6 +205,7 @@ fun ProfileScreen(
             if (state.user != null) sheet = "image"
             else waitingForImageEditor = true
         },
+        onPickPattern = { sheet = "pattern" },
         onVerification = { sheet = "verification" },
         onSettings = onSettingsClick,
         onCommunity = onCommunityClick,
@@ -219,7 +223,12 @@ fun ProfileScreen(
 
     // Dialog는 별도 Window라 부모의 alpha/접근성 숨김만으로 가려지지 않는다.
     // 푸시/외부 탐색으로 비활성화되면 표시만 중단하고, 복귀할 편집 상태는 유지한다.
-    if (active && sheet != null) key(sheet) {
+    if (active && sheet == "pattern") {
+        state.community?.beltRank?.let { rank ->
+            HeaderPatternDialog(rank, state.headerPattern, !state.busy,
+                onApply = { model.changeHeaderPattern(it.name) }, onDismiss = { sheet = null })
+        }
+    } else if (active && sheet != null) key(sheet) {
         val beltSheet = sheet == "belt"
         ModalBottomSheet(
             modifier = if (beltSheet || sheet == "image") beltSheetPaneModifier() else Modifier,
@@ -264,9 +273,7 @@ fun ProfileScreen(
                     ProfileSubmit(stringResource(R.string.profile_image_find_album), !state.busy && !closingSheet && pickedUri == null) {
                         gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
-                    if (!verification && state.user?.profileImageUrl?.let {
-                            it.startsWith("http://", true) || it.startsWith("https://", true)
-                        } == true)
+                    if (!verification && state.avatarUrl != null)
                         TextButton(
                             onClick = { afterSheet { model.deleteImage() } },
                             enabled = !state.busy

@@ -102,7 +102,7 @@ class ProfileViewModel @Inject constructor(
         refresh?.cancel()
         val generation = sessionGeneration
         mutation = viewModelScope.launch {
-            mutableState.update { it.copy(saving = true) }
+            mutableState.update { it.copy(saving = true, pendingHeaderPattern = update.backgroundPattern) }
             try {
                 val result = communityRepository.modifyCommunityProfile(update)
                 if (generation != sessionGeneration) return@launch
@@ -111,9 +111,28 @@ class ProfileViewModel @Inject constructor(
                     is AppResult.Failure -> messages.send(R.string.profile_save_error)
                 }
             } finally {
-                if (generation == sessionGeneration) mutableState.update { it.copy(saving = false, orderDraft = null) }
+                if (generation == sessionGeneration) mutableState.update {
+                    it.copy(
+                        saving = false,
+                        pendingHeaderPattern = null,
+                        community = if (update.backgroundPattern != null) communityRepository.communityProfile.value else it.community,
+                        orderDraft = if (update.backgroundPattern == null) null else it.orderDraft,
+                    )
+                }
             }
         }
+    }
+
+    fun changeHeaderPattern(pattern: String) {
+        val current = state.value
+        if (current.busy || current.isGuest) return
+        val profile = current.community
+        if (profile == null) {
+            messages.trySend(R.string.profile_load_error)
+            return
+        }
+        if (profile.beltRank == null || profile.backgroundPattern == pattern) return
+        save(CommunityProfileUpdate(CommunityProfileField.BACKGROUND_PATTERN, backgroundPattern = pattern))
     }
 
     fun changeBelt(rank: BELT_RANK, stripe: BELT_STRIPE) {

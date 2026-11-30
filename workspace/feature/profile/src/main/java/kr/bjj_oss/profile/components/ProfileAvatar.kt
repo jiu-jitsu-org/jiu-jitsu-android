@@ -65,7 +65,7 @@ internal fun ProfileAvatar(
     val preview = state.avatarPreview.takeUnless { deleting }
     val busy = deleting || (state.imageOperation == ImageOperation.UPLOAD && preview != null)
     val busyFraction by animateFloatAsState(if (busy) 1f else 0f, tween(200, easing = AvatarEaseInOut), label = "avatarBusy")
-    val url = state.user?.profileImageUrl?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+    val url = state.avatarUrl
     val fileId = state.user?.profileImageFileId
     var lastDisplayed by remember(state.avatarSession) { mutableStateOf<String?>(null) }
     val hasPhoto = !deleting && (preview != null || (url != null && url == lastDisplayed))
@@ -81,7 +81,7 @@ internal fun ProfileAvatar(
         ).semantics { contentDescription = label })
         Box(Modifier.size(90.dp).clip(CircleShape).background(White), contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxSize().alpha(1f - .4f * busyFraction), contentAlignment = Alignment.Center) {
-                if (!deleting && url != null) key(state.avatarSession, url, fileId) {
+                if (url != null) key(state.avatarSession, url, fileId) {
                     val context = LocalContext.current
                     val request = remember(context, url, fileId) {
                         ImageRequest.Builder(context).data(url).crossfade(false).apply {
@@ -100,7 +100,11 @@ internal fun ProfileAvatar(
                         if (ready && preview != null && state.imageOperation == null) onDisplayed(url, fileId, preview)
                     }
                 } else AvatarPlaceholder()
-                if (preview != null) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (deleting) Box(Modifier.fillMaxSize().background(White), contentAlignment = Alignment.Center) {
+                    AvatarPlaceholder()
+                } else if (preview != null) {
+                    AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
             }
             if (busyFraction > 0f) Box(
                 Modifier.fillMaxSize().alpha(busyFraction).background(Color.Black.copy(alpha = .18f)),
