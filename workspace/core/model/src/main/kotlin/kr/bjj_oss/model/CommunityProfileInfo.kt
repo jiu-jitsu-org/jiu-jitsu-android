@@ -288,6 +288,7 @@ data class CommunityProfileInfo(
     val teachingPhilosophy: String? = null,
     val teachingStartDate: String? = null,
     val teachingDetail: String? = null,
+    val backgroundPattern: String? = null,
 )
 
 /** Immutable competition entry within a community profile. */

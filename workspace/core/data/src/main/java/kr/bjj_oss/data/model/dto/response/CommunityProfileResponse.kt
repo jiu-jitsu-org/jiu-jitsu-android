@@ -45,6 +45,7 @@ data class CommunityProfileData(
     val teachingPhilosophy: String? = null,
     val teachingStartDate: String? = null,
     val teachingDetail: String? = null,
+    val backgroundPattern: String? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -76,6 +77,7 @@ internal fun CommunityProfileData.toInfo(): CommunityProfileInfo = CommunityProf
     teachingPhilosophy = teachingPhilosophy,
     teachingStartDate = teachingStartDate,
     teachingDetail = teachingDetail,
+    backgroundPattern = backgroundPattern,
     bestSubmission = bestSubmission.toSubmission(),
     favoriteSubmission = favoriteSubmission.toSubmission(),
     bestTechnique = bestTechnique.toTechnique(),

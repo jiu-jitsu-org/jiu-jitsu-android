@@ -61,7 +61,7 @@ class ProfileViewModel @Inject constructor(
                 sessionGeneration++
                 refresh?.cancel(); mutation?.cancel()
                 val loggedIn = sessionRepository.isLoggedIn()
-                mutableState.value = ProfileUiState(isGuest = !loggedIn, sessionReady = true,
+                mutableState.value = ProfileUiState(avatarSession = sessionGeneration, isGuest = !loggedIn, sessionReady = true,
                     sessionNickname = sessionRepository.nickname.first().orEmpty(),
                     community = if (loggedIn) communityRepository.communityProfile.value else null)
                 if (loggedIn) refresh(initial = true)
@@ -85,7 +85,9 @@ class ProfileViewModel @Inject constructor(
             }
             launch {
                 val result = userRepository.getUserProfileInfo()
-                if (generation == sessionGeneration && result is AppResult.Success) mutableState.update { it.copy(user = result.data) }
+                if (generation == sessionGeneration && coroutineContext[Job]?.isActive == true && result is AppResult.Success) {
+                    mutableState.update { it.copy(user = result.data, avatarPreview = null) }
+                }
             }
         }.also { job -> job.invokeOnCompletion {
             if (generation == sessionGeneration) mutableState.update { it.copy(loading = false, refreshing = false) }
@@ -128,7 +130,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun dismissBeltPromotion() {
-        mutableState.update { it.copy(beltPromotion = null) }
+        mutableState.update { it.copy(beltPromotion = null, promotionDismissals = it.promotionDismissals + 1) }
     }
 
     fun deleteGroup(key: String) {
@@ -189,17 +191,41 @@ class ProfileViewModel @Inject constructor(
         save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = entries.inGroupOrder(draft, changed)))
     }
 
+    suspend fun loadAvatarEditorProfile(): Boolean {
+        val generation = sessionGeneration
+        if (state.value.user == null) {
+            refresh()
+            refresh?.join()
+        }
+        return generation == sessionGeneration && !state.value.isGuest && state.value.user != null
+    }
+
+    fun avatarDisplayed(url: String, fileId: Long?, preview: String) {
+        mutableState.update { current ->
+            if (current.avatarPreview == preview && current.imageOperation == null &&
+                current.user?.profileImageUrl == url && current.user.profileImageFileId == fileId
+            ) current.copy(avatarPreview = null) else current
+        }
+    }
+
     fun uploadImage(uri: String, verification: Boolean) {
         if (state.value.busy || state.value.isGuest || state.value.user == null) return
         refresh?.cancel()
+        val generation = sessionGeneration
         mutation = viewModelScope.launch {
-            mutableState.update { it.copy(imageOperation = if (verification) ImageOperation.VERIFICATION else ImageOperation.UPLOAD) }
+            mutableState.update { it.copy(
+                avatarPreview = if (verification) it.avatarPreview else uri,
+                imageOperation = if (verification) ImageOperation.VERIFICATION else ImageOperation.UPLOAD,
+            ) }
+            var linked = false
             try {
                 val result = if (BuildConfig.IMAGE_PUBLIC_KEY.isBlank()) null else if (verification)
                     imageRepository.uploadVerificationImage(uri, BuildConfig.IMAGE_PUBLIC_KEY)
                 else imageRepository.uploadCommunityImage(uri, BuildConfig.IMAGE_PUBLIC_KEY)
+                if (generation != sessionGeneration) return@launch
                 when (result) {
                     is AppResult.Success -> {
+                        linked = true
                         val image = result.data
                         mutableState.update { old -> old.copy(user = old.user?.let { user ->
                             if (verification) user.copy(ownerVerification = OwnerVerification(VerificationStatus.PENDING, image.imageUrl))
@@ -212,7 +238,12 @@ class ProfileViewModel @Inject constructor(
                         if (verification) R.string.profile_verification_error else R.string.profile_image_save_error
                     } else R.string.profile_image_upload_error)
                 }
-            } finally { mutableState.update { it.copy(imageOperation = null) } }
+            } finally {
+                if (generation == sessionGeneration) mutableState.update { it.copy(
+                    imageOperation = null,
+                    avatarPreview = if (linked || verification) it.avatarPreview else null,
+                ) }
+            }
         }
     }
 
@@ -221,18 +252,23 @@ class ProfileViewModel @Inject constructor(
         val id = user.profileImageFileId ?: run { viewModelScope.launch { messages.send(R.string.profile_image_unavailable) }; return }
         if (state.value.busy || state.value.isGuest) return
         refresh?.cancel()
+        val generation = sessionGeneration
         mutation = viewModelScope.launch {
             mutableState.update { it.copy(imageOperation = ImageOperation.DELETE) }
             try {
-                when (imageRepository.deleteProfileImage(id)) {
+                val result = imageRepository.deleteProfileImage(id)
+                if (generation != sessionGeneration) return@launch
+                when (result) {
                     is AppResult.Success -> {
-                        mutableState.update { it.copy(user = user.copy(profileImageUrl = null, profileImageFileId = null)) }
+                        mutableState.update { it.copy(avatarPreview = null, user = user.copy(profileImageUrl = null, profileImageFileId = null)) }
                         sessionRepository.updateCachedProfile(state.value.nickname, null)
                         messages.send(R.string.profile_image_deleted)
                     }
                     is AppResult.Failure -> messages.send(R.string.profile_image_save_error)
                 }
-            } finally { mutableState.update { it.copy(imageOperation = null) } }
+            } finally {
+                if (generation == sessionGeneration) mutableState.update { it.copy(imageOperation = null) }
+            }
         }
     }
 }

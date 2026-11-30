@@ -89,8 +89,9 @@ fun ProfileScreen(
     var deleteGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var verification by rememberSaveable { mutableStateOf(false) }
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickedUri by rememberSaveable { mutableStateOf<String?>(null) }
     var cropUri by rememberSaveable { mutableStateOf<String?>(null) }
-    var preview by rememberSaveable { mutableStateOf<String?>(null) }
+    var waitingForImageEditor by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var closingSheet by remember { mutableStateOf(false) }
@@ -116,26 +117,35 @@ fun ProfileScreen(
 
     LaunchedEffect(model) {
         model.events.collect { message ->
-            if (message in listOf(
-                    R.string.profile_image_upload_error,
-                    R.string.profile_image_save_error,
-                    R.string.profile_image_deleted
-                )
-            ) preview = null
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
-    LaunchedEffect(state.user?.id) { preview = null }
+    LaunchedEffect(waitingForImageEditor, state.avatarSession) {
+        if (waitingForImageEditor) {
+            val available = model.loadAvatarEditorProfile()
+            waitingForImageEditor = false
+            if (available) sheet = "image"
+            else if (!state.isGuest) Toast.makeText(context, R.string.profile_image_unavailable, Toast.LENGTH_SHORT).show()
+        }
+    }
     LaunchedEffect(state.sessionReady, state.isGuest) {
         if (state.sessionReady && state.isGuest) {
-            sheet = null; cropUri = null; preview = null
+            sheet = null; cropUri = null; pickedUri = null; waitingForImageEditor = false
         }
     }
 
+    // Keep the picker result across a window recreation even while the sheet is animating out.
+    LaunchedEffect(pickedUri, active, state.sessionReady, state.user?.id) {
+        val picked = pickedUri ?: return@LaunchedEffect
+        if (!active || state.user == null || state.isGuest) return@LaunchedEffect
+        if (sheet == "image") sheetState.hide()
+        sheet = null
+        pickedUri = null
+        if (verification) model.uploadImage(picked, true) else cropUri = picked
+    }
+
     fun selected(uri: Uri?) {
-        if (uri != null && !state.isGuest && state.user != null) {
-            if (verification) model.uploadImage(uri.toString(), true) else cropUri = uri.toString()
-        } else verification = false
+        if (uri != null) pickedUri = uri.toString()
     }
 
     val gallery =
@@ -146,6 +156,10 @@ fun ProfileScreen(
             selected(if (success) cameraUri?.let(Uri::parse) else null); cameraUri = null
         }
 
+    fun cameraUnavailable() {
+        afterSheet { Toast.makeText(context, R.string.avatar_no_camera, Toast.LENGTH_SHORT).show() }
+    }
+
     fun launchCamera() {
         try {
             val folder = File(context.cacheDir, "profile_images").apply { mkdirs() }
@@ -153,6 +167,9 @@ fun ProfileScreen(
             val uri =
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             cameraUri = uri.toString(); camera.launch(uri)
+        } catch (_: android.content.ActivityNotFoundException) {
+            cameraUri = null
+            cameraUnavailable()
         } catch (_: Exception) {
             Toast.makeText(context, R.string.profile_image_upload_error, Toast.LENGTH_SHORT).show()
         }
@@ -161,7 +178,7 @@ fun ProfileScreen(
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) launchCamera() else {
-                verification = false; Toast.makeText(
+                Toast.makeText(
                     context,
                     R.string.profile_camera_permission_denied,
                     Toast.LENGTH_SHORT
@@ -171,7 +188,7 @@ fun ProfileScreen(
 
     val hasOpenedFavorites by model.hasOpenedFavorites.collectAsStateWithLifecycle()
     MyProfileContent(
-        state, padding, modifier, preview,
+        state, padding, modifier, onAvatarDisplayed = model::avatarDisplayed,
         onNickname = { onNicknameClick(state.nickname) },
         onAcademy = { onAcademyClick(state.community?.academyName.orEmpty()) },
         onBelt = { sheet = "belt" },
@@ -180,7 +197,11 @@ fun ProfileScreen(
         onFavoritesOpened = model::recordFavoritesOpened,
         onCompetition = onCompetitionClick,
         onGroup = { selectedGroup = it; sheet = "competition" },
-        onImage = { verification = false; sheet = "image" },
+        onImage = {
+            verification = false
+            if (state.user != null) sheet = "image"
+            else waitingForImageEditor = true
+        },
         onVerification = { sheet = "verification" },
         onSettings = onSettingsClick,
         onCommunity = onCommunityClick,
@@ -201,7 +222,7 @@ fun ProfileScreen(
     if (active && sheet != null) key(sheet) {
         val beltSheet = sheet == "belt"
         ModalBottomSheet(
-            modifier = if (beltSheet) beltSheetPaneModifier() else Modifier,
+            modifier = if (beltSheet || sheet == "image") beltSheetPaneModifier() else Modifier,
             onDismissRequest = { sheet = null },
             sheetState = sheetState,
             sheetMaxWidth = 600.dp,
@@ -231,31 +252,23 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        stringResource(R.string.profile_image_options),
+                        stringResource(if (verification) R.string.profile_image_options else R.string.profile_image_edit_title),
                         style = MaterialTheme.typography.titleLarge
                     )
-                    ProfileSubmit(stringResource(R.string.profile_image_camera), !state.busy) {
-                        afterSheet {
-                            if (ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.CAMERA
-                                ) == PackageManager.PERMISSION_GRANTED
-                            ) launchCamera()
-                            else permission.launch(Manifest.permission.CAMERA)
-                        }
+                    ProfileSubmit(stringResource(R.string.profile_image_take_photo), !state.busy && !closingSheet && pickedUri == null) {
+                        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) cameraUnavailable()
+                        else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                            launchCamera()
+                        else permission.launch(Manifest.permission.CAMERA)
                     }
-                    ProfileSubmit(stringResource(R.string.profile_image_gallery), !state.busy) {
-                        afterSheet {
-                            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
+                    ProfileSubmit(stringResource(R.string.profile_image_find_album), !state.busy && !closingSheet && pickedUri == null) {
+                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                     if (!verification && state.user?.profileImageUrl?.let {
-                            it.startsWith("http://") || it.startsWith(
-                                "https://"
-                            )
+                            it.startsWith("http://", true) || it.startsWith("https://", true)
                         } == true)
                         TextButton(
-                            onClick = { afterSheet { preview = null; model.deleteImage() } },
+                            onClick = { afterSheet { model.deleteImage() } },
                             enabled = !state.busy
                         ) { Text(stringResource(R.string.profile_image_delete)) }
                     TextButton(onClick = { afterSheet { verification = false } }) {
@@ -348,7 +361,7 @@ fun ProfileScreen(
         })
     if (active) cropUri?.let { uri ->
         ProfileCropDialog(uri, onCancel = { cropUri = null }, onCropped = { output ->
-            cropUri = null; preview = output; model.uploadImage(output, false)
+            cropUri = null; model.uploadImage(output, false)
         })
     }
     BackHandler(enabled = active && (state.imageOperation == ImageOperation.VERIFICATION || (onBackClick != null && state.busy))) {}

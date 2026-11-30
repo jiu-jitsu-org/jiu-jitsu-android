@@ -80,49 +80,51 @@ fun ProfileCropDialog(uri: String, onCancel: () -> Unit, onCropped: (String) -> 
     }
     DisposableEffect(bitmap) { val current = bitmap; onDispose { current?.recycle() } }
     Dialog(onDismissRequest = { if (!saving) onCancel() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.profile_image_crop), style = MaterialTheme.typography.titleLarge)
-                val source = bitmap
-                if (source != null) {
-                    Canvas(Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).pointerInput(saving) {
-                        if (!saving) detectDragGestures { change, drag ->
-                            change.consume(); x = (x - drag.x / size.width).coerceIn(0f, 1f); y = (y - drag.y / size.height).coerceIn(0f, 1f)
+        ProfilePane(Modifier.fillMaxSize()) {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.profile_image_crop), style = MaterialTheme.typography.titleLarge)
+                    val source = bitmap
+                    if (source != null) {
+                        Canvas(Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).pointerInput(saving) {
+                            if (!saving) detectDragGestures { change, drag ->
+                                change.consume(); x = (x - drag.x / size.width).coerceIn(0f, 1f); y = (y - drag.y / size.height).coerceIn(0f, 1f)
+                            }
+                        }) {
+                            val side = (minOf(source.width, source.height) / zoom).toInt().coerceAtLeast(1)
+                            drawImage(source.asImageBitmap(), srcOffset = IntOffset(((source.width - side) * x).roundToInt(), ((source.height - side) * y).roundToInt()),
+                                srcSize = IntSize(side, side), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
                         }
-                    }) {
-                        val side = (minOf(source.width, source.height) / zoom).toInt().coerceAtLeast(1)
-                        drawImage(source.asImageBitmap(), srcOffset = IntOffset(((source.width - side) * x).roundToInt(), ((source.height - side) * y).roundToInt()),
-                            srcSize = IntSize(side, side), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
-                    }
-                    Text(stringResource(R.string.profile_crop_zoom)); Slider(zoom, { zoom = it }, valueRange = 1f..4f, enabled = !saving)
-                    Text(stringResource(R.string.profile_crop_horizontal)); Slider(x, { x = it }, enabled = !saving)
-                    Text(stringResource(R.string.profile_crop_vertical)); Slider(y, { y = it }, enabled = !saving)
-                    ProfileSubmit(stringResource(R.string.profile_confirm), !saving) {
-                        saving = true
-                        scope.launch {
-                            try {
-                                val output = withContext(Dispatchers.IO) {
-                                    val side = (minOf(source.width, source.height) / zoom).toInt().coerceAtLeast(1)
-                                    val cropped = Bitmap.createBitmap(source, ((source.width - side) * x).roundToInt(), ((source.height - side) * y).roundToInt(), side, side)
-                                    val folder = File(context.cacheDir, "profile_images").apply { mkdirs() }
-                                    val file = File.createTempFile("crop_", ".jpg", folder)
-                                    try { file.outputStream().use { check(cropped.compress(Bitmap.CompressFormat.JPEG, 90, it)) } }
-                                    finally { if (cropped !== source) cropped.recycle() }
-                                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString()
-                                }
-                                onCropped(output)
-                            } catch (cancel: CancellationException) { throw cancel }
-                            catch (_: Exception) { error = true }
-                            finally { saving = false }
+                        Text(stringResource(R.string.profile_crop_zoom)); Slider(zoom, { zoom = it }, valueRange = 1f..4f, enabled = !saving)
+                        Text(stringResource(R.string.profile_crop_horizontal)); Slider(x, { x = it }, enabled = !saving)
+                        Text(stringResource(R.string.profile_crop_vertical)); Slider(y, { y = it }, enabled = !saving)
+                        ProfileSubmit(stringResource(R.string.profile_confirm), !saving) {
+                            saving = true
+                            scope.launch {
+                                try {
+                                    val output = withContext(Dispatchers.IO) {
+                                        val side = (minOf(source.width, source.height) / zoom).toInt().coerceAtLeast(1)
+                                        val cropped = Bitmap.createBitmap(source, ((source.width - side) * x).roundToInt(), ((source.height - side) * y).roundToInt(), side, side)
+                                        val folder = File(context.cacheDir, "profile_images").apply { mkdirs() }
+                                        val file = File.createTempFile("crop_", ".jpg", folder)
+                                        try { file.outputStream().use { check(cropped.compress(Bitmap.CompressFormat.JPEG, 90, it)) } }
+                                        finally { if (cropped !== source) cropped.recycle() }
+                                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString()
+                                    }
+                                    onCropped(output)
+                                } catch (cancel: CancellationException) { throw cancel }
+                                catch (_: Exception) { error = true }
+                                finally { saving = false }
+                            }
                         }
+                    } else if (!error) CircularProgressIndicator()
+                    if (error) {
+                        Text(stringResource(R.string.profile_image_upload_error), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { retry++ }) { Text(stringResource(R.string.profile_retry)) }
                     }
-                } else if (!error) CircularProgressIndicator()
-                if (error) {
-                    Text(stringResource(R.string.profile_image_upload_error), color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { retry++ }) { Text(stringResource(R.string.profile_retry)) }
+                    TextButton(onClick = onCancel, enabled = !saving) { Text(stringResource(R.string.profile_cancel)) }
                 }
-                TextButton(onClick = onCancel, enabled = !saving) { Text(stringResource(R.string.profile_cancel)) }
             }
         }
     }

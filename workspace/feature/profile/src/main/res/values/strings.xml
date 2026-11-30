@@ -26,6 +26,12 @@
 
     <string name="profile_modify_title">프로필 수정</string>
 
+    <string name="avatar_photo">프로필 사진</string>
+    <string name="avatar_with_belt">프로필 사진, %1$s 띠</string>
+    <string name="avatar_with_stripes">프로필 사진, %1$s 띠 %2$s</string>
+    <string name="avatar_replay">띠 링이 다시 돌아요</string>
+    <string name="avatar_edit">프로필 사진 수정</string>
+    <string name="avatar_no_camera">사용할 수 있는 카메라가 없어요</string>
     <string name="profile_image_edit_title">프로필 이미지 수정</string>
     <string name="profile_image_take_photo">사진 촬영</string>
     <string name="profile_image_find_album">앨범에서 찾기</string>

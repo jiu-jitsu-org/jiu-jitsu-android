@@ -1,6 +1,7 @@
 package kr.bjj_oss.profile.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -44,7 +45,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.*
@@ -66,7 +66,7 @@ fun MyProfileContent(
     state: ProfileUiState,
     padding: PaddingValues,
     modifier: Modifier = Modifier,
-    preview: String?,
+    onAvatarDisplayed: (String, Long?, String) -> Unit,
     onNickname: () -> Unit,
     onAcademy: () -> Unit,
     onBelt: () -> Unit,
@@ -92,13 +92,12 @@ fun MyProfileContent(
 ) {
     val belt = state.community?.beltRank
     val background by animateColorAsState(
-        when (belt) {
-            is BELT_RANK.WHITE -> CoolGray200; is BELT_RANK.BLUE -> Blue500
-            is BELT_RANK.PURPLE -> Color(0xFFCD57FF); is BELT_RANK.BROWN -> Color(0xFFA66040)
-            is BELT_RANK.BLACK -> Color(0xFF2D2D2D); else -> Blue300
-        }, label = "profileHeader"
+        targetValue = avatarHeaderColor(belt),
+        animationSpec = tween(300, easing = AvatarEaseInOut),
+        label = "profileHeader"
     )
     val foreground = if (background.luminance() > 0.45f) Color(0xFF242830) else White
+    val motion = key(state.avatarSession) { rememberAvatarMotion(state, active) }
     val list = rememberLazyListState()
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
     LaunchedEffect(scrolled, background, active) { if (active) onChrome(scrolled || background.luminance() > 0.45f) }
@@ -121,6 +120,9 @@ fun MyProfileContent(
     var appBarHeightPx by remember { mutableIntStateOf(0) }
     val appBarHeight =
         maxOf(statusTop + 56.dp, with(LocalDensity.current) { appBarHeightPx.toDp() })
+    val avatarTop = maxOf(statusTop + 57.dp, appBarHeight)
+    val avatarCenterY = avatarTop + 56.dp
+    var headerHeightPx by remember { mutableIntStateOf(0) }
     val statusBarBackground by animateColorAsState(
         targetValue = if (scrolled) WhiteOpacity80 else Color.Transparent,
         label = "profileStatusBarBackground",
@@ -149,69 +151,68 @@ fun MyProfileContent(
             item {
                 // This space belongs to the first scroll item, so it scrolls away with the
                 // header. Later content can pass behind the always-transparent action toolbar.
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(background)
-                        .padding(top = appBarHeight),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Spacer(Modifier.height(20.dp))
-                    ProfileAvatar(state, preview, onImage)
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        Modifier
-                            .widthIn(max = 560.dp)
-                            .padding(horizontal = 20.dp)
-                            .heightIn(min = 48.dp)
-                            .clickable(
-                                enabled = !state.isGuest && !state.busy,
-                                onClick = onNickname
-                            ), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                Box(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }.background(background)) {
+                    AvatarHeaderPattern(belt, state.community?.backgroundPattern, avatarCenterY, Modifier.matchParentSize())
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = avatarTop),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (state.user?.role == "OWNER") Image(
-                            painterResource(R.drawable.profile_icon_badge_check_light),
-                            stringResource(R.string.profile_verification_approved),
-                            Modifier.size(24.dp)
-                        )
-                        Text(
-                            if (state.isGuest) stringResource(R.string.profile_hello) else state.nickname,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = foreground,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (!state.isGuest) Icon(
-                            painterResource(R.drawable.profile_icon_pencil),
-                            null,
+                        ProfileAvatar(state, motion, onImage, onAvatarDisplayed)
+                        Spacer(Modifier.height(10.dp))
+                        Row(
                             Modifier
-                                .padding(start = 8.dp)
-                                .size(18.dp),
-                            tint = foreground
+                                .widthIn(max = 560.dp)
+                                .padding(horizontal = 20.dp)
+                                .heightIn(min = 48.dp)
+                                .clickable(
+                                    enabled = !state.isGuest && !state.busy,
+                                    onClick = onNickname
+                                ), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            if (state.user?.role == "OWNER") Image(
+                                painterResource(R.drawable.profile_icon_badge_check_light),
+                                stringResource(R.string.profile_verification_approved),
+                                Modifier.size(24.dp)
+                            )
+                            Text(
+                                if (state.isGuest) stringResource(R.string.profile_hello) else state.nickname,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = foreground,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (!state.isGuest) Icon(
+                                painterResource(R.drawable.profile_icon_pencil),
+                                null,
+                                Modifier
+                                    .padding(start = 8.dp)
+                                    .size(18.dp),
+                                tint = foreground
+                            )
+                        }
+                        if (state.isGuest) Text(
+                            stringResource(R.string.profile_guest_description),
+                            Modifier.padding(horizontal = 20.dp),
+                            color = foreground.copy(alpha = 0.7f)
                         )
+                        else TextButton(
+                            onClick = onAcademy,
+                            enabled = !state.busy && state.community != null
+                        ) {
+                            Text(state.community?.academyName?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.profile_input_academy),
+                                color = foreground.copy(alpha = 0.8f))
+                            if (!state.community?.academyName.isNullOrBlank()) Icon(
+                                painterResource(R.drawable.profile_icon_pencil),
+                                null,
+                                Modifier
+                                    .padding(start = 6.dp)
+                                    .size(16.dp),
+                                tint = foreground
+                            )
+                        }
+                        Spacer(Modifier.height(36.dp))
                     }
-                    if (state.isGuest) Text(
-                        stringResource(R.string.profile_guest_description),
-                        Modifier.padding(horizontal = 20.dp),
-                        color = foreground.copy(alpha = 0.7f)
-                    )
-                    else TextButton(
-                        onClick = onAcademy,
-                        enabled = !state.busy && state.community != null
-                    ) {
-                        Text(state.community?.academyName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.profile_input_academy),
-                            color = foreground.copy(alpha = 0.8f))
-                        if (!state.community?.academyName.isNullOrBlank()) Icon(
-                            painterResource(R.drawable.profile_icon_pencil),
-                            null,
-                            Modifier
-                                .padding(start = 6.dp)
-                                .size(16.dp),
-                            tint = foreground
-                        )
-                    }
-                    Spacer(Modifier.height(36.dp))
                 }
             }
             item {
@@ -225,7 +226,10 @@ fun MyProfileContent(
                                 ) 71.dp else 46.49.dp
                             )
                             .background(background)
-                    )
+                    ) {
+                        val continuationCenter = avatarCenterY - with(density) { headerHeightPx.toDp() }
+                        AvatarHeaderPattern(belt, state.community?.backgroundPattern, continuationCenter, Modifier.matchParentSize())
+                    }
                     Column(
                         Modifier
                             .widthIn(max = 680.dp)
@@ -391,63 +395,6 @@ private fun ProfileTopAppBar(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ProfileAvatar(state: ProfileUiState, preview: String?, onImage: () -> Unit) {
-    Box(
-        Modifier
-            .size(104.dp)
-            .clickable(
-                enabled = !state.isGuest && !state.busy && state.user != null,
-                onClick = onImage
-            )
-    ) {
-        Box(
-            Modifier
-                .size(90.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(White),
-            contentAlignment = Alignment.Center
-        ) {
-            val data = if (state.imageOperation == ImageOperation.DELETE) null else preview
-                ?: (if (state.user != null) state.user.profileImageUrl else state.community?.profileImageUrl)?.takeIf {
-                    it.startsWith("https://") || it.startsWith(
-                        "http://"
-                    )
-                }
-            AsyncImage(
-                data,
-                null,
-                Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                placeholder = painterResource(R.drawable.profile_avatar),
-                error = painterResource(R.drawable.profile_avatar),
-                fallback = painterResource(R.drawable.profile_avatar)
-            )
-            if (state.imageOperation != null && state.imageOperation != ImageOperation.VERIFICATION) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) { CircularProgressIndicator(Modifier.size(28.dp), color = White) }
-            }
-        }
-        if (!state.isGuest) Surface(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .size(40.dp),
-            shape = RoundedCornerShape(10.dp),
-            color = Color(0xFFF5F6F8)
-        ) {
-            Icon(
-                painterResource(R.drawable.profile_icon_camera),
-                stringResource(R.string.profile_camera),
-                Modifier.padding(10.dp)
-            )
         }
     }
 }
