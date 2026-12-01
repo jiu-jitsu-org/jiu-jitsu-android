@@ -61,8 +61,19 @@ fun SettingRoute(
             }
         }
     }
-    SettingScreen(state, versionName, padding, onBack,
+    SettingScreen(
+        state,
+        versionName,
+        padding,
+        onBack,
         { if (model.uiState.value.isLoggedIn == true) onNotifications() },
         { if (model.uiState.value.isLoggedIn == true) onBlocked() },
-        onAnalytics, onDocument, inquiry, onUpdate, onLogin, model::logout, model::withdraw)
+        onAnalytics,
+        onDocument,
+        inquiry,
+        onUpdate,
+        onLogin,
+        model::logout,
+        model::withdraw
+    )
 }

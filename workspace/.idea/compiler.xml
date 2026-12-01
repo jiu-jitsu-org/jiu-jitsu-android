@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="CompilerConfiguration">
-    <bytecodeTargetLevel target="17" />
+    <bytecodeTargetLevel target="17">
+      <module name="JiuJitsuPjt.app" target="21" />
+      <module name="JiuJitsuPjt.core.data" target="21" />
+      <module name="JiuJitsuPjt.core.ui" target="21" />
+      <module name="JiuJitsuPjt.core.webview" target="21" />
+      <module name="JiuJitsuPjt.feature.competition" target="21" />
+      <module name="JiuJitsuPjt.feature.login" target="21" />
+      <module name="JiuJitsuPjt.feature.nickname" target="21" />
+      <module name="JiuJitsuPjt.feature.profile" target="21" />
+      <module name="JiuJitsuPjt.feature.setting" target="21" />
+      <module name="JiuJitsuPjt.feature.web" target="21" />
+    </bytecodeTargetLevel>
   </component>
 </project>

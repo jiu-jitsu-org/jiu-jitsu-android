@@ -21,7 +21,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "JiuJitsuPjt"
+rootProject.name = "OSS"
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 include(":app")
@@ -34,6 +34,5 @@ include(":feature:nickname")
 include(":feature:profile")
 include(":feature:setting")
 include(":feature:competition")
-
 include(":core:webview")
 include(":feature:web")

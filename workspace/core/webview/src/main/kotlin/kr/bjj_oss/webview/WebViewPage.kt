@@ -322,12 +322,14 @@ class WebViewPage(
         // 본문이 이어지면서 마지막 문단은 버튼 위로 스크롤할 수 있게 한다. 기존 body 스타일은 보존한다.
         view.evaluateJavascript("""(() => {
             if (location.origin !== ${BridgeCodec.literal(policy.origin)} || !document.body) return;
-            let spacer = document.getElementById('__ossNativeBottomInset');
-            if (!spacer) {
-                spacer = document.createElement('div');
-                spacer.id = '__ossNativeBottomInset';
-                spacer.setAttribute('aria-hidden', 'true');
-                document.body.appendChild(spacer);
+            // A node appended during hydration can precede the asynchronously mounted page.
+            // A generated last child stays after the content regardless of DOM insertion order.
+            if (!document.getElementById('__ossNativeBottomInsetStyle')) {
+                const style = document.createElement('style');
+                style.id = '__ossNativeBottomInsetStyle';
+                style.textContent = 'body::after { content:""; display:block; clear:both; flex-shrink:0;' +
+                    'pointer-events:none; height:var(--oss-native-bottom-space,0px); }';
+                document.head.appendChild(style);
             }
             const height = ${inset} * window.innerWidth / ${view.width};
             // 도크 예약 높이와 기기 safe-area는 서로 다른 값이다. 웹 FAB는 전자를 사용할 수 있다.
@@ -335,8 +337,7 @@ class WebViewPage(
             document.documentElement.style.setProperty('--app-safe-area-inset-top', '0px');
             document.documentElement.style.setProperty('--app-safe-area-inset-bottom',
                 (${deviceBottomInset} * window.innerWidth / ${view.width}) + 'px');
-            spacer.style.cssText = 'display:block!important;clear:both!important;flex-shrink:0!important;' +
-                'pointer-events:none!important;height:' + height + 'px!important;min-height:' + height + 'px!important;';
+            document.documentElement.style.setProperty('--oss-native-bottom-space', height + 'px');
         })();""".trimIndent(), null)
     }
 
