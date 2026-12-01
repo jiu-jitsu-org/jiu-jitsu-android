@@ -39,6 +39,7 @@ fun WebContentRoute(
     padding: PaddingValues,
     onFullscreenChanged: (Boolean) -> Unit,
     loginContent: @Composable (onFinished: (Boolean) -> Unit) -> Unit,
+    onOpenCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
     onOpenProfile: (WebMessage.OpenUserProfile) -> Unit,
     modifier: Modifier = Modifier,
     initialPath: String = "/",
@@ -138,6 +139,7 @@ fun WebContentRoute(
             )
         }
     }
+    val openCompetition by rememberUpdatedState(onOpenCompetition)
     val openProfile by rememberUpdatedState(onOpenProfile)
     val keyboard = LocalSoftwareKeyboardController.current
     val rootUrl = if (useCommunityRoot) "${policy.origin}/" else initialUrl
@@ -166,6 +168,7 @@ fun WebContentRoute(
                         .show()
                 }
             },
+            openCompetition = { openCompetition(it) },
             openProfile = { request -> openProfile(request) },
             closeInitialSubview = onCloseInitialSubview,
             chooseFile = { request ->

@@ -17,6 +17,7 @@ sealed interface WebMessage {
     data class SheetOpen(val open: Boolean) : WebMessage
     data class Confirm(val request: ConfirmRequest) : WebMessage
     data class Select(val request: SelectRequest) : WebMessage
+    data class OpenCompetitionRecord(val name: String, val year: Int, val competitionId: Int?) : WebMessage
     data class OpenUserProfile(val userId: Int, val isMe: Boolean) : WebMessage
     data class Share(val url: String, val title: String?) : WebMessage
     data class RejectedDialog(val requestId: String, val select: Boolean) : WebMessage
@@ -50,6 +51,7 @@ class NativeMessage private constructor(internal val type: String, private val p
         val cancelled get() = NativeMessage("AUTH_LOGIN_CANCELLED")
         val expired get() = NativeMessage("AUTH_SESSION_EXPIRED")
         val logout get() = NativeMessage("AUTH_LOGOUT")
+        fun competitionSaved(id: Int) = NativeMessage("COMPETITION_RECORD_SAVED", buildJsonObject { put("competitionId", id.toString()) })
         val profileUpdated get() = NativeMessage("PROFILE_UPDATED")
         fun userBlockChanged(userId: Int, blocked: Boolean) = NativeMessage("USER_BLOCK_CHANGED", buildJsonObject {
             put("userId", userId)
@@ -99,6 +101,11 @@ object BridgeCodec {
                 require(it.options.size in 1..100 && it.options.all { o -> o.value.isNotBlank() && o.label.isNotBlank() })
                 require(it.options.map { o -> o.value }.distinct().size == it.options.size)
             })
+            "OPEN_COMPETITION_RECORD" -> WebMessage.OpenCompetitionRecord(
+                p.requiredString("name").trim().also { require(it.isNotEmpty()) },
+                p.requiredInt("year").also { require(it in 1990..(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + 1)) },
+                (p["competitionId"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 },
+            )
             "OPEN_USER_PROFILE" -> WebMessage.OpenUserProfile(
                 userId = p.requiredInt("userId"),
                 isMe = p.requiredBoolean("isMe"),

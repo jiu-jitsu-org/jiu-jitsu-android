@@ -19,7 +19,6 @@ import kotlinx.serialization.Serializable
 @Serializable object ModifyProfileScreen
 @Serializable data class ModifyAcademyScreen(val academyName: String = "")
 @Serializable data class ModifyMyStyleScreen(val styleType: String = "")
-@Serializable object ModifyCompetitionScreen
 
 
 sealed class SkillStyleScreenType(val screenName: String) {

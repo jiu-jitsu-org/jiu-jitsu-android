@@ -96,6 +96,10 @@ class WebViewPage(
             if (right - left != oldRight - oldLeft) applyBottomContentInset()
             scrollView.reportPosition()
         }
+        if (frameAwareBridge && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(view,
+                "if(window === window.top) window.AppBridgeCapabilities = ['OPEN_COMPETITION_RECORD'];", setOf(policy.origin))
+        }
         if (frameAwareBridge) {
             WebViewCompat.addWebMessageListener(view, "AppBridge", setOf(policy.origin)) { _, data, origin, mainFrame, _ ->
                 if (mainFrame && policy.isTrustedDocument(origin.toString()) && data.type == WebMessageCompat.TYPE_STRING) {
@@ -487,7 +491,7 @@ class WebViewPage(
                 tryInitializeBridge(generation)
                 return
             }
-            is WebMessage.OpenUserProfile -> if (!mainFrameVerified || !visible) return
+            is WebMessage.OpenCompetitionRecord, is WebMessage.OpenUserProfile -> if (!mainFrameVerified || !visible) return
             is WebMessage.BackGuard -> {
                 document.backGuard = message.enabled
                 backGuard = message.enabled

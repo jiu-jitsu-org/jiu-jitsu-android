@@ -11,5 +11,7 @@ class ProfileChanges @Inject constructor() {
     private val changes = MutableSharedFlow<ProfileChange>()
     val events = changes.asSharedFlow()
 
+    suspend fun competitionSaved(id: Int) = publish(ProfileChange.CompetitionSaved(id))
+
     internal suspend fun publish(change: ProfileChange) = changes.emit(change)
 }

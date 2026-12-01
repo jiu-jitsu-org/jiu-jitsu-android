@@ -9,6 +9,7 @@ data class PublicProfile(
 )
 
 sealed interface ProfileChange {
+    data class CompetitionSaved(val id: Int) : ProfileChange
     data object Updated : ProfileChange
     data class BlockChanged(val userId: Int, val blocked: Boolean) : ProfileChange
 }

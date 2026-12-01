@@ -8,8 +8,8 @@ import kr.bjj_oss.data.repository.CommunityRepository
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.*
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -23,6 +23,8 @@ data class CompetitionEditorState(
     val uniform: String? = "GI", val belt: String? = null,
     val weight: String = "", val unlimited: Boolean = false, val absolute: Boolean = false,
     val competitionId: Int? = null, val fixedGroup: Boolean = false, val editing: Boolean = false,
+    val profileBelt: String? = null, val originalName: String = "",
+    val savedDivision: Boolean = false, val celebrate: Boolean = false,
     val saving: Boolean = false, val error: Int? = null,
     val suggestions: List<CompetitionSuggestion> = emptyList(), val searchFailed: Boolean = false,
     val completedEntries: List<CompetitionInfo> = emptyList(),
@@ -31,19 +33,20 @@ data class CompetitionEditorState(
 @HiltViewModel
 class ModifyCompetitionViewModel @Inject constructor(
     private val repository: CommunityRepository,
+    private val changes: kr.bjj_oss.data.repository.ProfileChanges,
     private val saved: SavedStateHandle
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(CompetitionEditorState())
     val state = mutableState.asStateFlow()
-    private val messages = Channel<EditorResult>(Channel.BUFFERED)
-    val events = messages.receiveAsFlow()
     private var initialized = false
     private var original: CompetitionInfo? = null
     private var originalIndex = -1
     private var touched = mutableSetOf<String>()
     private var search: Job? = null
-    suspend fun initialize(index: Int, key: String?) {
+    private var webCompetitionId: Int? = null
+    suspend fun initialize(index: Int, key: String?, webName: String?, webYear: Int?, webId: Int?) {
         if (initialized) return
+        webCompetitionId = webId
         initialized = true; originalIndex = index
         if (repository.communityProfile.value == null) {
             mutableState.update { it.copy(saving = true) }
@@ -53,15 +56,23 @@ class ModifyCompetitionViewModel @Inject constructor(
         val entries = profile?.competitions.orEmpty()
         original = entries.getOrNull(index)
         val group = entries.competitionGroups().find { it.key == key }
-        val first = original ?: group?.first
+        val first = original ?: group?.entries?.lastOrNull()?.value
         val latest = entries.withIndex().filter { it.value.weightBound != null }
             .maxWithOrNull(compareBy<IndexedValue<CompetitionInfo>> {
                 it.value.competitionYear ?: 0
             }.thenBy { it.index })?.value
+        if (!saved.contains("competitionInitialized")) {
+            saved["linkedYear"] = webYear ?: original?.takeIf { it.competitionId != null }?.competitionYear
+            saved["recentWeight"] = latest?.weightLimit
+            saved["recentOver"] = latest?.weightBound == CompetitionWeightBound.OVER
+        }
         val lastDivision = group?.entries?.lastOrNull()?.value
         val defaults = CompetitionEditorState(
-            name = first?.competitionName.orEmpty(),
-            year = first?.competitionYear ?: Year.now().value,
+            name = first?.competitionName ?: webName.orEmpty(),
+            originalName = original?.competitionName.orEmpty(),
+            profileBelt = profile?.beltRank?.name,
+            completedEntries = group?.entries.orEmpty().map { it.value },
+            year = first?.competitionYear ?: webYear ?: Year.now().value,
             rank = original?.competitionRank?.name ?: "GOLD",
             uniform = if (original != null) original?.uniform?.name else (lastDivision?.uniform
                 ?: CompetitionUniform.GI).name,
@@ -71,7 +82,7 @@ class ModifyCompetitionViewModel @Inject constructor(
                 .orEmpty(),
             unlimited = (if (original != null) original?.weightBound else latest?.weightBound) == CompetitionWeightBound.OVER,
             absolute = original?.absolute ?: false,
-            competitionId = first?.competitionId,
+            competitionId = first?.competitionId ?: webId,
             fixedGroup = group != null,
             editing = index >= 0,
         )
@@ -79,6 +90,8 @@ class ModifyCompetitionViewModel @Inject constructor(
             saved.get<ArrayList<String>>("competitionTouched")?.toMutableSet() ?: mutableSetOf()
         mutableState.value =
             if (saved.get<Boolean>("competitionInitialized") == true) defaults.copy(
+                fixedGroup = saved["fixedGroup"] ?: defaults.fixedGroup,
+                savedDivision = saved["savedDivision"] ?: false,
                 step = CompetitionStep.entries.getOrElse(
                     saved.get<Int>("competitionStep") ?: 0
                 ) { CompetitionStep.RESULT },
@@ -104,6 +117,8 @@ class ModifyCompetitionViewModel @Inject constructor(
     private fun update(block: (CompetitionEditorState) -> CompetitionEditorState) {
         mutableState.update(block)
         val current = state.value
+        saved["fixedGroup"] = current.fixedGroup
+        saved["savedDivision"] = current.savedDivision
         saved["competitionInitialized"] = true; saved["competitionStep"] = current.step.ordinal
         saved["competitionName"] = current.name; saved["competitionYear"] =
             current.year; saved["competitionRank"] = current.rank
@@ -117,8 +132,11 @@ class ModifyCompetitionViewModel @Inject constructor(
 
     fun name(value: String) {
         if (state.value.fixedGroup || state.value.saving) return
+        val previousYear = saved.remove<Int>("previousYear")
+        saved.remove<Int>("linkedYear")
         update {
             it.copy(
+                year = previousYear ?: it.year,
                 name = value,
                 competitionId = null,
                 error = null,
@@ -131,7 +149,7 @@ class ModifyCompetitionViewModel @Inject constructor(
         search = viewModelScope.launch {
             delay(300)
             val result = repository.searchCompetitions(value.trim())
-            if (state.value.name != value) return@launch
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive || state.value.name != value || state.value.step != CompetitionStep.NAME) return@launch
             update {
                 it.copy(suggestions = if (result is AppResult.Success) result.data.sortedByDescending { candidate ->
                     normalize(
@@ -144,11 +162,15 @@ class ModifyCompetitionViewModel @Inject constructor(
 
     private fun normalize(value: String) = value.filterNot(Char::isWhitespace).lowercase()
     fun suggestion(value: CompetitionSuggestion) {
+        if (state.value.step != CompetitionStep.NAME) return
         search?.cancel()
+        val previous = saved.get<Int>("previousYear") ?: state.value.year
+        saved["previousYear"] = previous.takeIf { value.year != null }
+        saved["linkedYear"] = value.year
         update {
             it.copy(
                 name = value.name,
-                year = value.year ?: it.year,
+                year = value.year ?: previous,
                 competitionId = value.id,
                 suggestions = emptyList(),
                 searchFailed = false
@@ -160,7 +182,7 @@ class ModifyCompetitionViewModel @Inject constructor(
         if (!state.value.fixedGroup) update {
             it.copy(
                 year = value,
-                competitionId = if (value == it.year) it.competitionId else null
+                competitionId = if (saved.get<Int>("linkedYear")?.let { year -> year != value } == true) null else it.competitionId
             )
         }
     }
@@ -209,7 +231,10 @@ class ModifyCompetitionViewModel @Inject constructor(
     fun back(onClose: () -> Unit) {
         if (state.value.saving) return
         when (state.value.step) {
-            CompetitionStep.RESULT, CompetitionStep.COMPLETE -> onClose()
+            CompetitionStep.COMPLETE -> onClose()
+            CompetitionStep.RESULT -> if (state.value.savedDivision) update {
+                it.copy(step = CompetitionStep.COMPLETE, celebrate = false)
+            } else onClose()
             CompetitionStep.NAME -> update { it.copy(step = CompetitionStep.RESULT) }
             CompetitionStep.YEAR -> update { it.copy(step = CompetitionStep.NAME) }
             CompetitionStep.DIVISION -> update { it.copy(step = if (it.fixedGroup) CompetitionStep.RESULT else CompetitionStep.YEAR) }
@@ -224,7 +249,7 @@ class ModifyCompetitionViewModel @Inject constructor(
                     .isNotEmpty()
             ) update { it.copy(step = CompetitionStep.YEAR, error = null) }
 
-            CompetitionStep.YEAR -> update { it.copy(step = CompetitionStep.DIVISION) }
+            CompetitionStep.YEAR -> { saved.remove<Int>("previousYear"); update { it.copy(step = CompetitionStep.DIVISION) } }
             CompetitionStep.DIVISION -> save(false)
             CompetitionStep.COMPLETE -> Unit
         }
@@ -232,40 +257,13 @@ class ModifyCompetitionViewModel @Inject constructor(
 
     fun save(skip: Boolean) {
         val form = state.value
-        if (form.saving || form.name.isBlank() || form.error == R.string.profile_division_removed) return
-        val current = repository.communityProfile.value?.competitions.orEmpty()
-        val under = form.weight.toDoubleOrNull()?.takeIf { it > 0 }
-        val bound =
-            if (form.absolute) null else if (form.unlimited) CompetitionWeightBound.OVER else if (under != null) CompetitionWeightBound.UNDER else null
-        val group =
-            current.firstOrNull { it.competitionYear == form.year && it.competitionName == form.name }
-        val entry = CompetitionInfo(
-            competitionYear = form.year,
-            competitionName = form.name.trim(),
-            competitionRank = form.rank.toCompetitionRank(),
-            uniform = if (skip && "uniform" !in touched) null else CompetitionUniform.entries.firstOrNull { it.name == form.uniform },
-            belt = if (skip && "belt" !in touched) null else form.belt.toBeltRank(),
-            weightBound = if (skip && "weight" !in touched) null else bound,
-            weightLimit = if (skip && "weight" !in touched || form.absolute) null else if (bound == CompetitionWeightBound.OVER) original?.weightLimit?.takeIf { original?.weightBound == CompetitionWeightBound.OVER } else under,
-            absolute = form.absolute && (!skip || "absolute" in touched),
-            competitionId = form.competitionId,
-            isPinned = original?.isPinned ?: group?.isPinned ?: false,
-            displayOrder = original?.displayOrder ?: group?.displayOrder,
-        )
-        val updated = current.toMutableList()
-        if (form.editing) {
-            val index =
-                if (updated.getOrNull(originalIndex) == original) originalIndex else updated.indexOf(
-                    original
-                )
-            if (index < 0) {
-                update { it.copy(error = R.string.profile_division_removed) }; return
-            }
-            updated[index] = entry
-        } else updated += entry
+        if (form.editing || form.saving || form.name.isBlank() || form.error == R.string.profile_division_removed) return
+        update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
-            update { it.copy(saving = true, error = null) }
-            when (val result = repository.modifyCommunityProfile(
+            val current = latestEntries() ?: return@launch
+            val entry = entry(form, current, skip)
+            val updated = current + entry
+            when (repository.modifyCommunityProfile(
                 CommunityProfileUpdate(
                     CommunityProfileField.COMPETITION,
                     competitions = updated
@@ -279,55 +277,90 @@ class ModifyCompetitionViewModel @Inject constructor(
                 }
 
                 is AppResult.Success -> {
-                    messages.send(
-                        EditorResult(
-                            if (form.editing) R.string.profile_competition_updated else R.string.profile_competition_added,
-                            close = form.editing
-                        )
-                    )
+                    webCompetitionId?.let { changes.competitionSaved(it) }
+                    if (entry.weightBound != null) {
+                        saved["recentWeight"] = entry.weightLimit
+                        saved["recentOver"] = entry.weightBound == CompetitionWeightBound.OVER
+                    }
                     update {
                         it.copy(
-                            saving = false, step = CompetitionStep.COMPLETE,
-                            completedEntries = result.data.competitions.orEmpty()
-                                .filter { item -> item.groupKey() == entry.groupKey() })
+                            saving = false, step = CompetitionStep.COMPLETE, savedDivision = true, celebrate = true,
+                            completedEntries = form.completedEntries + entry)
                     }
                 }
             }
         }
     }
 
-    fun delete() {
-        if (!state.value.editing || state.value.saving) return
-        val current = repository.communityProfile.value?.competitions.orEmpty().toMutableList()
-        val index =
-            if (current.getOrNull(originalIndex) == original) originalIndex else current.indexOf(
-                original
-            )
-        if (index < 0) {
-            update { it.copy(error = R.string.profile_division_removed) }; return
-        }
-        current.removeAt(index)
-        viewModelScope.launch {
-            update { it.copy(saving = true, error = null) }
-            when (repository.modifyCommunityProfile(
-                CommunityProfileUpdate(
-                    CommunityProfileField.COMPETITION,
-                    competitions = current
-                )
-            )) {
-                is AppResult.Success -> messages.send(EditorResult(R.string.profile_competition_deleted))
-                is AppResult.Failure -> update { it.copy(error = R.string.profile_save_error) }
+    private fun entry(form: CompetitionEditorState, current: List<CompetitionInfo>, skip: Boolean): CompetitionInfo {
+        val under = form.weight.toDoubleOrNull()?.takeIf { it > 0 }
+        val bound =
+            if (form.absolute) null else if (form.unlimited) CompetitionWeightBound.OVER else if (under != null) CompetitionWeightBound.UNDER else null
+        val group =
+            current.firstOrNull { it.competitionYear == form.year && it.competitionName == form.name }
+        return CompetitionInfo(
+            competitionYear = form.year,
+            competitionName = form.name.trim(),
+            competitionRank = form.rank.toCompetitionRank(),
+            uniform = if (skip && "uniform" !in touched) null else CompetitionUniform.entries.firstOrNull { it.name == form.uniform },
+            belt = if (skip && "belt" !in touched) null else form.belt.toBeltRank(),
+            weightBound = if (skip && "weight" !in touched) null else bound,
+            weightLimit = if (skip && "weight" !in touched || form.absolute) null else if (bound == CompetitionWeightBound.OVER) original?.weightLimit?.takeIf { original?.weightBound == CompetitionWeightBound.OVER } else under,
+            absolute = form.absolute && (!skip || "absolute" in touched),
+            competitionId = form.competitionId,
+            isPinned = original?.isPinned ?: group?.isPinned ?: false,
+            displayOrder = original?.displayOrder ?: group?.displayOrder,
+        )
+    }
+
+    /** Captures the form before navigation releases the destination's ViewModel. */
+    fun editOperation(delete: Boolean): (suspend () -> Int)? {
+        val form = state.value
+        if (!form.editing || form.saving || original == null) return null
+        update { it.copy(saving = true) }
+        return operation@{
+            val latest = repository.getCommunityProfile()
+            if (latest !is AppResult.Success) return@operation R.string.profile_save_error
+            val entries = latest.data.competitions.orEmpty().toMutableList()
+            val index = findOriginal(entries)
+            if (index < 0) return@operation R.string.profile_division_removed
+            if (delete) entries.removeAt(index) else {
+                val existing = entries[index]
+                entries[index] = entry(form, entries, false).copy(isPinned = existing.isPinned, displayOrder = existing.displayOrder)
             }
-            update { it.copy(saving = false) }
+            when (repository.modifyCommunityProfile(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = entries))) {
+                is AppResult.Failure -> R.string.profile_save_error
+                is AppResult.Success -> if (delete) R.string.profile_competition_deleted else R.string.profile_competition_updated
+            }
         }
     }
 
+    private suspend fun latestEntries(): List<CompetitionInfo>? =
+        when (val response = repository.getCommunityProfile()) {
+            is AppResult.Success -> response.data.competitions.orEmpty()
+            is AppResult.Failure -> {
+                update { it.copy(saving = false, error = R.string.profile_save_error) }
+                null
+            }
+        }
+
+    private fun findOriginal(entries: List<CompetitionInfo>): Int {
+        val target = original ?: return -1
+        if (entries.getOrNull(originalIndex) == target) return originalIndex
+        val exact = entries.indexOf(target)
+        if (exact >= 0) return exact
+        return entries.indexOfFirst { it.copy(isPinned = target.isPinned, displayOrder = target.displayOrder) == target }
+    }
+
     fun anotherDivision() {
-        touched.clear()
+        touched.removeAll(setOf("weight", "absolute"))
         update {
             it.copy(
                 step = CompetitionStep.RESULT,
                 fixedGroup = true,
+                absolute = false,
+                weight = saved.get<Double>("recentWeight")?.toString().orEmpty(),
+                unlimited = saved["recentOver"] ?: false,
                 editing = false,
                 rank = "GOLD",
                 error = null

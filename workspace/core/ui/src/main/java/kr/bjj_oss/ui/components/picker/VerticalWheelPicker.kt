@@ -1,5 +1,7 @@
 package kr.bjj_oss.ui.components.picker
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Box
@@ -49,6 +51,7 @@ fun <T> VerticalWheelPicker(
     textSize: TextUnit = 20.sp,
     enableHaptics: Boolean = true,
     itemText: (T) -> String = { it.toString() },
+    rowContent: (@Composable (T) -> Unit)? = null,
 ) {
     require(items.isNotEmpty()) { "items must not be empty" }
     require(visibleCount % 2 == 1) { "visibleCount must be odd" }
@@ -57,6 +60,7 @@ fun <T> VerticalWheelPicker(
     val state = rememberLazyListState(
         initialFirstVisibleItemIndex = initialIndex.coerceIn(0, items.lastIndex)
     )
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val fling = rememberSnapFlingBehavior(state)
 
     // 뷰포트 높이와 상/하 패딩(가운데 1칸을 위해)
@@ -125,10 +129,11 @@ fun <T> VerticalWheelPicker(
                 Box(
                     modifier = Modifier
                         .width(itemWidth)
-                        .height(itemHeight),
+                        .height(itemHeight)
+                        .clickable { scope.launch { state.animateScrollToItem(index) } },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
+                    if (rowContent != null) Box(Modifier.alpha(alpha)) { rowContent(item) } else Text(
                         text = itemText(item),
                         fontSize = textSize,
                         fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Medium,

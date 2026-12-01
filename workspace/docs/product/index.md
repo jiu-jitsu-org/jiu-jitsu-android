@@ -119,3 +119,8 @@ Public documents have a separate WebView with retry and close. Blocked users use
 Android supports withdrawal with a bodyless DELETE for its supported login providers. Apple reauthentication is unavailable in the Android login implementation. An identified Apple account receives an explanation and no DELETE is sent.
 
 See the [settings acceptance scenarios](../../../settings/README.md) and [API contract](../../../settings/API.md). Runtime and visual acceptance on device are pending.
+
+
+### Android 대회 기록
+
+MY의 대회 추가와 웹 상세의 ‘내 기록에 남기기’는 결과 → 대회명 → 연도 → 부문 순서로 진행한다. 기존 대회의 부문 추가는 결과와 부문만 입력한다. 추가 저장에 성공하면 완료 화면에서 같은 대회에 부문을 이어 붙일 수 있다. 수정·삭제는 입력 화면을 닫은 뒤 결과를 알린다. 상세 웹에서 시작한 기록은 저장 성공 시 최초 대회 ID를 열린 웹 세션에 전달한다.

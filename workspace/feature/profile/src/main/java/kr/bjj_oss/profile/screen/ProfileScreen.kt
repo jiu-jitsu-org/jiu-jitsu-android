@@ -49,7 +49,8 @@ import java.io.File
 import kr.bjj_oss.ui.components.TabRootScroll
 
 @Serializable
-data class CompetitionEditorDestination(val originalIndex: Int = -1, val groupKey: String? = null)
+data class CompetitionEditorDestination(val originalIndex: Int = -1, val groupKey: String? = null,
+    val webName: String? = null, val webYear: Int? = null, val webId: Int? = null)
 
 @Serializable
 data object ProfileCommunityDestination

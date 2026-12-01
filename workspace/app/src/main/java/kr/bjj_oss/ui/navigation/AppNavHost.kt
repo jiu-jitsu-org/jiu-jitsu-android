@@ -1,5 +1,6 @@
 package kr.bjj_oss.ui.navigation
 
+import kotlinx.coroutines.launch
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -26,7 +27,7 @@ import kr.bjj_oss.profile.screen.ProfileCommunityDestination
 import kr.bjj_oss.nickname.screen.NickNameScreen
 import kr.bjj_oss.profile.screen.ModifyAcademyScreen
 import kr.bjj_oss.profile.screen.ModifyProfileScreen
-import kr.bjj_oss.profile.screen.ModifyCompetitionScreen
+import kr.bjj_oss.profile.screen.CompetitionInfoScreen
 import kr.bjj_oss.profile.screen.ModifyMyStyleScreen
 import kr.bjj_oss.BuildConfig
 import androidx.compose.foundation.layout.padding
@@ -49,7 +50,6 @@ import kr.bjj_oss.ui.routes.HomeGraph
 import kr.bjj_oss.ui.routes.LoginGraph
 import kr.bjj_oss.ui.routes.LoginScreen
 import kr.bjj_oss.ui.routes.ModifyAcademyScreen
-import kr.bjj_oss.ui.routes.ModifyCompetitionScreen
 import kr.bjj_oss.ui.routes.ModifyMyStyleScreen
 import kr.bjj_oss.ui.routes.ModifyProfileScreen
 import kr.bjj_oss.ui.routes.NickNameScreen
@@ -87,6 +87,7 @@ private fun AppNavigationGraph(
     allowed: Boolean?, enable: () -> Unit,
 ) {
     val context = LocalContext.current
+    val operationScope = androidx.compose.runtime.rememberCoroutineScope()
     val origin = BuildConfig.OSS_WEB_ORIGIN.trimEnd('/')
     val webPolicy = androidx.compose.runtime.remember(origin) { runCatching { WebUrlPolicy(origin, BuildConfig.DEBUG) }.getOrNull() }
     val openDocument: (SettingDocument) -> Unit = { document ->
@@ -191,6 +192,7 @@ private fun AppNavigationGraph(
                 WebContentRoute(padding = padding, initialPath = "/community/blocked-users", onFullscreenChanged = {},
                 loginContent = { done -> WebLoginFlow(padding, done) },
                 active = nav.currentBackStackEntryAsState().value === entry,
+                onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
                 onOpenProfile = { if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(it) },
                 onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() })
             }
@@ -249,10 +251,23 @@ private fun AppNavigationGraph(
             NickNameScreen(modifier, padding, isMarketingAgree = false, initialNickname = args.nickname,
                 goHome = { nav.popBackStack() }, onBackClick = { nav.popBackStack() })
         }
-        composable<CompetitionEditorDestination> { entry ->
+        dialog<CompetitionEditorDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) { entry ->
             val args = entry.toRoute<CompetitionEditorDestination>()
-            ModifyCompetitionScreen(modifier, padding, onCompleteClick = { nav.popBackStack() },
-                onBackClick = { nav.popBackStack() }, originalIndex = args.originalIndex, groupKey = args.groupKey)
+            val dialogView = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.DisposableEffect(dialogView) {
+                val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+                window?.let {
+                    androidx.core.view.WindowCompat.getInsetsController(it, dialogView)
+                        .hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+                }
+                onDispose { }
+            }
+            CompetitionInfoScreen(Modifier, PaddingValues(), onCompleteClick = { nav.popBackStack() },
+                onBackClick = { nav.popBackStack() }, originalIndex = args.originalIndex, groupKey = args.groupKey,
+                onEditFinished = { operation ->
+                    nav.popBackStack()
+                    operationScope.launch { android.widget.Toast.makeText(context, operation(), android.widget.Toast.LENGTH_SHORT).show() }
+                }, webName = args.webName, webYear = args.webYear, webId = args.webId)
         }
         // A full-screen floating destination retains the MY activity WebView and its nested documents.
         dialog<PublicProfileDestination>(dialogProperties = DialogProperties(
@@ -267,6 +282,7 @@ private fun AppNavigationGraph(
             WebContentRoute(padding = padding, modifier = Modifier.fillMaxSize(), initialPath = "/community/me",
                 onFullscreenChanged = {}, loginContent = { done -> WebLoginFlow(padding, done) },
                 active = current === entry,
+                onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
                 onOpenProfile = { request ->
                     if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(request)
                 },
@@ -285,7 +301,7 @@ private fun AppNavigationGraph(
                 },
                 onBackClick = { nav.popBackStack() },
                 onNicknameClick = { nav.navigate(EditNicknameDestination(it)) { launchSingleTop = true } },
-                onCompetitionClick = { nav.navigate(ModifyCompetitionScreen) { launchSingleTop = true } },
+                onCompetitionClick = { nav.navigate(CompetitionEditorDestination()) { launchSingleTop = true } },
                 onEditCompetition = { index, key -> nav.navigate(CompetitionEditorDestination(index, key)) { launchSingleTop = true } },
                 onCommunityClick = { nav.navigate(ProfileCommunityDestination) { launchSingleTop = true } },
                 onHeaderAppearanceChanged = onProfileHeaderAppearanceChanged,
@@ -299,19 +315,6 @@ private fun AppNavigationGraph(
                 padding = padding,
                 academyName = args.academyName,
                 onCompleted = {
-                    nav.popBackStack()
-                },
-                onBackClick = {
-                    nav.popBackStack()
-                }
-            )
-        }
-        // Modify Competition
-        composable<ModifyCompetitionScreen> {
-            ModifyCompetitionScreen(
-                modifier = modifier,
-                padding = padding,
-                onCompleteClick = {
                     nav.popBackStack()
                 },
                 onBackClick = {
@@ -339,6 +342,10 @@ private fun AppNavigationGraph(
 }
 
 /** Only the WebView's current parent destination can place a profile above it. */
+internal fun NavHostController.openCompetitionRecord(record: WebMessage.OpenCompetitionRecord) {
+    navigate(CompetitionEditorDestination(webName = record.name, webYear = record.year, webId = record.competitionId)) { launchSingleTop = true }
+}
+
 internal fun NavHostController.openAuthorProfile(request: WebMessage.OpenUserProfile) {
     val destination = currentDestination ?: return
     val webTab = destination.hasRoute(HomeScreen::class) || destination.hasRoute(CompetitionDestination::class)

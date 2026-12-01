@@ -231,4 +231,16 @@
     <string name="profile_pattern_tip">띠 끝</string>
     <string name="profile_pattern_wrap">감긴 띠</string>
     <string name="profile_pattern_apply">적용하기</string>
+    <string name="record_year">몇 년도 대회였나요?</string>
+    <string name="record_name">대회명이 뭐였나요?</string>
+    <string name="record_division">어떤 체급으로 나갔나요?</string>
+    <string name="record_edit">대회 정보 수정</string>
+    <string name="record_progress">%1$d단계 중 %2$d단계</string>
+    <string name="record_done">완료</string>
+    <string name="record_saved">기록했어요</string>
+    <string name="record_another">다른 부문도 나갔나요?</string>
+    <string name="record_more">대회명을 더 정확히 입력해 보세요</string>
+    <string name="record_limit">kg 이하</string>
+    <string name="record_skip">건너뛰기</string>
+    <string name="record_delete_body">%1$s 기록이 삭제돼요.</string>
 </resources>

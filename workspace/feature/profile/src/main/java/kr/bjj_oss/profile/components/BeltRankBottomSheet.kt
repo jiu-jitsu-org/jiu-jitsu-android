@@ -132,7 +132,7 @@ internal fun BeltRankPickerContent(
 }
 
 @Composable
-private fun PickerBeltIcon(rank: BELT_RANK, selected: Boolean) {
+internal fun PickerBeltIcon(rank: BELT_RANK, selected: Boolean) {
     val shape = RoundedCornerShape(if (selected) 2.dp else 1.5.dp)
     val outline = if (rank is BELT_RANK.WHITE) Modifier.border(1.dp, CoolGray200, shape) else Modifier
     Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) {

@@ -39,6 +39,7 @@ internal class WebHostController(
     private val external: (String) -> Unit,
     private val share: (String, String?) -> Unit,
     private val chooseFile: (FileRequest) -> Unit,
+    private val openCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
     private val openProfile: (WebMessage.OpenUserProfile) -> Unit,
     private val closeInitialSubview: (() -> Unit)? = null,
 ) {
@@ -208,6 +209,8 @@ internal class WebHostController(
         page.destroy()
     }
 
+    private var pendingRecord: Pair<ReplyTarget, WebMessage.OpenCompetitionRecord>? = null
+
     private fun message(page: WebViewPage, generation: Long, message: WebMessage) {
         if (disposed) return
         val target = ReplyTarget(page, generation)
@@ -216,7 +219,7 @@ internal class WebHostController(
                 is WebMessage.Login -> { target.send(NativeMessage.cancelled); return }
                 is WebMessage.Confirm -> { target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS)); return }
                 is WebMessage.Select -> { target.send(NativeMessage.select(message.request.requestId)); return }
-                is WebMessage.Open, is WebMessage.OpenUserProfile, WebMessage.Close, is WebMessage.Share -> return
+                is WebMessage.Open, is WebMessage.OpenCompetitionRecord, is WebMessage.OpenUserProfile, WebMessage.Close, is WebMessage.Share -> return
                 else -> Unit // READY/세션 갱신은 보존된 문서의 기존 계약대로 처리한다.
             }
         }
@@ -255,6 +258,17 @@ internal class WebHostController(
             WebMessage.Close -> close(page)
             is WebMessage.BackGuard -> Unit // Runtime updates this even before READY.
             is WebMessage.SheetOpen -> Unit // Runtime owns/reset the document-scoped sheet state.
+            is WebMessage.OpenCompetitionRecord -> {
+                if (!canOpenProfile(target) || openingProfile?.isActive == true) return
+                openingProfile = scope.launch {
+                    val loggedIn = model.isLoggedIn()
+                    if (!canOpenProfile(target)) return@launch
+                    if (loggedIn) openCompetition(message) else {
+                        pendingRecord = target to message
+                        showSurface(WebSurface.Login(target, null))
+                    }
+                }
+            }
             is WebMessage.OpenUserProfile -> {
                 if (!canOpenProfile(target) || openingProfile?.isActive == true) return
                 context.getSystemService(InputMethodManager::class.java)
@@ -286,6 +300,7 @@ internal class WebHostController(
 
     fun profileChanged(change: ProfileChange) {
         val message = when (change) {
+            is ProfileChange.CompetitionSaved -> NativeMessage.competitionSaved(change.id)
             ProfileChange.Updated -> NativeMessage.profileUpdated
             is ProfileChange.BlockChanged -> NativeMessage.userBlockChanged(change.userId, change.blocked)
         }
@@ -310,6 +325,8 @@ internal class WebHostController(
     fun completeLogin(success: Boolean) {
         if (!loginVisible) return
         loginVisible = false
+        val record = pendingRecord
+        pendingRecord = null
         val nativeTarget = nativeLoginTarget
         nativeLoginTarget = null
         val targets = loginTargets.values.toList()
@@ -323,6 +340,7 @@ internal class WebHostController(
             if (success && !access.isNullOrBlank() && nativeTarget?.alive() == true && targets.none { it.key == nativeTarget.key }) {
                 sendAuth(nativeTarget, access)
             }
+            if (success && !access.isNullOrBlank() && record != null && canOpenProfile(record.first)) openCompetition(record.second)
             targets.filter { it.alive() }.forEach {
                 if (!success || access.isNullOrBlank()) it.send(NativeMessage.cancelled) else sendAuth(it, access)
             }
@@ -356,6 +374,7 @@ internal class WebHostController(
             is WebSurface.Confirm -> confirm(ConfirmResult.DISMISS)
             is WebSurface.Select -> select(null, null)
             is WebSurface.Login -> {
+                pendingRecord = null
                 surface = null
                 surfaceTimeout?.cancel()
                 loginTargets.values.forEach { it.send(NativeMessage.cancelled) }

@@ -94,6 +94,7 @@ fun MainTabHost(
                                 onRootLoadFinished = { if (home) homeLoaded = true },
                                 onFullscreenChanged = { onWebFullscreenChanged(tab, it) },
                                 loginContent = { done -> WebLoginFlow(padding, done) },
+                                onOpenCompetition = { if (nav.currentDestination?.hasRoute(destination) == true) nav.openCompetitionRecord(it) },
                                 onOpenProfile = { request ->
                                     if (nav.currentDestination?.hasRoute(destination) == true) {
                                         nav.openAuthorProfile(request)
@@ -115,7 +116,7 @@ fun MainTabHost(
                             onRootObscured = onProfileObscured,
                             onAcademyClick = { nav.navigate(ModifyAcademyScreen(it)) },
                             onMyStyleClick = { nav.navigate(ModifyMyStyleScreen(it)) },
-                            onCompetitionClick = { nav.navigate(ModifyCompetitionScreen) { launchSingleTop = true } },
+                            onCompetitionClick = { nav.navigate(CompetitionEditorDestination()) { launchSingleTop = true } },
                             onNicknameClick = { nav.navigate(EditNicknameDestination(it)) { launchSingleTop = true } },
                             onEditCompetition = { index, key -> nav.navigate(CompetitionEditorDestination(index, key)) { launchSingleTop = true } },
                             onSettingsClick = { nav.navigate(SettingScreen) { launchSingleTop = true } },
