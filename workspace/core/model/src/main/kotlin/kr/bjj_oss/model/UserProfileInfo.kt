@@ -18,4 +18,5 @@ data class OwnerVerification(
     val status: VerificationStatus = VerificationStatus.NONE,
     val documentUrl: String? = null,
     val rejectReason: String? = null,
+    val requestedAt: String? = null,
 )

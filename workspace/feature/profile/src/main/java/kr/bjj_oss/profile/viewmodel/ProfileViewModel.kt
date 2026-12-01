@@ -20,6 +20,7 @@ class ProfileViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val sessionRepository: SessionRepository,
     private val imageRepository: ImageRepository,
+    internal val analytics: AnalyticsRepository,
     private val profileHints: ProfileHintRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ProfileUiState())
@@ -36,6 +37,7 @@ class ProfileViewModel @Inject constructor(
     val events = messages.receiveAsFlow()
     private var refresh: Job? = null
     private var mutation: Job? = null
+    private var profileRevision = 0L
     private var sessionGeneration = 0L
 
     init {
@@ -73,6 +75,7 @@ class ProfileViewModel @Inject constructor(
         val old = state.value
         if (!old.sessionReady || old.isGuest || old.busy || refresh?.isActive == true) return
         val generation = sessionGeneration
+        val revision = profileRevision
         refresh = viewModelScope.launch {
             mutableState.update { it.copy(loading = initial && it.community == null, refreshing = true, loadFailed = false) }
             // A failed source does not discard the other source's successful result.
@@ -85,7 +88,7 @@ class ProfileViewModel @Inject constructor(
             }
             launch {
                 val result = userRepository.getUserProfileInfo()
-                if (generation == sessionGeneration && coroutineContext[Job]?.isActive == true && result is AppResult.Success) {
+                if (revision == profileRevision && generation == sessionGeneration && coroutineContext[Job]?.isActive == true && result is AppResult.Success) {
                     mutableState.update { it.copy(user = result.data, avatarPreview = null) }
                 }
             }
@@ -249,8 +252,9 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun uploadImage(uri: String, verification: Boolean) {
+    fun uploadImage(uri: String, verification: Boolean, method: String? = null) {
         if (state.value.busy || state.value.isGuest || state.value.user == null) return
+        if (verification) profileRevision++
         refresh?.cancel()
         val generation = sessionGeneration
         mutation = viewModelScope.launch {
@@ -269,15 +273,16 @@ class ProfileViewModel @Inject constructor(
                         linked = true
                         val image = result.data
                         mutableState.update { old -> old.copy(user = old.user?.let { user ->
-                            if (verification) user.copy(ownerVerification = OwnerVerification(VerificationStatus.PENDING, image.imageUrl))
+                            if (verification) user.copy(ownerVerification = OwnerVerification(VerificationStatus.PENDING, image.imageUrl, requestedAt = java.time.Instant.now().toString()))
                             else user.copy(profileImageUrl = image.imageUrl, profileImageFileId = image.id)
                         }) }
+                        if (verification && method != null) analytics.record("profile_edit", mapOf("field" to "ownerCert", "action" to "add", "method" to method))
                         if (!verification) sessionRepository.updateCachedProfile(state.value.nickname, image.imageUrl)
                         messages.send(if (verification) R.string.profile_verification_sent else R.string.profile_image_updated)
                     }
                     else -> messages.send(if (result is AppResult.Failure && result.error.serverCode == "IMAGE_LINK") {
                         if (verification) R.string.profile_verification_error else R.string.profile_image_save_error
-                    } else R.string.profile_image_upload_error)
+                    } else if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error)
                 }
             } finally {
                 if (generation == sessionGeneration) mutableState.update { it.copy(

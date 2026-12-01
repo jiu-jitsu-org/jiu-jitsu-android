@@ -37,7 +37,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.components.*
@@ -89,6 +88,9 @@ fun ProfileScreen(
     var selection by remember { mutableStateOf<Pair<CompetitionGroup, IndexedValue<CompetitionInfo>>?>(null) }
     var deleteGroup by remember { mutableStateOf<CompetitionGroup?>(null) }
     var verification by rememberSaveable { mutableStateOf(false) }
+    var certPhoto by rememberSaveable(state.avatarSession) { mutableStateOf<String?>(null) }
+    var method by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraDenied by rememberSaveable { mutableStateOf(false) }
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedUri by rememberSaveable { mutableStateOf<String?>(null) }
     var cropUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -98,7 +100,7 @@ fun ProfileScreen(
     var closingSheet by remember { mutableStateOf(false) }
     // 탭 생성(미리 mount)과 실제 진입을 구분한다. MY 재선택은 active가 변하지 않아 재조회하지 않는다.
     LaunchedEffect(active) { if (active) model.refresh() }
-    val showPromotion = active && state.beltPromotion != null && sheet == null && cropUri == null && deleteGroup == null
+    val showPromotion = active && !state.busy && state.beltPromotion != null && sheet == null && cropUri == null && deleteGroup == null
     LaunchedEffect(active, sheet, cropUri, deleteGroup, state.imageOperation, showPromotion) {
         onRootObscured(active && (showPromotion || sheet != null || cropUri != null || deleteGroup != null ||
             state.imageOperation == ImageOperation.VERIFICATION))
@@ -125,8 +127,9 @@ fun ProfileScreen(
         if (waitingForImageEditor) {
             val available = model.loadAvatarEditorProfile()
             waitingForImageEditor = false
-            if (available) sheet = "image"
-            else if (!state.isGuest) Toast.makeText(context, R.string.profile_image_unavailable, Toast.LENGTH_SHORT).show()
+            if (available && sheet == null && cropUri == null && deleteGroup == null &&
+                model.state.value.beltPromotion == null && currentlyActive && !model.state.value.busy) sheet = if (verification) "verification" else "image"
+            else if (!available && !state.isGuest) Toast.makeText(context, if (verification) R.string.cert_load_error else R.string.profile_image_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
     LaunchedEffect(sheet, state.sessionReady, state.community?.beltRank) {
@@ -142,10 +145,14 @@ fun ProfileScreen(
     LaunchedEffect(pickedUri, active, state.sessionReady, state.user?.id) {
         val picked = pickedUri ?: return@LaunchedEffect
         if (!active || state.user == null || state.isGuest) return@LaunchedEffect
-        if (sheet == "image") sheetState.hide()
+        if (sheet != "image" || closingSheet || state.busy) {
+            pickedUri = null
+            return@LaunchedEffect
+        }
+        sheetState.hide()
         sheet = null
         pickedUri = null
-        if (verification) model.uploadImage(picked, true) else cropUri = picked
+        if (verification) { certPhoto = picked; sheet = "verification" } else cropUri = picked
     }
 
     fun selected(uri: Uri?) {
@@ -170,7 +177,7 @@ fun ProfileScreen(
             val file = File.createTempFile("profile_", ".jpg", folder)
             val uri =
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            cameraUri = uri.toString(); camera.launch(uri)
+            cameraUri = uri.toString(); camera.launch(uri); method = "camera"
         } catch (_: android.content.ActivityNotFoundException) {
             cameraUri = null
             cameraUnavailable()
@@ -181,7 +188,7 @@ fun ProfileScreen(
 
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) launchCamera() else {
+            if (granted) launchCamera() else if (verification) afterSheet { cameraDenied = true } else {
                 Toast.makeText(
                     context,
                     R.string.profile_camera_permission_denied,
@@ -190,6 +197,20 @@ fun ProfileScreen(
             }
         }
 
+    LaunchedEffect(active, sheet) {
+        if (active && verification && sheet in listOf("image", "verification"))
+            model.analytics.record("screen_view", mapOf("screen_name" to "ownerCert"))
+    }
+    if (active && cameraDenied) AlertDialog(
+        onDismissRequest = { cameraDenied = false },
+        text = { Text(stringResource(R.string.profile_camera_permission_denied)) },
+        confirmButton = { TextButton(onClick = {
+            cameraDenied = false
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + context.packageName)))
+        }) { Text(stringResource(R.string.cert_settings)) } },
+        dismissButton = { TextButton(onClick = { cameraDenied = false }) { Text(stringResource(R.string.profile_cancel)) } },
+    )
     val hasOpenedFavorites by model.hasOpenedFavorites.collectAsStateWithLifecycle()
     MyProfileContent(
         state, padding, modifier, onAvatarDisplayed = model::avatarDisplayed,
@@ -207,7 +228,13 @@ fun ProfileScreen(
             else waitingForImageEditor = true
         },
         onPickPattern = { sheet = "pattern" },
-        onVerification = { sheet = "verification" },
+        onVerification = {
+            if (!state.busy) {
+                verification = true
+                certPhoto = null
+                if (state.user == null) waitingForImageEditor = true else sheet = "verification"
+            }
+        },
         onSettings = onSettingsClick,
         onCommunity = onCommunityClick,
         onLogin = onLoginClick,
@@ -231,16 +258,16 @@ fun ProfileScreen(
     } else if (active && sheet != null) key(sheet) {
         val beltSheet = sheet == "belt"
         ModalBottomSheet(
-            modifier = if (beltSheet || sheet == "image" || sheet == "competition") beltSheetPaneModifier() else Modifier,
-            onDismissRequest = { sheet = null },
+            modifier = if (beltSheet || sheet == "verification" || sheet == "image" || sheet == "competition") beltSheetPaneModifier() else Modifier,
+            onDismissRequest = { sheet = null; verification = false; certPhoto = null; method = null },
             sheetState = sheetState,
             sheetMaxWidth = 600.dp,
-            containerColor = if (beltSheet) ColorSemantic.Surface.SurfaceContainer else BottomSheetDefaults.ContainerColor,
+            containerColor = if (beltSheet || sheet == "verification") ColorSemantic.Surface.SurfaceContainer else BottomSheetDefaults.ContainerColor,
             contentWindowInsets = {
                 if (beltSheet) WindowInsets.safeDrawing else BottomSheetDefaults.windowInsets
             },
             dragHandle = {
-                if (beltSheet || sheet == "competition") {
+                if (beltSheet || sheet == "verification" || sheet == "competition") {
                     Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
                         Spacer(Modifier.size(48.dp, 4.dp).background(CoolGray200, RoundedCornerShape(50)))
                     }
@@ -271,6 +298,7 @@ fun ProfileScreen(
                         else permission.launch(Manifest.permission.CAMERA)
                     }
                     ProfileSubmit(stringResource(R.string.profile_image_find_album), !state.busy && !closingSheet && pickedUri == null) {
+                        method = "album"
                         gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                     if (!verification && state.avatarUrl != null)
@@ -285,11 +313,17 @@ fun ProfileScreen(
                     }
                 }
 
-                "verification" -> VerificationSheet(state) { upload ->
-                    if (upload) afterSheet {
-                        verification = true; sheet = "image"
-                    } else afterSheet {}
-                }
+                "verification" -> VerificationSheet(state, certPhoto,
+                    onPick = { afterSheet { certPhoto = null; sheet = "image" } },
+                    onSubmit = { certPhoto?.let { photo ->
+                        afterSheet { certPhoto = null; model.uploadImage(photo, true, method) }
+                    } },
+                    onClose = { afterSheet { certPhoto = null } },
+                    onContact = { address -> afterSheet {
+                        val result = openVerificationMail(context, address)
+                        model.analytics.record("support_contact", mapOf("from" to "ownerCert", "result" to result))
+                    } },
+                )
 
                 "competition" -> selection?.let { (group, entry) ->
                     val groups = state.community?.competitions.orEmpty().competitionGroups()
@@ -363,14 +397,18 @@ fun ProfileScreen(
         })
     }
     BackHandler(enabled = active && (state.imageOperation == ImageOperation.VERIFICATION || (onBackClick != null && state.busy))) {}
-    if (state.imageOperation == ImageOperation.VERIFICATION) Box(
+    androidx.compose.animation.AnimatedVisibility(
+        visible = state.imageOperation == ImageOperation.VERIFICATION,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+    ) { Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.4f))
             .clickable {}, contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(color = Color.White)
-    }
+        CircularProgressIndicator(modifier = Modifier.size(56.dp), color = Color.White)
+    } }
 }
 
 @Composable
@@ -396,59 +434,6 @@ private fun competitionTitle(group: CompetitionGroup): String {
     val year = group.first.competitionYear?.toString().orEmpty()
     return if (year.isEmpty() || name.contains(year)) name else "$year $name"
 }
-
-@Composable
-private fun VerificationSheet(state: ProfileUiState, onAction: (Boolean) -> Unit) {
-    val record = state.user?.ownerVerification ?: OwnerVerification()
-    val status =
-        if (record.status == VerificationStatus.NONE && state.user?.role == "OWNER") VerificationStatus.APPROVED else record.status
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            stringResource(
-                when (status) {
-                    VerificationStatus.APPROVED -> R.string.profile_verification_approved; VerificationStatus.PENDING -> R.string.profile_verification_pending; else -> R.string.profile_verification
-                }
-            ), style = MaterialTheme.typography.titleLarge
-        )
-        if (status == VerificationStatus.APPROVED) Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(R.drawable.profile_icon_badge_check_light),
-                null,
-                Modifier.size(24.dp)
-            )
-            Text(state.nickname, style = MaterialTheme.typography.titleLarge)
-        }
-        else {
-            if (status == VerificationStatus.REJECTED) Text(
-                record.rejectReason ?: stringResource(R.string.profile_verification_rejected),
-                color = MaterialTheme.colorScheme.error
-            )
-            Text(stringResource(R.string.profile_verification_description))
-            if (status == VerificationStatus.PENDING && record.documentUrl != null)
-                AsyncImage(
-                    record.documentUrl,
-                    stringResource(R.string.profile_verification_document),
-                    Modifier.size(90.dp)
-                )
-            ProfileSubmit(
-                stringResource(if (status == VerificationStatus.PENDING && record.documentUrl != null) R.string.profile_verification_reupload else R.string.profile_verification_upload),
-                !state.busy
-            ) { onAction(true) }
-        }
-        TextButton(onClick = { onAction(false) }) { Text(stringResource(if (status == VerificationStatus.APPROVED) R.string.profile_confirm else R.string.profile_cancel)) }
-    }
-}
-
 
 // Padding outside the sheet constrains both its surface and drag anchors in the dialog window.
 @Composable

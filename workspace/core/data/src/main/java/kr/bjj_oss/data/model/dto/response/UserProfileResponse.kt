@@ -34,6 +34,7 @@ data class OwnerVerificationDto(
     val status: String? = null,
     val documentImage: UserProfileImageResponse? = null,
     val rejectReason: String? = null,
+    val requestedAt: Any? = null,
 )
 
 internal fun String?.normalizedImageUrl(): String? = this?.trim()?.takeIf {
@@ -50,6 +51,7 @@ internal fun UserProfileResponseData.toInfo(): UserProfileInfo {
         ownerVerification = OwnerVerification(
             status = VerificationStatus.entries.firstOrNull { it.name == ownerVerification?.status } ?: VerificationStatus.NONE,
             documentUrl = ownerVerification?.documentImage?.imageUrl.normalizedImageUrl(),
+            requestedAt = ownerVerification?.requestedAt as? String,
             rejectReason = ownerVerification?.rejectReason?.trim()?.takeIf { it.isNotEmpty() },
         ),
     )

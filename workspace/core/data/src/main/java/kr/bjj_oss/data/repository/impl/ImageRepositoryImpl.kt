@@ -52,7 +52,12 @@ internal class ImageRepositoryImpl @Inject constructor(
     private suspend fun upload(imageUri: String, publicKey: String, verification: Boolean): AppResult<CdnImageInfo> =
         withContext(Dispatchers.IO) {
             val registered = safeApiCall {
-                val bytes = jpeg(Uri.parse(imageUri), if (verification) 2560 else 1024)
+                val uri = Uri.parse(imageUri)
+                val bytes = if (verification) {
+                    try { jpeg(uri, 2560) } catch (failure: Exception) {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw failure
+                    }
+                } else jpeg(uri, 1024)
                 val prefix = if (verification) "verification" else "profile"
                 val filename = "${prefix}_${System.currentTimeMillis() / 1000}.jpg"
                 val auth = imageService.reqImageAuth().requiredData()

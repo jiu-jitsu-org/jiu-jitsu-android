@@ -129,6 +129,11 @@ are blocked. Verification uses NONE/PENDING/REJECTED/APPROVED sheets, records PE
 submission, and blocks input/Back while uploading. An OWNER with no verification history sees the
 approved sheet; ADMIN alone does not receive the badge.
 
+Choosing a verification photo opens an uncropped preview. Only confirming the preview submits
+the document, including when replacing a pending or rejected application. A successful owner
+request updates the displayed document and submission time immediately. Pending dates use Seoul
+time. Approved members can email support or copy the address when no mail app is available.
+
 Community activity pushes the shared web stack at `/community/me`, using the configured origin and
 session coordinator. Closing its initial subview returns to MY; nested subviews retain normal stack
 and guard/history behavior. No separate token cache or production domain is introduced.
