@@ -152,35 +152,50 @@ class ProfileViewModel @Inject constructor(
         mutableState.update { it.copy(beltPromotion = null, promotionDismissals = it.promotionDismissals + 1) }
     }
 
-    fun deleteGroup(key: String) {
-        if (state.value.orderDraft != null) return
-        val entries = state.value.community?.competitions.orEmpty()
-        val remaining = entries.filterNot { it.groupKey() == key }
-        if (remaining.size == entries.size) return
-        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = remaining)) {
-            messages.send(R.string.profile_competition_deleted)
+    private fun changeCompetitions(success: Int?, transform: (List<CompetitionInfo>) -> List<CompetitionInfo>?) {
+        if (state.value.busy || state.value.isGuest) return
+        refresh?.cancel()
+        mutation = viewModelScope.launch {
+            mutableState.update { it.copy(saving = true) }
+            try {
+                val message = when (val result = communityRepository.updateCompetitions(transform)) {
+                    is AppResult.Failure -> R.string.profile_save_error
+                    is AppResult.Success -> if (result.data == null) R.string.profile_division_removed else success
+                }
+                message?.let { messages.send(it) }
+            } finally {
+                mutableState.update { it.copy(saving = false, orderDraft = null) }
+            }
         }
     }
 
-    fun togglePin(key: String) {
-        if (state.value.busy || state.value.orderDraft != null) return
-        val entries = state.value.community?.competitions.orEmpty()
-        val groups = entries.competitionGroups()
-        val target = groups.firstOrNull { it.key == key } ?: return
-        if (!target.pinned && groups.count { it.pinned } >= 3) {
-            viewModelScope.launch { messages.send(R.string.profile_pin_limit) }; return
+    fun deleteGroup(group: CompetitionGroup) {
+        changeCompetitions(R.string.profile_competition_deleted) { entries ->
+            group.matchIndices(entries)?.let { indices -> entries.filterIndexed { i, _ -> i !in indices } }
         }
-        val pinned = listOf(key) + groups.filter { it.pinned && it.key != key }.map { it.key }
-        val updated = entries.map { entry ->
-            val entryKey = entry.groupKey()
-            when {
-                entryKey == key -> entry.copy(isPinned = !target.pinned, displayOrder = if (target.pinned) null else 0)
-                entryKey in pinned -> entry.copy(isPinned = true, displayOrder = pinned.indexOf(entryKey) - if (target.pinned) 1 else 0)
-                else -> entry
+    }
+
+    fun togglePin(group: CompetitionGroup) {
+        val pin = !group.pinned
+        if (pin && state.value.community?.competitions.orEmpty().competitionGroups().count { it.pinned } >= 3) {
+            messages.trySend(R.string.profile_pin_limit)
+            return
+        }
+        changeCompetitions(if (pin) R.string.profile_pinned else R.string.profile_unpinned) { entries ->
+            val indices = group.matchIndices(entries) ?: return@changeCompetitions null
+            val others = entries.competitionGroups().filter { it.pinned && it.key != group.key }
+            if (pin && others.size >= 3) {
+                messages.trySend(R.string.profile_pin_limit)
+                return@changeCompetitions null
             }
-        }
-        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = updated)) {
-            messages.send(if (target.pinned) R.string.profile_unpinned else R.string.profile_pinned)
+            val orders = others.mapIndexed { index, other -> other.key to index + (if (pin) 1 else 0) }.toMap()
+            entries.mapIndexed { index, entry ->
+                when {
+                    index in indices -> entry.copy(isPinned = pin, displayOrder = if (pin) 0 else null)
+                    entry.groupKey() in orders -> entry.copy(displayOrder = orders[entry.groupKey()])
+                    else -> entry
+                }
+            }
         }
     }
 
@@ -207,7 +222,14 @@ class ProfileViewModel @Inject constructor(
             draft.filter { key -> groups.any { it.key == key && it.pinned == pin } } != groups.filter { it.pinned == pin }.map { it.key }
         }.toSet()
         if (changed.isEmpty()) { cancelOrder(); return }
-        save(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = entries.inGroupOrder(draft, changed)))
+        changeCompetitions(null) { latest ->
+            val fresh = latest.competitionGroups()
+            if (groups.any { it.matchIndices(latest) == null } || fresh.any { group ->
+                    groups.any { it.key == group.key && it.pinned != group.pinned }
+                }) return@changeCompetitions null
+            val keys = draft + fresh.map { it.key }.filterNot { it in draft }
+            latest.inGroupOrder(keys, changed)
+        }
     }
 
     suspend fun loadAvatarEditorProfile(): Boolean {

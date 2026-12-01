@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -72,7 +73,7 @@ fun MyProfileContent(
     hasOpenedFavorites: Boolean,
     onFavoritesOpened: () -> Unit,
     onCompetition: () -> Unit,
-    onGroup: (String) -> Unit,
+    onGroup: (CompetitionGroup, IndexedValue<CompetitionInfo>) -> Unit,
     onImage: () -> Unit,
     onPickPattern: () -> Unit,
     onVerification: () -> Unit,
@@ -83,7 +84,6 @@ fun MyProfileContent(
     onMove: (String, Int) -> Unit,
     onCancelOrder: () -> Unit,
     onSaveOrder: () -> Unit,
-    onBeginOrder: () -> Unit,
     onChrome: (Boolean) -> Unit,
     onBack: (() -> Unit)? = null,
     active: Boolean = true,
@@ -213,7 +213,7 @@ fun MyProfileContent(
                             )
                             profile != null -> {
                                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    CompetitionSection(state, onCompetition, onGroup, onMove, onCancelOrder, onSaveOrder, onBeginOrder)
+                                    CompetitionSection(state, onCompetition, onGroup, onMove, onCancelOrder, onSaveOrder)
                                 }
                                 Spacer(Modifier.height(36.dp))
                                 FavoriteStyleDeck(
@@ -419,11 +419,10 @@ fun MedalIcon(rank: COMPETITION_RANK?, modifier: Modifier = Modifier) {
 private fun CompetitionSection(
     state: ProfileUiState,
     onAdd: () -> Unit,
-    onGroup: (String) -> Unit,
+    onGroup: (CompetitionGroup, IndexedValue<CompetitionInfo>) -> Unit,
     onMove: (String, Int) -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
-    onBegin: () -> Unit
 ) {
     val groups = state.community?.competitions.orEmpty().competitionGroups()
     val ordered = state.orderDraft?.mapNotNull { key -> groups.find { it.key == key } } ?: groups
@@ -431,21 +430,31 @@ private fun CompetitionSection(
     val move by rememberUpdatedState(onMove)
     val haptic = LocalHapticFeedback.current
     var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val editing = state.orderDraft != null
+    LaunchedEffect(editing) { if (editing) expanded = emptyList() }
+    val heights = remember { mutableStateMapOf<String, Int>() }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
         Text(
             stringResource(R.string.profile_competitions),
-            Modifier.weight(1f),
+            Modifier.padding(end = 8.dp),
             style = MaterialTheme.typography.titleLarge
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val count = state.community?.medalCount ?: MedalCount()
             listOf(
                 COMPETITION_RANK.GOLD() to count.gold,
                 COMPETITION_RANK.SILVER() to count.silver,
                 COMPETITION_RANK.BRONZE() to count.bronze
             ).filter { it.second > 0 }.forEach { (rank, total) ->
-                Row(verticalAlignment = Alignment.CenterVertically) { MedalIcon(rank); Text(total.toString()) }
+                val description = stringResource(R.string.profile_medal_count, medalLabel(rank), total)
+                Row(Modifier.clearAndSetSemantics { contentDescription = description },
+                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MedalIcon(rank, Modifier.size(16.dp))
+                    Text(total.toString())
+                }
             }
+        }
         }
         if (state.orderDraft != null) {
             TextButton(
@@ -472,29 +481,30 @@ private fun CompetitionSection(
         shape = RoundedCornerShape(18.dp),
         color = Color(0xFFF5F6F8)
     ) {
-        Text(
-            stringResource(R.string.profile_competition_prompt),
-            Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
-        )
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Image(painterResource(R.drawable.medal_default_disable), null, Modifier.size(22.dp))
+            Text(stringResource(R.string.profile_competition_prompt))
+        }
     } else Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFFF5F6F8)) {
         Column(Modifier.padding(vertical = 8.dp)) {
-            ordered.forEach { group ->
+            ordered.forEachIndexed { position, group ->
+                if (position > 0 && ordered[position - 1].pinned != group.pinned) Spacer(Modifier.height(12.dp))
                 key(group.key) {
                     val isExpanded = group.key in expanded
                     val up = stringResource(R.string.profile_move_up);
                     val down = stringResource(R.string.profile_move_down)
                     val expansion =
                         stringResource(if (isExpanded) R.string.profile_collapse else R.string.profile_expand)
-                    var height by remember { mutableIntStateOf(1) }
+
                     val canMove: (Int) -> Boolean = { direction ->
                         val index = latest.indexOfFirst { it.key == group.key }
                         latest.getOrNull(index + direction)?.pinned == group.pinned
                     }
                     Column(
-                        Modifier
-                            .onSizeChanged { height = it.height }
+                        Modifier.onSizeChanged { heights[group.key] = it.height }
+                    ) {
+                        val handle = Modifier.width(56.dp).heightIn(min = 48.dp)
                             .semantics {
                                 if (group.entries.size > 1) stateDescription = expansion
                                 customActions = listOf(CustomAccessibilityAction(up) {
@@ -507,15 +517,17 @@ private fun CompetitionSection(
                                     } else false
                                 })
                             }
-                            .pointerInput(group.key, state.busy) {
-                                if (!state.busy) {
+                            .pointerInput(group.key, state.busy, editing) {
+                                if (!state.busy && editing) {
                                     var drag = 0f
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { drag = 0f },
                                         onDrag = { change, amount ->
                                             change.consume(); drag += amount.y
                                             val direction = if (drag > 0) 1 else -1
-                                            if (kotlin.math.abs(drag) > height / 2f && canMove(
+                                            val neighbor = latest.getOrNull(latest.indexOfFirst { it.key == group.key } + direction)
+                                            val distance = ((heights[group.key] ?: 0) + (heights[neighbor?.key] ?: 0)) / 2f
+                                            if (distance > 0 && kotlin.math.abs(drag) >= distance && canMove(
                                                     direction
                                                 )
                                             ) {
@@ -526,14 +538,14 @@ private fun CompetitionSection(
                                             }
                                         })
                                 }
-                            }) {
+                            }
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .clickable(enabled = !state.busy && state.orderDraft == null) {
                                     if (group.entries.size > 1) expanded =
                                         if (isExpanded) expanded - group.key else expanded + group.key else onGroup(
-                                        group.key
+                                        group, group.entries.first()
                                     )
                                 }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -552,6 +564,7 @@ private fun CompetitionSection(
                                         }, RoundedCornerShape(2.dp)
                                     )
                             )
+                            if (group.pinned) Icon(painterResource(R.drawable.record_pin), stringResource(R.string.record_pinned), Modifier.size(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     group.first.competitionName.orEmpty(),
@@ -570,16 +583,19 @@ private fun CompetitionSection(
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                            if (!isExpanded) Column {
+                            if (editing) Box(handle, contentAlignment = Alignment.Center) { Text("☰") }
+                            else if (!isExpanded) Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
                                 val medals =
                                     group.entries.filter { it.value.competitionRank !is COMPETITION_RANK.PARTICIPATION && it.value.competitionRank != null }
                                 if (medals.isEmpty()) MedalIcon(COMPETITION_RANK.PARTICIPATION())
                                 else medals.sortedBy { medalOrder(it.value.competitionRank) }
-                                    .forEach { MedalIcon(it.value.competitionRank) }
+                                    .forEach { MedalIcon(it.value.competitionRank, Modifier.size(22.dp)) }
                             }
                             if (group.entries.size > 1) Text(if (isExpanded) "−" else "+")
                         }
-                        AnimatedVisibility(isExpanded) {
+                        AnimatedVisibility(isExpanded && !editing,
+                            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(500)),
+                            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(500))) {
                             Column {
                                 group.entries.sortedBy { medalOrder(it.value.competitionRank) }
                                     .forEach { entry ->
@@ -587,7 +603,7 @@ private fun CompetitionSection(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .clickable(enabled = !state.busy && state.orderDraft == null) {
-                                                    onGroup(group.key)
+                                                    onGroup(group, entry)
                                                 }
                                                 .padding(horizontal = 28.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically
@@ -595,7 +611,7 @@ private fun CompetitionSection(
                                             Text(
                                                 divisionLabel(
                                                     entry.value,
-                                                    group.entries.mapNotNull { it.value.belt }
+                                                    group.entries.map { it.value.belt }
                                                         .distinct().size > 1
                                                 ), Modifier.weight(1f)
                                             )
@@ -604,28 +620,13 @@ private fun CompetitionSection(
                                     }
                             }
                         }
-                        if (state.orderDraft != null) Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(
-                                onClick = { onMove(group.key, -1) },
-                                enabled = !state.busy && canMove(-1)
-                            ) { Text(up) }
-                            TextButton(
-                                onClick = { onMove(group.key, 1) },
-                                enabled = !state.busy && canMove(1)
-                            ) { Text(down) }
-                        }
+
                     }
                 }
             }
         }
     }
-    if (groups.size > 1 && state.orderDraft == null) TextButton(
-        onClick = onBegin,
-        enabled = !state.busy
-    ) { Text(stringResource(R.string.profile_order)) }
+
 }
 
 private fun medalOrder(rank: COMPETITION_RANK?) = when (rank) {

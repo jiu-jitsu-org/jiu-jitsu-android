@@ -54,9 +54,9 @@ fun CompetitionInfoScreen(
     val done = state.step == CompetitionStep.COMPLETE
     val division = state.step == CompetitionStep.DIVISION
     BackHandler(enabled = !deleting && !picking) { model.back(onBackClick) }
-    Box(modifier.fillMaxSize().background(Color.White).padding(padding).consumeWindowInsets(padding)
-        .imePadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp),
+    ProfilePane(modifier.fillMaxSize().background(Color.White).padding(padding).consumeWindowInsets(padding)
+        .imePadding()) {
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (!done) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -112,8 +112,9 @@ fun CompetitionInfoScreen(
                         CompetitionStep.YEAR -> {
                             val years = remember { (maxOf(Year.now().value, state.year) downTo minOf(1990, state.year)).toList() }
                             Spacer(Modifier.height((availableHeight / 2 - 324.dp).coerceAtLeast(0.dp)))
+                            val yearFormat = stringResource(R.string.record_year_value)
                             VerticalWheelPicker(years, years.indexOf(state.year), { _, year -> if (model.state.value.step == step) model.year(year) },
-                                visibleCount = 5, itemWidth = 200.dp, itemHeight = 56.dp)
+                                visibleCount = 5, itemWidth = 200.dp, itemHeight = 56.dp, itemText = { yearFormat.format(it) })
                         }
                         CompetitionStep.NAME -> {
                             val requester = remember { FocusRequester() }
@@ -125,7 +126,9 @@ fun CompetitionInfoScreen(
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                 keyboardActions = KeyboardActions(onNext = { if (model.state.value.step == step) model.next() }))
                             state.suggestions.take(20).forEach { item ->
-                                TextButton({ model.suggestion(item) }, Modifier.fillMaxWidth()) { Text(item.name) }
+                                TextButton({ model.suggestion(item) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                    Text(highlightSuggestion(item.name, state.name), Modifier.fillMaxWidth())
+                                }
                             }
                             if (state.suggestions.size > 20) Text(stringResource(R.string.record_more))
                         }
@@ -196,7 +199,8 @@ fun CompetitionInfoScreen(
         var draft by rememberSaveable { mutableStateOf(state.belt ?: "WHITE") }
         val belts = listOf("BLACK", "BROWN", "PURPLE", "BLUE", "WHITE")
         val labels = belts.map { beltLabel(it.toBeltRank()) }
-        Column(Modifier.fillMaxSize().background(Color.White.copy(alpha = .95f)).safeDrawingPadding().padding(20.dp),
+        ProfilePane(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding()) {
+        Column(Modifier.align(Alignment.Center).widthIn(max = 600.dp).fillMaxSize().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 VerticalWheelPicker(belts, belts.indexOf(draft), { _, belt -> draft = belt }, itemWidth = 200.dp,
@@ -210,10 +214,25 @@ fun CompetitionInfoScreen(
             ProfileSubmit(stringResource(R.string.profile_confirm)) { model.belt(draft); picking = false }
             Spacer(Modifier.height(if (state.editing) 4.dp else 36.dp))
         }
+        }
     }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text(stringResource(R.string.profile_competition_delete_title)) },
         text = { Text(stringResource(R.string.record_delete_body, state.originalName)) },
         confirmButton = { TextButton({ deleting = false; model.editOperation(true)?.let(onEditFinished) }) { Text(stringResource(R.string.profile_delete)) } },
         dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.profile_cancel)) } })
+}
+
+private fun highlightSuggestion(name: String, query: String): androidx.compose.ui.text.AnnotatedString {
+    val indices = name.indices.filterNot { name[it].isWhitespace() }
+    val compact = indices.joinToString("") { name[it].toString() }
+    val term = query.filterNot(Char::isWhitespace)
+    val start = compact.indexOf(term, ignoreCase = true)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(name)
+        if (start >= 0 && term.isNotEmpty()) addStyle(
+            androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold),
+            indices[start], indices[start + term.length - 1] + 1
+        )
+    }
 }

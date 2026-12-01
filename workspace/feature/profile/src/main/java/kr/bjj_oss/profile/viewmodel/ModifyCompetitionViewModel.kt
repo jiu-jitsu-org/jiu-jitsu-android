@@ -57,7 +57,7 @@ class ModifyCompetitionViewModel @Inject constructor(
         original = entries.getOrNull(index)
         val group = entries.competitionGroups().find { it.key == key }
         val first = original ?: group?.entries?.lastOrNull()?.value
-        val latest = entries.withIndex().filter { it.value.weightBound != null }
+        val latest = group?.entries?.lastOrNull { it.value.weightBound != null }?.value ?: entries.withIndex().filter { it.value.weightBound != null }
             .maxWithOrNull(compareBy<IndexedValue<CompetitionInfo>> {
                 it.value.competitionYear ?: 0
             }.thenBy { it.index })?.value
@@ -260,15 +260,18 @@ class ModifyCompetitionViewModel @Inject constructor(
         if (form.editing || form.saving || form.name.isBlank() || form.error == R.string.profile_division_removed) return
         update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
-            val current = latestEntries() ?: return@launch
-            val entry = entry(form, current, skip)
-            val updated = current + entry
-            when (repository.modifyCommunityProfile(
-                CommunityProfileUpdate(
-                    CommunityProfileField.COMPETITION,
-                    competitions = updated
-                )
-            )) {
+            var submitted: CompetitionInfo? = null
+            val result = repository.updateCompetitions { current ->
+                if (form.fixedGroup && form.completedEntries.isNotEmpty() &&
+                    form.completedEntries.none { prior -> current.any { it.groupKey() == prior.groupKey() } }) null
+                else {
+                    val addition = entry(form, current, skip)
+                    submitted = addition
+                    current + addition
+                }
+            }
+            val entry = submitted
+            when (result) {
                 is AppResult.Failure -> update {
                     it.copy(
                         saving = false,
@@ -277,6 +280,10 @@ class ModifyCompetitionViewModel @Inject constructor(
                 }
 
                 is AppResult.Success -> {
+                    if (entry == null || result.data == null) {
+                        update { it.copy(saving = false, error = R.string.profile_division_removed) }
+                        return@launch
+                    }
                     webCompetitionId?.let { changes.competitionSaved(it) }
                     if (entry.weightBound != null) {
                         saved["recentWeight"] = entry.weightLimit
@@ -319,30 +326,24 @@ class ModifyCompetitionViewModel @Inject constructor(
         if (!form.editing || form.saving || original == null) return null
         update { it.copy(saving = true) }
         return operation@{
-            val latest = repository.getCommunityProfile()
-            if (latest !is AppResult.Success) return@operation R.string.profile_save_error
-            val entries = latest.data.competitions.orEmpty().toMutableList()
-            val index = findOriginal(entries)
-            if (index < 0) return@operation R.string.profile_division_removed
-            if (delete) entries.removeAt(index) else {
-                val existing = entries[index]
-                entries[index] = entry(form, entries, false).copy(isPinned = existing.isPinned, displayOrder = existing.displayOrder)
+            val result = repository.updateCompetitions { latest ->
+                val index = findOriginal(latest)
+                if (index < 0) return@updateCompetitions null
+                latest.toMutableList().apply {
+                    if (delete) removeAt(index) else {
+                        val existing = this[index]
+                        this[index] = entry(form, latest, false).copy(isPinned = existing.isPinned, displayOrder = existing.displayOrder)
+                    }
+                }
             }
-            when (repository.modifyCommunityProfile(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = entries))) {
+            val error = when (result) {
                 is AppResult.Failure -> R.string.profile_save_error
-                is AppResult.Success -> if (delete) R.string.profile_competition_deleted else R.string.profile_competition_updated
+                is AppResult.Success -> if (result.data == null) R.string.profile_division_removed else null
             }
+            if (error != null) update { it.copy(saving = false, error = error) }
+            error ?: if (delete) R.string.profile_competition_deleted else R.string.profile_competition_updated
         }
     }
-
-    private suspend fun latestEntries(): List<CompetitionInfo>? =
-        when (val response = repository.getCommunityProfile()) {
-            is AppResult.Success -> response.data.competitions.orEmpty()
-            is AppResult.Failure -> {
-                update { it.copy(saving = false, error = R.string.profile_save_error) }
-                null
-            }
-        }
 
     private fun findOriginal(entries: List<CompetitionInfo>): Int {
         val target = original ?: return -1

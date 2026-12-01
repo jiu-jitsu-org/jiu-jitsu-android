@@ -28,6 +28,11 @@ import kr.bjj_oss.profile.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+import kotlin.math.*
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 
 internal fun competitionCharacter(belt: String?, rank: String?) = when ("${belt?.lowercase()}-${rank?.lowercase()}") {
     "black-bronze" -> R.drawable.competition_black_bronze
@@ -68,9 +73,33 @@ internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, cel
     val asset = competitionCharacter(entry?.belt?.name ?: profileBelt, entry?.competitionRank?.name)
     val motion = android.animation.ValueAnimator.areAnimatorsEnabled() && celebrate
     val rise = remember { Animatable(if (motion) 0f else 1f) }
-    val confetti = remember { Animatable(0f) }
-    val emphasis = remember { Animatable(0f) }
     val owner = LocalLifecycleOwner.current
+    var stageSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current.density
+    val pieces = remember(stageSize, density) {
+        if (stageSize == IntSize.Zero) emptyList() else burst(stageSize.width / density, stageSize.height / density)
+    }
+    var frame by remember(pieces) { mutableIntStateOf(0) }
+    LaunchedEffect(owner, motion, pieces) {
+        if (!motion || pieces.isEmpty()) return@LaunchedEffect
+        val bottom = stageSize.height / density + 16
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (frame == 0) delay(if (asset == null) 220 else 440)
+            var previous = withFrameNanos { it }
+            var remainder = 0f
+            while (pieces.any { it.y < bottom }) {
+                val now = withFrameNanos { it }
+                remainder += ((now - previous) / 1e9f).coerceIn(0f, .05f)
+                previous = now
+                while (remainder >= 1f / 120) {
+                    pieces.forEach { it.advance(1f / 120) }
+                    remainder -= 1f / 120
+                }
+                frame++
+            }
+        }
+    }
+    val emphasis = remember { Animatable(0f) }
     LaunchedEffect(owner, motion) {
         if (!motion) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -79,14 +108,10 @@ internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, cel
                 if (emphasis.value == 0f) delay(420)
                 emphasis.animateTo(1f, tween(500, easing = LinearEasing))
             }
-            launch {
-                delay(if (asset == null) 220 else 440)
-                confetti.animateTo(1f, tween(1800, easing = LinearEasing))
-            }
         }
     }
     Box(Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 400.dp).background(Color(0xFFF7F8FA))
-        .clipToBounds(), contentAlignment = Alignment.BottomCenter) {
+        .onSizeChanged { stageSize = it }.clipToBounds(), contentAlignment = Alignment.BottomCenter) {
         val image = Modifier.padding(bottom = 14.dp).graphicsLayer {
             translationY = (1f - rise.value) * (if (asset == null) 40.dp.toPx() else size.height * 1.05f)
         }
@@ -114,15 +139,38 @@ internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, cel
         }
         else MedalIcon(entry?.competitionRank, image.size(88.dp))
         if (motion) Canvas(Modifier.matchParentSize()) {
-            val t = confetti.value
-            if (t <= 0f || t >= 1f) return@Canvas
-            val random = Random(71)
-            val colors = listOf(Color(0xFFFFD152), Color(0xFF6499FA), Color(0xFFE99FAF), Color(0xFF92CFBA))
-            repeat(40) { index ->
-                val x = random.nextFloat() * size.width
-                val y = (t * 1.65f - random.nextFloat() * .65f) * size.height
-                drawRect(colors[index % colors.size], Offset(x, y), Size(4.dp.toPx(), 8.dp.toPx()), alpha = 1f - t)
+            if (frame == 0) return@Canvas
+            pieces.forEachIndexed { index, piece ->
+                val center = Offset(piece.x * density, piece.y * density)
+                rotate(piece.phase * 25, center) {
+                    drawRect(paperColors[index % paperColors.size], center,
+                        Size((3 + 4 * abs(cos(piece.phase))) * density, 10 * density))
+                }
             }
         }
+    }
+}
+
+private val paperColors = listOf(Color(0xFFFFD152), Color(0xFF6499FA), Color(0xFFE99FAF), Color(0xFF92CFBA))
+
+private class Paper(var x: Float, var y: Float, var vx: Float, var vy: Float, var phase: Float, val mass: Float) {
+    fun advance(dt: Float) {
+        phase += 2.6f * dt
+        val drag = (5.5f / mass) * (.62f + .38f * abs(cos(phase))) * (1 + .22f * cos(2 * phase))
+        vx += (175 * sin(phase) - drag * vx) * dt
+        vy += (380 - drag * vy) * dt
+        x += vx * dt
+        y += vy * dt
+    }
+}
+
+private fun burst(width: Float, height: Float): List<Paper> {
+    val random = Random(71)
+    val scale = max(1f, height / 320)
+    return List(40) {
+        val angle = random.nextFloat() * 6.283f
+        val speed = (260 + random.nextFloat() * 740) * scale
+        Paper(width / 2 + random.nextFloat() * 32 - 16, height * .42f + random.nextFloat() * 60 - 30,
+            cos(angle) * speed, sin(angle) * speed - 190 * scale, angle, .75f + random.nextFloat() * .55f)
     }
 }

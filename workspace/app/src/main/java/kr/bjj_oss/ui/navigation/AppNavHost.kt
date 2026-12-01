@@ -182,7 +182,9 @@ private fun AppNavigationGraph(
             val document = entry.toRoute<DocumentDestination>().document
             PublicDocumentContent(origin + document.path, BuildConfig.DEBUG,
                 onClose = { if (nav.currentBackStackEntry === entry) nav.popBackStack() },
-                modifier = Modifier.fillMaxSize().padding(padding))
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding))
         }
         dialog<SettingsLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
             WebLoginFlow(PaddingValues()) { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
@@ -256,14 +258,21 @@ private fun AppNavigationGraph(
             CompetitionInfoScreen(Modifier, padding, onCompleteClick = { nav.popBackStack() },
                 onBackClick = { nav.popBackStack() }, originalIndex = args.originalIndex, groupKey = args.groupKey,
                 onEditFinished = { operation ->
-                    nav.popBackStack()
-                    operationScope.launch { android.widget.Toast.makeText(context, operation(), android.widget.Toast.LENGTH_SHORT).show() }
+                    operationScope.launch {
+                        val message = operation()
+                        if (message == kr.bjj_oss.profile.R.string.profile_competition_deleted ||
+                            message == kr.bjj_oss.profile.R.string.profile_competition_updated) {
+                            if (nav.currentBackStackEntry == entry) nav.popBackStack()
+                            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }, webName = args.webName, webYear = args.webYear, webId = args.webId)
         }
         composable<PublicProfileDestination> { entry ->
-            PublicProfileScreen(onBack = {
-                if (nav.currentBackStackEntry === entry) nav.popBackStack()
-            })
+            PublicProfileScreen(
+                onBack = { if (nav.currentBackStackEntry === entry) nav.popBackStack() },
+                padding = padding,
+            )
         }
         composable<ProfileCommunityDestination> { entry ->
             val current = nav.currentBackStackEntryAsState().value

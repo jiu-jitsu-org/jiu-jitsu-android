@@ -86,8 +86,8 @@ fun ProfileScreen(
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedGroup by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var selection by remember { mutableStateOf<Pair<CompetitionGroup, IndexedValue<CompetitionInfo>>?>(null) }
+    var deleteGroup by remember { mutableStateOf<CompetitionGroup?>(null) }
     var verification by rememberSaveable { mutableStateOf(false) }
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -200,7 +200,7 @@ fun ProfileScreen(
         hasOpenedFavorites = hasOpenedFavorites,
         onFavoritesOpened = model::recordFavoritesOpened,
         onCompetition = onCompetitionClick,
-        onGroup = { selectedGroup = it; sheet = "competition" },
+        onGroup = { group, entry -> selection = group to entry; sheet = "competition" },
         onImage = {
             verification = false
             if (state.user != null) sheet = "image"
@@ -215,7 +215,6 @@ fun ProfileScreen(
         onMove = model::moveGroup,
         onCancelOrder = model::cancelOrder,
         onSaveOrder = model::saveOrder,
-        onBeginOrder = model::beginOrder,
         onChrome = onHeaderAppearanceChanged,
         onBack = onBackClick,
         active = active,
@@ -232,7 +231,7 @@ fun ProfileScreen(
     } else if (active && sheet != null) key(sheet) {
         val beltSheet = sheet == "belt"
         ModalBottomSheet(
-            modifier = if (beltSheet || sheet == "image") beltSheetPaneModifier() else Modifier,
+            modifier = if (beltSheet || sheet == "image" || sheet == "competition") beltSheetPaneModifier() else Modifier,
             onDismissRequest = { sheet = null },
             sheetState = sheetState,
             sheetMaxWidth = 600.dp,
@@ -241,7 +240,7 @@ fun ProfileScreen(
                 if (beltSheet) WindowInsets.safeDrawing else BottomSheetDefaults.windowInsets
             },
             dragHandle = {
-                if (beltSheet) {
+                if (beltSheet || sheet == "competition") {
                     Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
                         Spacer(Modifier.size(48.dp, 4.dp).background(CoolGray200, RoundedCornerShape(50)))
                     }
@@ -292,44 +291,34 @@ fun ProfileScreen(
                     } else afterSheet {}
                 }
 
-                "competition" -> {
-                    val group = state.community?.competitions.orEmpty().competitionGroups()
-                        .find { it.key == selectedGroup }
-                    if (group != null) Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 630.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(competitionTitle(group), style = MaterialTheme.typography.titleLarge)
-                        ProfileSubmit(
-                            stringResource(if (group.pinned) R.string.profile_unpin else R.string.profile_pin),
-                            !state.busy
-                        ) { afterSheet { model.togglePin(group.key) } }
-                        group.entries.forEach { entry ->
-                            ProfileSubmit(
-                                stringResource(
-                                    R.string.profile_division_edit,
-                                    divisionLabel(entry.value)
-                                ), !state.busy
-                            ) { afterSheet { onEditCompetition(entry.index, null) } }
+                "competition" -> selection?.let { (group, entry) ->
+                    val groups = state.community?.competitions.orEmpty().competitionGroups()
+                    val reorder = !state.busy && groups.groupBy { it.pinned }.values.any { it.size > 1 }
+                    Column(Modifier.fillMaxWidth().height(if (reorder) 474.dp else 415.dp)
+                        .padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+                        Text(competitionTitle(group), Modifier.padding(vertical = 12.dp), maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleLarge)
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
+                            .padding(top = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CompetitionOption(divisionLabel(entry.value, group.entries.map { it.value.belt }.distinct().size > 1), !state.busy, {
+                                afterSheet {
+                                    val latest = model.state.value.community?.competitions.orEmpty()
+                                    val index = if (latest.getOrNull(entry.index) == entry.value) entry.index else latest.indexOf(entry.value)
+                                    if (index >= 0) onEditCompetition(index, null)
+                                }
+                            }, chevron = true) { MedalIcon(entry.value.competitionRank, Modifier.size(18.dp)) }
+                            CompetitionOption(stringResource(if (group.pinned) R.string.profile_unpin else R.string.profile_pin),
+                                !state.busy, { afterSheet { model.togglePin(group) } }) { OptionIcon(R.drawable.record_pin) }
+                            CompetitionOption(stringResource(R.string.profile_division_add), !state.busy,
+                                { afterSheet { onEditCompetition(-1, group.key) } }, chevron = true) { OptionIcon(R.drawable.profile_icon_plus) }
+                            if (reorder) CompetitionOption(stringResource(R.string.profile_order), true,
+                                { afterSheet { model.beginOrder() } })
+                            CompetitionOption(stringResource(R.string.profile_delete), !state.busy,
+                                { afterSheet { deleteGroup = group } }) { OptionIcon(R.drawable.record_trash) }
                         }
-                        ProfileSubmit(
-                            stringResource(R.string.profile_division_add),
-                            !state.busy
-                        ) { afterSheet { onEditCompetition(-1, group.key) } }
-                        TextButton(
-                            onClick = { afterSheet { deleteGroup = group.key } },
-                            enabled = !state.busy
-                        ) {
-                            Text(
-                                stringResource(R.string.profile_delete),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                        TextButton(onClick = { afterSheet {} }) { Text(stringResource(R.string.profile_cancel)) }
+                        Spacer(Modifier.height(8.dp))
+                        CompetitionOption(stringResource(R.string.profile_cancel), true, { afterSheet {} })
                     }
                 }
             }
@@ -342,8 +331,9 @@ fun ProfileScreen(
         }
     }
 
-    val pending =
-        state.community?.competitions.orEmpty().competitionGroups().find { it.key == deleteGroup }
+    LaunchedEffect(sheet, selection) { if (sheet == "competition" && selection == null) sheet = null }
+
+    val pending = deleteGroup
 
     if (active && pending != null) AlertDialog(
         onDismissRequest = { deleteGroup = null },
@@ -359,7 +349,7 @@ fun ProfileScreen(
         },
         confirmButton = {
             TextButton(onClick = {
-                model.deleteGroup(pending.key); deleteGroup = null
+                model.deleteGroup(pending); deleteGroup = null
             }, enabled = !state.busy) { Text(stringResource(R.string.profile_delete)) }
         },
         dismissButton = {
@@ -381,6 +371,24 @@ fun ProfileScreen(
     ) {
         CircularProgressIndicator(color = Color.White)
     }
+}
+
+@Composable
+private fun CompetitionOption(label: String, enabled: Boolean, onClick: () -> Unit, chevron: Boolean = false, icon: (@Composable () -> Unit)? = null) {
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 51.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            icon?.invoke()
+            Text(label, Modifier.weight(1f))
+            if (chevron) Text("›")
+        }
+    }
+}
+
+@Composable
+private fun OptionIcon(resource: Int) {
+    Icon(androidx.compose.ui.res.painterResource(resource), null, Modifier.size(18.dp))
 }
 
 private fun competitionTitle(group: CompetitionGroup): String {

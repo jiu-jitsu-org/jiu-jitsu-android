@@ -104,8 +104,11 @@ for confirmation and removes every division in that display group. The final del
 Autocomplete is debounced/cancelable; editing the selected name/year clears the linked tournament ID.
 Unlimited weight and absolute are exclusive; legacy OVER kilograms survive unrelated edits.
 
-Up to three tournament groups may be pinned. Long-press drag, accessibility move actions, and explicit
-move buttons edit an order draft within pin boundaries. Cancel discards it; Done saves one full list.
+Tapping a division opens its action sheet. Options scroll independently of Cancel on short windows.
+Up to three tournament groups may be pinned. Reorder is available in the sheet when a block contains
+at least two groups. Its drag handle and accessibility actions move groups within the same pin block.
+Cancel discards the draft. Done updates the changed blocks. Competition mutations fetch the latest
+profile, apply the change and post the complete list under the repository mutex.
 A failed order save reveals the unchanged repository snapshot. Refresh reconciles current rows with
 the draft. Medal totals come from the server rather than recounting local records.
 

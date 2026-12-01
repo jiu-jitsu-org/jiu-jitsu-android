@@ -1,5 +1,6 @@
 package kr.bjj_oss.data.repository
 
+import kr.bjj_oss.model.CompetitionInfo
 import kr.bjj_oss.model.CompetitionSuggestion
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.CommunityProfileInfo
@@ -20,6 +21,11 @@ interface CommunityRepository {
     suspend fun modifyCommunityProfile(
         update: CommunityProfileUpdate,
     ): AppResult<CommunityProfileInfo>
+
+    /** A null transformation leaves the refreshed server snapshot intact and skips the POST. */
+    suspend fun updateCompetitions(
+        transform: (List<CompetitionInfo>) -> List<CompetitionInfo>?,
+    ): AppResult<CommunityProfileInfo?>
 
     suspend fun searchCompetitions(keyword: String): AppResult<List<CompetitionSuggestion>>
     fun updateCachedNickname(nickname: String)

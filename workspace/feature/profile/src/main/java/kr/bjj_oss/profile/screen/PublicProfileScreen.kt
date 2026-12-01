@@ -27,7 +27,10 @@ data class PublicProfileDestination(val userId: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PublicProfileScreen(onBack: () -> Unit, model: PublicProfileViewModel = hiltViewModel()) {
+fun PublicProfileScreen(
+    onBack: () -> Unit, model: PublicProfileViewModel = hiltViewModel(),
+    padding: PaddingValues
+) {
     val state by model.state.collectAsStateWithLifecycle()
     val author = state.author
     val context = LocalContext.current
@@ -39,9 +42,19 @@ fun PublicProfileScreen(onBack: () -> Unit, model: PublicProfileViewModel = hilt
     var confirmBlock by rememberSaveable { mutableStateOf(false) }
     BackHandler { if (!state.busy) onBack() }
     Surface(Modifier.fillMaxSize()) {
-        ProfilePane(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ProfilePane(Modifier.fillMaxSize()) {
+            Box(Modifier.widthIn(max = 680.dp).fillMaxSize())  {
+                if (author != null) PublicProfileContent(author)
+                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (state.failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.public_profile_failed))
+                        TextButton(onClick = model::retry) { Text(stringResource(R.string.profile_retry)) }
+                    } else if (!state.missing) CircularProgressIndicator()
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = padding.calculateTopPadding()).align(Alignment.TopStart),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     IconButton(onClick = onBack, enabled = !state.busy) {
                         Icon(painterResource(R.drawable.profile_icon_arrow_left), stringResource(R.string.profile_back))
                     }
@@ -60,14 +73,37 @@ fun PublicProfileScreen(onBack: () -> Unit, model: PublicProfileViewModel = hilt
                         }
                     }
                 }
-                if (author != null) PublicProfileContent(author)
-                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (state.failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.public_profile_failed))
-                        TextButton(onClick = model::retry) { Text(stringResource(R.string.profile_retry)) }
-                    } else if (!state.missing) CircularProgressIndicator()
-                }
             }
+
+//            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize()) {
+//                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+//                    IconButton(onClick = onBack, enabled = !state.busy) {
+//                        Icon(painterResource(R.drawable.profile_icon_arrow_left), stringResource(R.string.profile_back))
+//                    }
+//                    Spacer(Modifier.weight(1f))
+//                    if (state.canModerate && author != null) Box {
+//                        IconButton(onClick = { menu = true }, enabled = !state.busy) {
+//                            Icon(painterResource(R.drawable.profile_icon_menu), stringResource(R.string.profile_more))
+//                        }
+//                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+//                            DropdownMenuItem(text = { Text(stringResource(R.string.public_profile_report)) },
+//                                onClick = { menu = false; report = true })
+//                            author.isBlocked?.let { blocked ->
+//                                DropdownMenuItem(text = { Text(stringResource(if (blocked) R.string.public_profile_unblock else R.string.public_profile_block)) },
+//                                    onClick = { menu = false; if (blocked) model.setBlocked(false) else confirmBlock = true })
+//                            }
+//                        }
+//                    }
+//                }
+//                if (author != null) PublicProfileContent(author)
+//                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+//                    if (state.failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+//                        Text(stringResource(R.string.public_profile_failed))
+//                        TextButton(onClick = model::retry) { Text(stringResource(R.string.profile_retry)) }
+//                    } else if (!state.missing) CircularProgressIndicator()
+//                }
+//            }
+
         }
     }
     if (state.missing) AlertDialog(onDismissRequest = onBack,

@@ -41,3 +41,22 @@ fun List<CompetitionInfo>.inGroupOrder(keys: List<String>, changedPinned: Set<Bo
         group.entries.map { it.value.copy(displayOrder = if (group.pinned in changedPinned) order else it.value.displayOrder) }
     }
 }
+
+/** Consume each match once so identical divisions retain their multiplicity. */
+fun CompetitionGroup.matchIndices(latest: List<CompetitionInfo>): Set<Int>? {
+    val candidates = latest.indices.toMutableSet()
+    val matched = mutableSetOf<Int>()
+    val remaining = entries.filter { (_, target) ->
+        val index = candidates.firstOrNull { latest[it] == target }
+        if (index != null) { candidates.remove(index); matched.add(index) }
+        index == null
+    }
+    for ((_, target) in remaining) {
+        val index = candidates.firstOrNull {
+            latest[it].copy(isPinned = target.isPinned, displayOrder = target.displayOrder) == target
+        } ?: return null
+        candidates.remove(index)
+        matched.add(index)
+    }
+    return matched
+}

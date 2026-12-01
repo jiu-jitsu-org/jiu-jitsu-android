@@ -22,7 +22,7 @@
     <string name="profile_my_style_submission_title">서브미션 설정</string>
     <string name="profile_my_style_complete">수정 완료</string>
 
-    <string name="profile_competition_input_hint">출전한 대회 정보를 입력해주세요</string>
+    <string name="profile_competition_input_hint">출전한 대회 정보를 입력해 주세요</string>
 
     <string name="profile_modify_title">프로필 수정</string>
 
@@ -134,8 +134,8 @@
     <string name="profile_academy_created">도장 정보 입력을 완료했어요</string>
     <string name="profile_updated">프로필 수정을 완료했어요</string>
     <string name="profile_competitions">대회 기록</string>
-    <string name="profile_competition_prompt">출전한 대회 정보를 입력해주세요</string>
-    <string name="profile_competition_add">대회 추가</string>
+    <string name="profile_competition_prompt">출전한 대회 정보를 입력해 주세요</string>
+    <string name="profile_competition_add">대회 기록 추가</string>
     <string name="profile_division_add">부문 추가</string>
     <string name="profile_division_edit">%1$s 수정</string>
     <string name="profile_competition_edit">대회 기록 수정</string>
@@ -150,7 +150,7 @@
     <string name="profile_pinned">맨 위에 고정했어요</string>
     <string name="profile_unpinned">고정을 해제했어요</string>
     <string name="profile_pin_limit">대표 기록은 3개까지 고정할 수 있어요</string>
-    <string name="profile_order">순서 편집</string>
+    <string name="profile_order">순서 바꾸기</string>
     <string name="profile_move_up">위로 이동</string>
     <string name="profile_move_down">아래로 이동</string>
     <string name="profile_expand">부문 펼치기</string>
@@ -243,4 +243,6 @@
     <string name="record_limit">kg 이하</string>
     <string name="record_skip">건너뛰기</string>
     <string name="record_delete_body">%1$s 기록이 삭제돼요.</string>
+    <string name="record_pinned">고정된 대회</string>
+    <string name="record_year_value">%1$d년</string>
 </resources>

@@ -39,31 +39,50 @@ internal class CommunityRepositoryImpl @Inject constructor(
         val revision = synchronized(cacheLock) { generation }
         return mutex.withLock {
             if (synchronized(cacheLock) { revision != generation }) throw CancellationException("Profile session changed")
-            val current = communityProfile.value
-            // Other sections, including old weight and best-style values, survive an edit.
-            val command = update.copy(
-                beltRank = update.beltRank ?: current?.beltRank,
-                beltStripe = update.beltStripe ?: current?.beltStripe,
-                gender = update.gender ?: current?.gender,
-                weightKg = update.weightKg ?: current?.weightKg,
-                isWeightHidden = update.isWeightHidden ?: current?.isWeightHidden,
-                academyName = update.academyName ?: current?.academyName,
-                bestPosition = update.bestPosition ?: current?.bestPosition,
-                bestTechnique = update.bestTechnique ?: current?.bestTechnique,
-                bestSubmission = update.bestSubmission ?: current?.bestSubmission,
-                favoritePosition = if (update.field == CommunityProfileField.POSITION) update.favoritePosition else current?.favoritePosition,
-                favoriteTechnique = if (update.field == CommunityProfileField.TECHNIQUE) update.favoriteTechnique else current?.favoriteTechnique,
-                favoriteSubmission = if (update.field == CommunityProfileField.SUBMISSION) update.favoriteSubmission else current?.favoriteSubmission,
-                teachingPhilosophy = current?.teachingPhilosophy,
-                teachingStartDate = current?.teachingStartDate,
-                teachingDetail = current?.teachingDetail,
-            )
-            safeApiCall { communityService.modifyCommunityProfile(command.toRequest()) }
-                .mapEnvelope { it.toInfo() }.also { result ->
-                    cache(result, revision)
-                    if (result is AppResult.Success) changes.publish(ProfileChange.Updated)
-                }
+            post(update, revision)
         }
+    }
+
+    override suspend fun updateCompetitions(
+        transform: (List<CompetitionInfo>) -> List<CompetitionInfo>?,
+    ): AppResult<CommunityProfileInfo?> {
+        val revision = synchronized(cacheLock) { generation }
+        return mutex.withLock {
+            val latest = safeApiCall { communityService.reqCommunityProfile() }.mapEnvelope { it.toInfo() }
+            if (latest is AppResult.Failure) return@withLock latest
+            latest as AppResult.Success
+            cache(latest, revision)
+            val entries = transform(latest.data.competitions.orEmpty()) ?: return@withLock AppResult.Success(null)
+            if (synchronized(cacheLock) { revision != generation }) throw CancellationException("Profile session changed")
+            post(CommunityProfileUpdate(CommunityProfileField.COMPETITION, competitions = entries), revision)
+        }
+    }
+
+    private suspend fun post(update: CommunityProfileUpdate, revision: Long): AppResult<CommunityProfileInfo> {
+        val current = communityProfile.value
+        // Other sections, including old weight and best-style values, survive an edit.
+        val command = update.copy(
+            beltRank = update.beltRank ?: current?.beltRank,
+            beltStripe = update.beltStripe ?: current?.beltStripe,
+            gender = update.gender ?: current?.gender,
+            weightKg = update.weightKg ?: current?.weightKg,
+            isWeightHidden = update.isWeightHidden ?: current?.isWeightHidden,
+            academyName = update.academyName ?: current?.academyName,
+            bestPosition = update.bestPosition ?: current?.bestPosition,
+            bestTechnique = update.bestTechnique ?: current?.bestTechnique,
+            bestSubmission = update.bestSubmission ?: current?.bestSubmission,
+            favoritePosition = if (update.field == CommunityProfileField.POSITION) update.favoritePosition else current?.favoritePosition,
+            favoriteTechnique = if (update.field == CommunityProfileField.TECHNIQUE) update.favoriteTechnique else current?.favoriteTechnique,
+            favoriteSubmission = if (update.field == CommunityProfileField.SUBMISSION) update.favoriteSubmission else current?.favoriteSubmission,
+            teachingPhilosophy = current?.teachingPhilosophy,
+            teachingStartDate = current?.teachingStartDate,
+            teachingDetail = current?.teachingDetail,
+        )
+        return safeApiCall { communityService.modifyCommunityProfile(command.toRequest()) }
+            .mapEnvelope { it.toInfo() }.also { result ->
+                cache(result, revision)
+                if (result is AppResult.Success) changes.publish(ProfileChange.Updated)
+            }
     }
 
     override suspend fun searchCompetitions(keyword: String): AppResult<List<CompetitionSuggestion>> =
