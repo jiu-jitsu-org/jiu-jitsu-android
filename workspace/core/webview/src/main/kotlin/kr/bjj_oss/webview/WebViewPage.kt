@@ -83,7 +83,7 @@ class WebViewPage(
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
+            setSupportMultipleWindows(!bridgeEnabled)
             useWideViewPort = true
             loadWithOverviewMode = true
             safeBrowsingEnabled = true
@@ -104,6 +104,33 @@ class WebViewPage(
             }
         } else if (bridgeEnabled) view.addJavascriptInterface(Transport(), "AppBridge")
         view.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(v: WebView, dialog: Boolean, gesture: Boolean, result: android.os.Message): Boolean {
+                if (bridgeEnabled || !gesture || disposed) return false
+                val transport = result.obj as? WebView.WebViewTransport ?: return false
+                // Read the destination of target=_blank without loading content in this temporary window.
+                val popup = WebView(v.context)
+                popup.settings.apply {
+                    blockNetworkLoads = true
+                    allowFileAccess = false
+                    allowContentAccess = false
+                }
+                var closed = false
+                fun closePopup() {
+                    if (!closed) { closed = true; popup.destroy() }
+                }
+                popup.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        if (!closed && !disposed && request.isForMainFrame && request.url.scheme in setOf("http", "https"))
+                            onExternalUrl(request.url.toString())
+                        popup.post { closePopup() }
+                        return true
+                    }
+                }
+                transport.webView = popup
+                result.sendToTarget()
+                Handler(Looper.getMainLooper()).postDelayed({ closePopup() }, 2000)
+                return true
+            }
             override fun onShowFileChooser(v: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 if (!isCurrent(document.generation) || !visible) { callback.onReceiveValue(null); return true }
                 onChooseFile(this@WebViewPage, document.generation, callback, params)
@@ -121,7 +148,9 @@ class WebViewPage(
                     else if (pull.generation != null || pull.url != url || request.hasGesture()) finishPull(false)
                 }
                 if (policy.isTrustedDocument(url)) return false
-                if (request.isForMainFrame && request.hasGesture() && policy.isExternalWebUrl(url)) onExternalUrl(url)
+                if (request.isForMainFrame && request.hasGesture() &&
+                    (policy.isExternalWebUrl(url) || (!bridgeEnabled && request.url.scheme in setOf("http", "https"))))
+                    onExternalUrl(url)
                 return true
             }
             override fun onPageStarted(v: WebView, url: String?, favicon: Bitmap?) {
@@ -168,7 +197,10 @@ class WebViewPage(
                 } else if (request == null) finishedDocument = true
                 applyBottomContentInset()
                 if (!bridgeEnabled) {
-                    loading = false
+                    v.scrollTo(0, 0)
+                    handler.postDelayed({
+                        if (isCurrent(generation) && !failed) loading = false
+                    }, 300)
                     return
                 }
                 // 페이지 완료는 웹 처리기 준비의 보장이 아니다. 허용된 현재 문서에서만
@@ -205,7 +237,7 @@ class WebViewPage(
     }
 
     private fun relevantError(url: String?): Boolean {
-        val request = pullRequest ?: return true
+        val request = pullRequest ?: return bridgeEnabled || url == currentUrl || url == view.url
         return request.issued && url != null &&
             (url == currentUrl || url == view.url || url == request.redirect)
     }

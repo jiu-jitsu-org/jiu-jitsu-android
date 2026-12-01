@@ -35,6 +35,12 @@ internal data class PushRegistrationResponse(val success: Boolean?, val data: Bo
 @JsonClass(generateAdapter = true)
 internal data class PushLogoutRequest(val accessToken: String, val refreshToken: String, val fcmToken: String?)
 
+@JsonClass(generateAdapter = true)
+internal data class LogoutEnvelope(val success: Boolean?, val data: LogoutData?)
+
+@JsonClass(generateAdapter = true)
+internal data class LogoutData(val success: Boolean, val message: String)
+
 /** 토큰 HTTP는 refresh/Web 세션처럼 자격정보 전용 클라이언트를 사용한다. */
 @Singleton
 internal class PushRegistrationRemote @Inject constructor(moshi: Moshi) {
@@ -44,6 +50,7 @@ internal class PushRegistrationRemote @Inject constructor(moshi: Moshi) {
         .retryOnConnectionFailure(false).callTimeout(8, TimeUnit.SECONDS).build()
     private val appInfoAdapter = moshi.adapter(AppInfoRequest::class.java)
     private val logoutAdapter = moshi.adapter(PushLogoutRequest::class.java)
+    private val logoutResponseAdapter = moshi.adapter(LogoutEnvelope::class.java)
     private val responseAdapter = moshi.adapter(PushRegistrationResponse::class.java)
 
     suspend fun register(session: TokenSnapshot, token: String, deviceId: String): AppResult<Unit> =
@@ -71,7 +78,13 @@ internal class PushRegistrationRemote @Inject constructor(moshi: Moshi) {
         if (!access.isNullOrBlank() && !refresh.isNullOrBlank()) {
             // Moshi 기본 설정은 null fcmToken을 생략한다. 실패 시에도 SDK 토큰 폐기는 계속한다.
             client.newCall(request("api/auth/logout", session,
-                logoutAdapter.toJson(PushLogoutRequest(access, refresh, token)))).execute().close()
+                logoutAdapter.toJson(PushLogoutRequest(access, refresh, token?.takeIf(String::isNotBlank))))).apply {
+                timeout().timeout(5, TimeUnit.SECONDS)
+            }.execute().use { response ->
+                val envelope = response.body?.string()?.let(logoutResponseAdapter::fromJson)
+                if (!response.isSuccessful || envelope?.success != true || envelope.data?.success != true)
+                    throw IOException("Server logout was not confirmed")
+            }
         }
     }
 
@@ -92,7 +105,8 @@ internal class PushRegistrationCoordinator @Inject constructor(
 ) : PushRegistrationRepository {
     private val manager = PushRegistrationManager(store, client, sessions::tokenSnapshot, ::register, remote::logout)
     override suspend fun synchronize() = manager.synchronize()
-    suspend fun changeSession(discard: suspend () -> Boolean, change: suspend () -> Unit) = manager.changeSession(discard, change)
+    suspend fun changeSession(discard: suspend () -> Boolean, logoutOnServer: Boolean = true, change: suspend () -> Unit) =
+        manager.changeSession(discard, logoutOnServer, change)
 
     private suspend fun register(before: TokenSnapshot, token: String, deviceId: String): AppResult<Unit> {
         val result = remote.register(before, token, deviceId)

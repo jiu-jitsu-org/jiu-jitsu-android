@@ -1,11 +1,14 @@
 package kr.bjj_oss.setting
 
-/** Temporary destinations authorized for UI integration; these are not production service pages. */
-internal object SettingUrls {
-    // TODO: Replace with the published service terms URL.
-    const val TERMS = "https://example.com/policies/terms-of-service"
-    // TODO: Replace with the published privacy policy URL.
-    const val PRIVACY = "https://example.com/policies/privacy-policy"
-    // TODO: Replace with the account withdrawal page. No account-deletion API is invoked here.
-    const val WITHDRAWAL = "https://example.com/account/withdrawal"
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class SettingDocument(val path: String) {
+    Notices("/notices"), Terms("/policies/terms-of-service"),
+    Privacy("/policies/privacy-policy"), Marketing("/policies/marketing-consent")
 }
+
+@Serializable data object AnalyticsDestination
+@Serializable data object BlockedUsersDestination
+@Serializable data object SettingsLoginDestination
+@Serializable data class DocumentDestination(val document: SettingDocument)

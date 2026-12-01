@@ -293,6 +293,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                         )
                         AppNavHost(
                             nav = navController,
+                            settingsFeedbackPadding = if (rootDestination) PaddingValues(bottom = reservedHeight) else innerPadding,
                             modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
                             padding = innerPadding,
                             onStartupAuthenticated = startGreeting,
@@ -359,6 +360,7 @@ private fun rememberEdgeBehavior(dest: NavDestination?): EdgeBehavior {
 
     return when {
         dest?.hasRoute(ProfileScreen::class) == true || dest?.hasRoute(ModifyProfileScreen::class) == true -> EdgeBehavior.Extend
+        dest?.hasRoute(kr.bjj_oss.ui.routes.SettingScreen::class) == true -> EdgeBehavior.PadSystemBars
         isFullScreen -> EdgeBehavior.Extend        // 상세 화면: 뒤로 배경이 보여도 OK
         isHomeTabs -> EdgeBehavior.PadStatusOnly // 탭 루트들: 상단만 보호
         else -> EdgeBehavior.PadSystemBars

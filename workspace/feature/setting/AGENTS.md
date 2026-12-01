@@ -7,17 +7,7 @@ This guide applies to everything under `feature/setting/`. It extends the parent
 
 ## Current Scope
 
-- Own the settings tab UI and session-dependent visibility. Signed-in users see notifications,
-  logout, and account withdrawal; guests see login and no account-only rows.
-- `SettingRoute` observes `SettingViewModel` state. Logout clears the existing local session through
-  `SessionRepository`; this does not implement server token revocation.
-- Notifications open the native `NotificationRoute` through an app-provided callback after the
-  existing signed-in check. `NotificationDestination` belongs to this feature and is registered
-  outside `HomeGraph` as a detail entry, preserving Settings below it and hiding bottom tabs.
-- Notification switches currently use entry-scoped saveable UI state, not persistent preferences.
-- Terms, privacy, and withdrawal still open temporary browser URLs defined in `SettingUrls.kt`.
-  Replace these marked URLs before release; account deletion is not implemented.
-- The app supplies the actual version name and login/back navigation callbacks.
+Settings opens from MY. It owns the settings list, notification preferences, utilization statistics, account confirmation and feedback. The app supplies its version, contact/store configuration, login modal, public document viewer and authenticated blocked-users destination. See [product behavior](../../docs/product/index.md#settings).
 
 ## Ownership and Structure
 
@@ -36,13 +26,8 @@ This guide applies to everything under `feature/setting/`. It extends the parent
 ## Navigation and App Integration
 
 - The app owns the root NavHost, main Scaffold, bottom navigation, and system-bar appearance.
-- Keep the settings entry within `HomeGraph` for its current bottom-tab placement.
-- The existing `kr.bjj_oss.ui.routes.SettingScreen` object is the navigation destination;
-  it is distinct from this module's Screen composable. The app calls `SettingRoute` to connect them.
-- The centralized destination is transitional. Do not move it by introducing a dependency from
-  `:core:ui` to this feature. Coordinate any future route migration with app-level tab wiring.
-- Use callbacks for navigation to login, profile, or other features. Do not add feature-to-feature
-  implementation dependencies or duplicate the app's navigation UI in this module.
+- The Settings detail lives within HomeGraph. Its subpages keep Settings below them and hide bottom tabs. AppNavHost hosts the account and notification ViewModels above the entries for post-exit completion.
+- Keep authentication and public-document navigation separate. Cross-feature coordination uses callbacks.
 
 ## State and Data Boundaries
 
@@ -55,11 +40,11 @@ This guide applies to everything under `feature/setting/`. It extends the parent
   explicitly when persistence is introduced; do not display a failed write as successfully saved.
 - Add loading, error, retry, and duplicate-action handling in proportion to the implemented behavior.
 - Reuse `jjs.android.feature` for shared Gradle configuration. Add only dependencies actually used;
-  the feature currently uses the session repository from `:core:data` and has no domain dependency.
+  the feature uses public data repository contracts.
 
 ## Layout
 
-- Apply root `PaddingValues` once in `SettingScreen`, as the screen currently does. Do not also
+- Apply root `PaddingValues` once in `SettingScreen`, in the shared settings page. Do not also
   apply system-bar padding for the same sides or use fixed bottom-navigation compensation.
 - Let the app control system-bar appearance; expose semantic intent through callbacks when needed.
 - As content is added, keep menus reachable on compact and landscape windows and at large font
@@ -79,8 +64,7 @@ Run from the Gradle root (`workspace/`) for code or integration changes:
 - Add focused state and persistence tests when those behaviors exist. Do not add tests merely
   to mirror comment-only scaffolding.
 - For documentation-only changes, check the diff and relative links; a Gradle build is unnecessary.
-- Report implemented behavior and performed verification separately. Do not describe temporary URLs
-  as completed detail pages.
+- Report implemented behavior and performed verification separately. Record on-device acceptance separately.
 
 ## Screenshot Verification Policy
 

@@ -25,6 +25,8 @@ android {
 
     defaultConfig {
         applicationId = "kr.bjj_oss"
+        buildConfigField("String", "SETTINGS_SUPPORT_EMAIL", webOriginField("SETTINGS_SUPPORT_EMAIL", "jiujitsulab.team@gmail.com"))
+        buildConfigField("String", "SETTINGS_STORE_URL", webOriginField("SETTINGS_STORE_URL", "https://play.google.com/store/apps/details?id=kr.bjj_oss"))
         versionCode = 1
         versionName = "1.0"
 
@@ -95,6 +97,7 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.analytics)
     // 프로세스 종료 후에도 네트워크 복구 시 토큰 등록/폐기를 재시도한다.
     implementation(libs.androidx.work.runtime.ktx)
 

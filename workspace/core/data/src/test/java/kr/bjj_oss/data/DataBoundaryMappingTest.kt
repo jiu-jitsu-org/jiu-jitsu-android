@@ -3,7 +3,7 @@ package kr.bjj_oss.data
 import kr.bjj_oss.data.api.common.ApiResult
 import kr.bjj_oss.data.api.common.mapEnvelope
 import kr.bjj_oss.data.model.dto.request.toRequest
-import kr.bjj_oss.data.model.dto.response.CheckNicknameResponse
+import kr.bjj_oss.data.model.dto.response.BooleanResponse
 import kr.bjj_oss.model.AppErrorKind
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.BELT_RANK
@@ -33,7 +33,7 @@ class DataBoundaryMappingTest {
     @Test
     fun `successful envelope exposes only mapped payload`() {
         val result = ApiResult.Success(
-            CheckNicknameResponse(
+            BooleanResponse(
                 success = true,
                 code = "OK",
                 message = null,
@@ -47,7 +47,7 @@ class DataBoundaryMappingTest {
     @Test
     fun `business error envelope preserves server code without exposing dto`() {
         val result = ApiResult.Success(
-            CheckNicknameResponse(
+            BooleanResponse(
                 success = false,
                 code = "DUPLICATED_NICKNAME",
                 message = "Already used.",

@@ -5,8 +5,9 @@ data class NoticeUnreadCountInfo(
 )
 
 data class NoticeSettingInfo(
-    val securityEnabled: Boolean?,
-    val serviceEnabled: Boolean?,
-    val communityEnabled: Boolean?,
-    val marketingEnabled: Boolean?,
+    val securityEnabled: Boolean,
+    val serviceEnabled: Boolean,
+    val communityEnabled: Boolean,
+    val marketingEnabled: Boolean,
+    val competitionEnabled: Boolean = false,
 )

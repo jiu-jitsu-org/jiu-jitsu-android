@@ -18,9 +18,9 @@ class TokenRefreshInterceptor(
         val request = chain.request()
         val revision = request.tag(SessionRequestRevision::class.java)?.value ?: coordinator.revision
         val response = chain.proceed(request)
-        val expired = runCatching {
+        val expired = response.code == 401 || (response.code == 403 && runCatching {
             errorAdapter.fromJson(response.peekBody(1024L * 1024L).string())?.code == "A0003"
-        }.getOrDefault(false)
+        }.getOrDefault(false))
         if (!expired) return response
         val token = request.header("Authorization")?.removePrefix("Bearer ")
         val result = runBlocking { coordinator.refresh(token, revision) }

@@ -19,6 +19,7 @@ data class SnsLoginResponseData(
     val accessToken: String?,
     val refreshToken: String?,
     val userInfo: UserInfoResponseData?,
+    val deactivatedWithinGrace: Boolean? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -38,6 +39,7 @@ internal fun SnsLoginResponseData.toInfo(): LoginInfo =
         tempToken = tempToken.orEmpty(),
         isNewUser = isNewUser ?: true,
         userInfo = userInfo?.toInfo(),
+        deactivatedWithinGrace = deactivatedWithinGrace == true,
     )
 
 private fun UserInfoResponseData.toInfo(): UserInfo = UserInfo(

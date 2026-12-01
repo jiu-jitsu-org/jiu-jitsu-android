@@ -1,0 +1,9 @@
+package kr.bjj_oss.data.repository
+
+import kotlinx.coroutines.flow.StateFlow
+
+interface AnalyticsRepository {
+    val enabled: StateFlow<Boolean>
+    fun setEnabled(value: Boolean)
+    fun record(name: String, parameters: Map<String, String>, surface: String = "native")
+}

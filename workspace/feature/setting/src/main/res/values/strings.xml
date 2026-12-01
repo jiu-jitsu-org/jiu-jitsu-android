@@ -1,22 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setting_title">설정</string>
-    <string name="setting_back">뒤로가기</string>
-    <string name="setting_notifications">알림</string>
-    <string name="setting_terms">서비스 이용 약관</string>
-    <string name="setting_privacy">개인정보 처리 방침</string>
-    <string name="setting_version">버전 정보</string>
-    <string name="setting_login">로그인</string>
-    <string name="setting_logout">로그아웃</string>
-    <string name="setting_withdrawal">회원 탈퇴</string>
-    <string name="setting_logout_error">로그아웃하지 못했습니다. 다시 시도해 주세요.</string>
-    <string name="setting_page_unavailable">페이지를 열 수 있는 앱이 없습니다.</string>
-    <string name="notification_security">계정·보안 알림</string>
-    <string name="notification_security_description">로그인, 신고 처리 결과 등</string>
-    <string name="notification_service">서비스 공지 알림</string>
-    <string name="notification_service_description">정책 변경, 공지사항</string>
-    <string name="notification_community">커뮤니티 활동 알림</string>
-    <string name="notification_community_description">댓글, 답글, 언급 등</string>
-    <string name="notification_marketing">마케팅 정보 알림</string>
-    <string name="notification_marketing_description">이벤트, 혜택 안내</string>
+    <string name="settings_apple_unavailable">이 기기에서는 탈퇴에 필요한 Apple 로그인을 지원하지 않아요.</string>
+    <string name="settings_network_error">연결이 불안정해요</string>
+    <string name="settings_timeout">서버 응답이 늦어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="settings_kakao">카카오</string>
+    <string name="settings_google">Google</string>
+    <string name="settings_apple">Apple</string>
+    <string name="settings_mail_info">앱 버전: %1$s (%2$d)\nAndroid 버전: %3$s\n기기: %4$s</string>
+    <string name="settings_mail_member">회원 번호: %1$s</string>
+    <string name="settings_mail_error">최근 오류: %1$s (%2$s)</string>
+    <string name="settings_ok">확인</string>
 </resources>

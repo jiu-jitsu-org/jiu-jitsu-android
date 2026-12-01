@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import kr.bjj_oss.login.LoginViewModel
 import kr.bjj_oss.login.R
@@ -66,6 +67,7 @@ fun LoginScreen(
 ) {
     val context = LocalContext.current
     val viewModel = hiltViewModel<LoginViewModel>()
+    val recentProvider by viewModel.recentProvider.collectAsStateWithLifecycle(initialValue = null)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var open by rememberSaveable { mutableStateOf(false) }
     // 시트 열림 여부와 열어 본 약관 종류를 저장해 화면 재생성 시 표시 상태를 복원한다.
@@ -78,6 +80,8 @@ fun LoginScreen(
         when (viewModel.consumeLoginSuccess()) {
             SnsLoginSucceedType.SIGN_UP -> open = true
             SnsLoginSucceedType.SIGN_IN -> {
+                if (viewModel.restoredAccount) android.widget.Toast.makeText(context, R.string.login_account_restored,
+                    android.widget.Toast.LENGTH_SHORT).show()
                 open = false
                 goHome()
             }
@@ -128,7 +132,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .heightIn(min = 52.dp)
                     .fillMaxWidth(),
-                text = stringResource(R.string.login_kakao),
+                text = providerLabel(R.string.login_kakao, recentProvider.equals("KAKAO", true)),
                 disabledBgColor = KakaoBg,
                 enabledBgColor = KakaoBg,
                 pressedBgColor = KakaoBg,
@@ -153,7 +157,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .heightIn(min = 52.dp)
                     .fillMaxWidth(),
-                text = stringResource(R.string.login_google),
+                text = providerLabel(R.string.login_google, recentProvider.equals("GOOGLE", true)),
                 disabledBgColor = googleBackground,
                 enabledBgColor = googleBackground,
                 pressedBgColor = googleBackground,
@@ -177,7 +181,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .heightIn(min = 52.dp)
                     .fillMaxWidth(),
-                text = stringResource(R.string.login_apple),
+                text = providerLabel(R.string.login_apple, recentProvider.equals("APPLE", true)),
                 disabledBgColor = AppleBg,
                 enabledBgColor = AppleBg,
                 pressedBgColor = AppleBg,
@@ -263,4 +267,10 @@ fun LoginScreen(
         serviceTermsContent(selectedPolicy) { serviceTermsType = null }
     }
 
+}
+
+@Composable
+private fun providerLabel(label: Int, recent: Boolean): String {
+    val name = stringResource(label)
+    return if (recent) stringResource(R.string.login_recent_provider, name) else name
 }

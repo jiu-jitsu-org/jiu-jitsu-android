@@ -34,10 +34,14 @@ class LoginViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
 ) : ViewModel() {
 
+    internal val recentProvider = sessionRepository.provider
+
     var loginType by mutableStateOf<LoginType>(LoginType.GOOGLE)
 
     // Provider credentials are scoped to this ViewModel instance. They are neither saved in
     // Compose state nor attached to singleton provider objects, which limits accidental exposure.
+    internal var restoredAccount = false
+        private set
     private var providerToken: String? = null
 
     var loginUiState by mutableStateOf<UiState<SnsLoginSucceedType>>(UiState.Idle)
@@ -170,8 +174,11 @@ class LoginViewModel @Inject constructor(
                                 refreshToken = loginInfo.refreshToken,
                                 nickname = loginInfo.userInfo?.nickname,
                                 profileImageUrl = loginInfo.userInfo?.profileImageUrl,
+                                userId = loginInfo.userInfo?.userId,
+                                provider = loginInfo.userInfo?.snsProvider ?: loginType.type,
                             ),
                         )
+                        restoredAccount = loginInfo.deactivatedWithinGrace
                         loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_IN)
                     }
                 }

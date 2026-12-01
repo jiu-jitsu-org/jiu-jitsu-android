@@ -9,6 +9,13 @@ import kr.bjj_oss.data.repository.NoticeRepository
 import kr.bjj_oss.model.SessionUpdate
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
+import kr.bjj_oss.data.api.UserService
+import kr.bjj_oss.data.api.common.mapEnvelope
+import kr.bjj_oss.data.api.common.safeApiCall
+import kr.bjj_oss.model.AppResult
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.first
 
 internal class SessionRepositoryImpl @Inject constructor(
     private val localDataSource: SessionLocalDataSource,
@@ -16,7 +23,11 @@ internal class SessionRepositoryImpl @Inject constructor(
     private val communityRepository: CommunityRepository,
     private val push: PushRegistrationCoordinator,
     private val notices: NoticeRepository,
+    private val users: UserService,
 ) : SessionRepository {
+    private val accountLock = Mutex()
+    override val userId = localDataSource.userId
+    override val provider = localDataSource.provider
     override val revision: Flow<Long> = localDataSource.revision
     override suspend fun refreshAccessToken(expiredAccessToken: String?) = refreshCoordinator.refresh(expiredAccessToken)
 
@@ -26,7 +37,7 @@ internal class SessionRepositoryImpl @Inject constructor(
 
     override suspend fun isLoggedIn(): Boolean = localDataSource.isLoggedIn()
 
-    override suspend fun updateSession(update: SessionUpdate) {
+    override suspend fun updateSession(update: SessionUpdate) = accountLock.withLock {
         // A new token may belong to a different account. Clear user-scoped memory before the new
         // session becomes visible so the next screen never renders the previous user's profile.
         // 계정 전환은 이전 계정의 푸시 등록 완료/폐기와 직렬화한다. 최초 로그인은 폐기 없이
@@ -46,10 +57,31 @@ internal class SessionRepositoryImpl @Inject constructor(
         localDataSource.setTransientAccessToken(accessToken)
     }
 
-    override suspend fun clearSession() {
+    override suspend fun withdraw(): AppResult<Boolean> = accountLock.withLock {
+        if (!isLoggedIn() || provider.first().equals("APPLE", ignoreCase = true)) return@withLock AppResult.Success(false)
+        val result = safeApiCall { users.withdraw() }.mapEnvelope(requireSuccessCode = false) { it }
+        if ((result is AppResult.Success && result.data) ||
+            (result is AppResult.Failure && result.error.serverCode == "U0004")) {
+            clearAccount(logoutOnServer = false)
+            AppResult.Success(true)
+        } else result
+    }
+
+    override suspend fun handleSessionExpirations() {
+        refreshCoordinator.expirations.collect { expiredRevision ->
+            accountLock.withLock {
+                if (expiredRevision == localDataSource.revision.value && isLoggedIn())
+                    clearAccount(logoutOnServer = false, keepProvider = true)
+            }
+        }
+    }
+
+    override suspend fun clearSession() = accountLock.withLock { clearAccount() }
+
+    private suspend fun clearAccount(logoutOnServer: Boolean = true, keepProvider: Boolean = logoutOnServer) {
         // 웹/설정/자동 로그인 만료 모두 이 경계를 지나므로 별도 UI별 SDK 정리가 필요 없다.
-        push.changeSession(discard = { true }) {
-            localDataSource.clear()
+        push.changeSession(discard = { true }, logoutOnServer = logoutOnServer) {
+            localDataSource.clear(keepProvider = keepProvider)
             communityRepository.clearCachedProfile()
             notices.clearUnread()
         }

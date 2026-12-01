@@ -28,6 +28,9 @@ class SessionLocalDataSource @Inject constructor(
     val accessToken: Flow<String?> =
         securePreferences.getValueToDecrypt(PrefKeys.USER_TOKEN)
 
+    val provider = securePreferences.getValueToDecrypt(PrefKeys.PROVIDER)
+    val userId = securePreferences.getValueToDecrypt(PrefKeys.USER_ID)
+
     val nickname: Flow<String?> =
         securePreferences.getValueToDecrypt(PrefKeys.USER_NICK_NAME)
 
@@ -42,6 +45,8 @@ class SessionLocalDataSource @Inject constructor(
         securePreferences.setEncryptedValues(
             mapOf(
                 Pair(PrefKeys.USER_TOKEN, update.accessToken),
+                Pair(PrefKeys.PROVIDER, update.provider),
+                Pair(PrefKeys.USER_ID, update.userId?.toString()),
                 Pair(PrefKeys.USER_REFRESH_TOKEN, update.refreshToken),
                 Pair(PrefKeys.USER_NICK_NAME, update.nickname),
                 Pair(PrefKeys.USER_PROFILE_IMG, update.profileImageUrl),
@@ -88,8 +93,8 @@ class SessionLocalDataSource @Inject constructor(
         accessTokenProvider.update(accessToken, revision.value)
     }
 
-    suspend fun clear() = mutationLock.withLock {
-        securePreferences.clear()
+    suspend fun clear(keepProvider: Boolean) = mutationLock.withLock {
+        securePreferences.clear(keepProvider)
         accessTokenProvider.update(null, revision.value + 1)
         revision.value++
     }

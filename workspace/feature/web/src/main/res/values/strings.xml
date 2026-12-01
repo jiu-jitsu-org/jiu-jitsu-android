@@ -18,4 +18,6 @@
     <string name="web_share">공유하기</string>
     <string name="web_external_unavailable">이 링크를 열 수 있는 앱이 없어요.</string>
     <string name="web_unread_notifications">새 알림 있음</string>
+    <string name="web_document_error">잠시 문제가 생겼어요</string>
+    <string name="web_document_retry">재시도</string>
 </resources>

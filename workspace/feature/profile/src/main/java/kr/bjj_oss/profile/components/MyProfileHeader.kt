@@ -113,7 +113,7 @@ internal fun MyProfileHeader(
                     }
                 }
             }
-            if (showSettings) HeaderIcon(R.drawable.profile_settings, R.string.profile_settings, 22.dp, foreground, true, onSettings)
+            if (showSettings) HeaderIcon(R.drawable.settings_my_gear, R.string.profile_settings, 22.dp, foreground, true, onSettings)
         }
     }
 }

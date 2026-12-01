@@ -43,7 +43,13 @@ internal class PushRegistrationManager(
             return@withLock AppResult.Success(Unit)
         }
         try {
-            val token = client.token()
+            val token = try {
+                client.token().takeIf(String::isNotBlank)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            } ?: storage.cachedToken().orEmpty()
             if (token.isBlank()) return@withLock retryableFailure()
             storage.cacheToken(token)
             if (registered == (session.revision to token)) return@withLock AppResult.Success(Unit)
@@ -69,12 +75,12 @@ internal class PushRegistrationManager(
      * 기록하므로 중간에 프로세스가 종료되어도 폐기할 토큰을 신규 계정에 재등록하지 않는다.
      * 호출자 UI가 사라져도 자격정보 정리는 완료하며, 서버 실패는 로컬 로그아웃을 막지 않는다.
      */
-    suspend fun changeSession(discard: suspend () -> Boolean, change: suspend () -> Unit) = mutex.withLock {
+    suspend fun changeSession(discard: suspend () -> Boolean, logoutOnServer: Boolean = true, change: suspend () -> Unit) = mutex.withLock {
         withContext(NonCancellable) {
             // 폐기 필요 여부도 잠금 안에서 읽어 동시에 완료된 두 로그인 간의 경쟁을 막는다.
             if (discard()) {
                 storage.setPendingDeletion(true)
-                try { logout(snapshot(), storage.cachedToken()) } catch (_: Exception) { /* 로컬 정리 우선 */ }
+                if (logoutOnServer) try { logout(snapshot(), storage.cachedToken()) } catch (_: Exception) { /* 로컬 정리 우선 */ }
                 registered = null
                 client.clearNotifications()
                 finishDeletion()

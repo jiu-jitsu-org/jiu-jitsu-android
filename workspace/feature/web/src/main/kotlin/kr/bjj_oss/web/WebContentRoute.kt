@@ -212,6 +212,7 @@ fun WebContentRoute(
         // 알림함/상세에서 돌아오면 웹·서버가 반영한 읽음 상태를 다시 조회한다.
         if (useCommunityRoot) model.unreadNoticeCnt()
     }
+    LaunchedEffect(host) { model.tokenRotations.collect(host::tokenRotated) }
     LaunchedEffect(host) { model.profileEvents.collect(host::profileChanged) }
     val imeVisible = WindowInsets.isImeVisible
     val density = LocalDensity.current

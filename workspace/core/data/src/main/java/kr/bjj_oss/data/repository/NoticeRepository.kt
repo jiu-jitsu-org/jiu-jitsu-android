@@ -1,6 +1,6 @@
 package kr.bjj_oss.data.repository
 
-import kr.bjj_oss.data.model.dto.request.UpdateNoticeSettingRequest
+import kotlinx.coroutines.flow.SharedFlow
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.NoticeSettingInfo
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +13,9 @@ interface NoticeRepository {
     fun clearUnread()
     suspend fun getNoticeUnreadCnt() : AppResult<Long?>
 
+    val settingChanges: SharedFlow<Unit>
+    fun invalidateSetting()
+
     suspend fun fetchNoticeSetting(): AppResult<NoticeSettingInfo>
-    suspend fun updateNoticeSetting(body: UpdateNoticeSettingRequest): AppResult<NoticeSettingInfo>
+    suspend fun updateNoticeSetting(setting: NoticeSettingInfo, includeCompetition: Boolean, sessionRevision: Long): AppResult<NoticeSettingInfo>
 }

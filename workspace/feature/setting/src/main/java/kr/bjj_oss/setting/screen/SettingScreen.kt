@@ -1,95 +1,66 @@
 package kr.bjj_oss.setting.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ExitToApp
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import kr.bjj_oss.setting.R
-import kr.bjj_oss.setting.components.SettingItem
+import kr.bjj_oss.setting.SettingDocument
+import kr.bjj_oss.setting.components.*
 import kr.bjj_oss.setting.model.SettingUiState
-import kr.bjj_oss.ui.theme.ColorComponents
-import kr.bjj_oss.ui.theme.ColorSemantic
 
 @Composable
 internal fun SettingScreen(
-    state: SettingUiState,
-    versionName: String,
-    onBack: () -> Unit,
-    onNotifications: () -> Unit,
-    onTerms: () -> Unit,
-    onPrivacy: () -> Unit,
-    onLogin: () -> Unit,
-    onLogout: () -> Unit,
-    onWithdrawal: () -> Unit,
-    modifier: Modifier = Modifier,
-    padding: PaddingValues = PaddingValues(),
+    state: SettingUiState, versionName: String, padding: PaddingValues, onBack: () -> Unit,
+    onNotifications: () -> Unit, onBlocked: () -> Unit, onAnalytics: () -> Unit,
+    onDocument: (SettingDocument) -> Unit, onInquiry: (() -> Unit)?, onUpdate: () -> Unit,
+    onLogin: () -> Unit, onLogout: () -> Unit, onWithdraw: () -> Unit,
 ) {
-    Column(modifier.fillMaxSize().background(ColorSemantic.Surface.BackgroundDefault).padding(padding),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.setting_back))
-            }
-            Text(stringResource(R.string.setting_title), modifier = Modifier.align(Alignment.Center).padding(vertical = 16.dp),
-                style = MaterialTheme.typography.titleMedium)
+    var confirm by rememberSaveable(state.isLoggedIn) { mutableStateOf<Int?>(null) }
+    SettingsPage(R.string.settings_title, padding, onBack) {
+        if (state.isLoggedIn == true) {
+            SettingCard { SettingItem(stringResource(R.string.settings_notification), R.drawable.settings_bell, onNotifications) }
+            SettingCard { SettingItem(stringResource(R.string.settings_blocked_users), R.drawable.settings_user_x, onBlocked) }
         }
-        Column(
-            Modifier.widthIn(max = 600.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (state.isLoggedIn == true) {
-                SettingGroup {
-                    SettingItem(stringResource(R.string.setting_notifications), Icons.Outlined.NotificationsNone, onClick = onNotifications)
+        SettingCard { SettingItem(stringResource(R.string.settings_notices), R.drawable.settings_megaphone, { onDocument(SettingDocument.Notices) }) }
+        SettingCard {
+            SettingItem(stringResource(R.string.settings_terms), R.drawable.settings_file_text, { onDocument(SettingDocument.Terms) })
+            SettingItem(stringResource(R.string.settings_privacy), R.drawable.settings_shield_check, { onDocument(SettingDocument.Privacy) })
+            SettingItem(stringResource(R.string.settings_marketing_consent), R.drawable.settings_mail_check, { onDocument(SettingDocument.Marketing) })
+            SettingItem(stringResource(R.string.settings_analytics), R.drawable.settings_chart_pie, onAnalytics)
+        }
+        if (onInquiry != null) SettingCard { SettingItem(stringResource(R.string.settings_inquiry), R.drawable.settings_headset, onInquiry) }
+        SettingCard {
+            SettingItem(stringResource(R.string.settings_version), R.drawable.settings_version) {
+                Text(versionName, style = labelStyle(12), color = colorResource(R.color.settings_secondary_text))
+                if (state.updateAvailable) SettingButton(R.string.settings_update, onUpdate)
+            }
+        }
+        if (state.isLoggedIn != null) SettingCard {
+            if (state.isLoggedIn) {
+                val provider = when (state.provider?.uppercase()) {
+                    "KAKAO" -> R.string.settings_kakao to R.drawable.settings_logo_kakao
+                    "GOOGLE" -> R.string.settings_google to R.drawable.settings_logo_google
+                    "APPLE" -> R.string.settings_apple to R.drawable.settings_logo_apple
+                    else -> null
                 }
-            }
-            SettingGroup {
-                SettingItem(stringResource(R.string.setting_terms), Icons.AutoMirrored.Outlined.ListAlt, onClick = onTerms)
-                SettingItem(stringResource(R.string.setting_privacy), Icons.AutoMirrored.Outlined.ListAlt, onClick = onPrivacy)
-            }
-            SettingGroup {
-                SettingItem(stringResource(R.string.setting_version), Icons.Outlined.Build, value = versionName)
-            }
-            if (state.isLoggedIn != null) {
-                SettingGroup {
-                    SettingItem(
-                        stringResource(if (state.isLoggedIn) R.string.setting_logout else R.string.setting_login),
-                        Icons.Outlined.LockOpen, enabled = !state.isLoggingOut,
-                        onClick = if (state.isLoggedIn) onLogout else onLogin,
-                    )
-                    if (state.isLoggedIn) {
-                        SettingItem(stringResource(R.string.setting_withdrawal), Icons.AutoMirrored.Outlined.ExitToApp,
-                            enabled = !state.isLoggingOut, onClick = onWithdrawal)
-                    }
-                }
-            }
-            if (state.isLoggingOut) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            if (state.logoutFailed) {
-                Text(stringResource(R.string.setting_logout_error), color = MaterialTheme.colorScheme.error)
-            }
+                if (provider != null) SettingItem(stringResource(R.string.settings_provider, stringResource(provider.first)), provider.second)
+                SettingItem(stringResource(R.string.settings_logout), R.drawable.settings_log_out, { confirm = R.string.settings_logout })
+                SettingItem(stringResource(R.string.settings_withdraw), R.drawable.settings_secession, { confirm = R.string.settings_withdraw })
+            } else SettingItem(stringResource(R.string.settings_login), R.drawable.settings_log_out, onLogin)
         }
     }
-}
-
-@Composable
-private fun SettingGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(18.dp), color = ColorComponents.List.Setting.Background) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), content = content)
+    if (confirm != null && !state.isLoggingOut && !state.isWithdrawing) {
+        val withdraw = confirm == R.string.settings_withdraw
+        SettingsDialog(
+            title = if (withdraw) R.string.settings_withdraw else R.string.settings_logout_question,
+            message = if (!withdraw) null else if (state.provider.equals("APPLE", true)) R.string.settings_withdraw_apple_message else R.string.settings_withdraw_message,
+            action = if (withdraw) R.string.settings_withdraw_confirm else R.string.settings_logout,
+            onAction = { confirm = null; if (withdraw) onWithdraw() else onLogout() },
+            cancel = R.string.settings_cancel, onCancel = { confirm = null }, destructive = withdraw,
+        )
     }
 }

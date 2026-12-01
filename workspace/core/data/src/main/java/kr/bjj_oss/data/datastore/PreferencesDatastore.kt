@@ -18,6 +18,8 @@ import java.util.Base64
 private val Context.appPrefs by preferencesDataStore(name = "jiu_jitsu_app_prefs")
 
 object PrefKeys {
+    val PROVIDER = stringPreferencesKey("jjp_login_provider")
+    val USER_ID = stringPreferencesKey("jjp_user_id")
     val USER_TOKEN: Preferences.Key<String> = stringPreferencesKey("jjp_user_token")
     val USER_REFRESH_TOKEN: Preferences.Key<String> = stringPreferencesKey("jjp_user_refresh_token")
     val USER_NICK_NAME: Preferences.Key<String> = stringPreferencesKey("jjp_user_nick_name")
@@ -28,9 +30,11 @@ class SecurePreferences @Inject constructor (
     @ApplicationContext private val context: Context
 ) {
 
-    suspend fun clear() {
+    suspend fun clear(keepProvider: Boolean) {
         context.appPrefs.edit { prefs ->
+            val provider = prefs[PrefKeys.PROVIDER]
             prefs.clear()
+            if (keepProvider && provider != null) prefs[PrefKeys.PROVIDER] = provider
         }
     }
 

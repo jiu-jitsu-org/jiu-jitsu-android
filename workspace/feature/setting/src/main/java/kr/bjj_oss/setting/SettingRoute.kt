@@ -1,48 +1,68 @@
 package kr.bjj_oss.setting
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
+import android.content.*
 import android.net.Uri
-import android.widget.Toast
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kr.bjj_oss.setting.screen.SettingScreen
 import kr.bjj_oss.setting.viewmodel.SettingViewModel
 
-/** Connects session state and app navigation to the stateless settings UI. */
 @Composable
 fun SettingRoute(
-    versionName: String,
-    onBack: () -> Unit,
-    onLogin: () -> Unit,
-    onNotifications: () -> Unit,
-    modifier: Modifier = Modifier,
+    versionName: String, versionCode: Int, supportAddress: String?, model: SettingViewModel,
+    onBack: () -> Unit, onLogin: () -> Unit, onNotifications: () -> Unit, onBlocked: () -> Unit,
+    onAnalytics: () -> Unit, onDocument: (SettingDocument) -> Unit, onUpdate: () -> Unit,
     padding: PaddingValues = PaddingValues(),
 ) {
-    val model: SettingViewModel = hiltViewModel()
     val state by model.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val openPage: (String) -> Unit = { url ->
-        // TODO: Replace the temporary browser destinations with the finalized detail-page flow.
-        // Do not attach session tokens or personal data to these placeholder URLs.
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, R.string.setting_page_unavailable, Toast.LENGTH_SHORT).show()
+    var openingMail by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { openingMail = false }
+    LifecycleResumeEffect(model, versionName) {
+        model.entered(versionName)
+        onPauseOrDispose {}
+    }
+    val inquiry: (() -> Unit)? = supportAddress?.takeIf(String::isNotBlank)?.let { address ->
+        {
+            if (!openingMail) {
+                val body = buildString {
+                    append("\n\n\n-----\n")
+                    append(context.getString(R.string.settings_mail_info, versionName, versionCode, Build.VERSION.RELEASE, Build.MODEL.ifBlank { "unknown" }))
+                    if (state.isLoggedIn == true) state.userId?.let { append("\n" + context.getString(R.string.settings_mail_member, it)) }
+                    state.lastError?.let { (code, timestamp) ->
+                        val time = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.KOREA).format(Date(timestamp))
+                        append("\n" + context.getString(R.string.settings_mail_error, code, time))
+                    }
+                }
+                val subject = context.getString(R.string.settings_inquiry_subject)
+                val uri = Uri.parse("mailto:" + Uri.encode(address, "@") + "?subject=" + Uri.encode(subject) + "&body=" + Uri.encode(body))
+                val result = try {
+                    openingMail = true
+                    launcher.launch(Intent(Intent.ACTION_SENDTO, uri).putExtra(Intent.EXTRA_EMAIL, arrayOf(address))
+                        .putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, body))
+                    "opened"
+                } catch (_: ActivityNotFoundException) {
+                    openingMail = false
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", address))
+                    model.notify(R.string.settings_inquiry_copied)
+                    "copied"
+                }
+                model.analytics.record("support_contact", mapOf("from" to "settings", "result" to result))
+            }
         }
     }
-    SettingScreen(
-        state = state, versionName = versionName, onBack = onBack,
-        onNotifications = { if (state.isLoggedIn == true) onNotifications() },
-        onTerms = { openPage(SettingUrls.TERMS) },
-        onPrivacy = { openPage(SettingUrls.PRIVACY) },
-        onLogin = onLogin, onLogout = model::logout,
-        onWithdrawal = { if (state.isLoggedIn == true) openPage(SettingUrls.WITHDRAWAL) },
-        modifier = modifier, padding = padding,
-    )
+    SettingScreen(state, versionName, padding, onBack,
+        { if (model.uiState.value.isLoggedIn == true) onNotifications() },
+        { if (model.uiState.value.isLoggedIn == true) onBlocked() },
+        onAnalytics, onDocument, inquiry, onUpdate, onLogin, model::logout, model::withdraw)
 }

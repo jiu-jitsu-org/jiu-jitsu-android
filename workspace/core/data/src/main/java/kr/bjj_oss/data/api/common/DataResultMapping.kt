@@ -26,13 +26,14 @@ internal inline fun <T, R> ApiResult<T>.toAppResult(
  * would therefore turn an error into a misleading empty success value.
  */
 internal inline fun <T, R> ApiResult<ApiResponse<T>>.mapEnvelope(
+    requireSuccessCode: Boolean = true,
     transform: (T) -> R,
 ): AppResult<R> = when (this) {
     is ApiResult.Failure -> AppResult.Failure(error.toAppError())
     is ApiResult.Success -> {
         val response = data
         val payload = response.data
-        if (response.success == true && response.code == DtoCommonCode.OK_CODE && payload != null) {
+        if (response.success == true && (!requireSuccessCode || response.code == DtoCommonCode.OK_CODE) && payload != null) {
             AppResult.Success(transform(payload))
         } else {
             AppResult.Failure(

@@ -112,29 +112,10 @@ A user-facing change is complete only when its acceptance criteria are met and t
 
 ## Settings
 
-- Settings opens from the MY header action and groups notifications, legal links, app version, and account actions. It is a detail destination; the floating dock is hidden.
-- Notifications and withdrawal are visible only for an authenticated session. The account action
-  reads Login for guests and Logout for signed-in users.
-- Login opens the existing native login flow. Logout uses the shared session boundary to attempt server logout,
-  discard the SDK FCM token, remove posted app notifications, and clear the local session/profile.
-  Failed SDK deletion remains pending for a later retry; server failures do not prevent local logout.
-- Version information displays the installed build's version name.
-- Signed-in users open a native notification screen from Settings. It has its own back-stack entry;
-  toolbar and system Back return to the retained Settings entry. Bottom tabs are hidden on this detail.
-- The notification screen shows account/security, service, community, and marketing switches, with
-  design defaults on/on/on/off. Toggles are UI-only and survive recreation of the current entry;
-  leaving and reopening starts with defaults. No notification delivery, consent, server, or persistent
-  preference is changed. Connecting real preference storage is a separate follow-up.
-- Service terms, privacy policy, and withdrawal still open temporary `example.com` browser URLs.
-  These flows must be replaced before release; account deletion is not implemented.
+MY opens a native settings detail. Guests can read notices and policies, contact support, manage device-local analytics, check the installed version and open the login modal. Signed-in accounts also have notification preferences, blocked users, logout and withdrawal. The current provider appears when saved with the session.
 
-Settings verification (2026-09-08): debug app build and architecture boundary scan passed; four
-session-state/logout unit tests and fourteen adaptive screenshot cases passed. Emulator checks
-confirmed signed-in rows, logout switching to guest rows, and guest login opening the native login
-screen. Temporary detail pages and real account deletion remain outside this verification.
+Public documents have a separate WebView with retry and close. Blocked users use the authenticated community subview. Notification edits load from the server, debounce for 300 ms and finish after leaving the screen. OS delivery permission is independent. A confirmed competition alert opt-in can prompt for device notifications. Analytics preferences are restored at startup and gate both native and bridged events.
 
-Native notification screen verification (2026-09-10): setting compilation and unit tests,
-`:app:assembleDebug`, and the architecture boundary scan passed. Emulator UI-hierarchy checks
-confirmed signed-in Settings → Notifications, hidden bottom tabs, on/on/on/off defaults, marketing
-switch interaction, and both system and toolbar Back returning to Settings. No screenshots were
-captured; guest visibility retains the existing session check.
+Android supports withdrawal with a bodyless DELETE for its supported login providers. Apple reauthentication is unavailable in the Android login implementation. An identified Apple account receives an explanation and no DELETE is sent.
+
+See the [settings acceptance scenarios](../../../settings/README.md) and [API contract](../../../settings/API.md). Runtime and visual acceptance on device are pending.

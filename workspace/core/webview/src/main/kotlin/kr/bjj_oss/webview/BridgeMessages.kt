@@ -6,6 +6,8 @@ import kotlinx.serialization.json.*
 sealed interface WebMessage {
     data object Ready : WebMessage
     data class Login(val prompt: Boolean, val reason: String?) : WebMessage
+    data object CompetitionAlertsEnabled : WebMessage
+    data class Analytics(val name: String, val parameters: Map<String, String>) : WebMessage
     data object Logout : WebMessage
     data object Refresh : WebMessage
     data class Open(val url: String, val title: String?, val presentation: String) : WebMessage
@@ -74,6 +76,8 @@ object BridgeCodec {
         val p = obj["payload"]?.jsonObject ?: JsonObject(emptyMap())
         // 디코더는 순수 계약 처리다. 토큰/개인정보가 들어올 수 있는 payload를 로그로 남기지 않는다.
         when (type) {
+            "COMPETITION_ALERTS_ENABLED" -> WebMessage.CompetitionAlertsEnabled
+            "ANALYTICS_EVENT" -> decodeAnalytics(p)
             "WEBVIEW_READY" -> WebMessage.Ready
             "AUTH_LOGIN_PROMPT", "AUTH_LOGIN_MODAL" -> WebMessage.Login(type == "AUTH_LOGIN_PROMPT", p.optionalString("reason"))
             "AUTH_LOGOUT_REQUEST" -> WebMessage.Logout
@@ -102,6 +106,32 @@ object BridgeCodec {
             else -> null
         }
     }.getOrElse { rejectedDialog(raw) }
+
+    private val webEvents = setOf(
+        "screen_view", "login_prompt_view", "select_content", "list_load_more", "post_write_start", "photo_attach",
+        "post_write_cancel", "post_create", "post_edit", "post_delete", "comment_create", "comment_delete",
+        "comment_sort_change", "link_open", "competition_filter_apply", "competition_view_change", "banner_view",
+        "banner_click", "competition_interest", "competition_link_click", "competition_story_more",
+        "feed_competition_filter", "competition_info_report", "notification_read_all", "content_alert_toggle",
+        "share", "open_app_click", "content_like", "content_save", "content_hide", "report_submit", "user_block",
+        "balance_vote", "belt_update", "belt_prompt", "error_shown", "web_vital", "ui_click", "category_select",
+        "search", "feature_interest",
+    )
+    private val analyticsKeys = setOf("from", "result", "action", "state", "section", "screen_name", "content_type",
+        "category", "type", "view", "page", "method", "load_ms", "metric_value", "metric_name")
+    private fun decodeAnalytics(payload: JsonObject): WebMessage.Analytics? {
+        val name = payload.requiredString("name")
+        if (name !in webEvents) return null
+        val params = payload["params"]?.jsonObject.orEmpty()
+        if (params.size > 24) return null
+        val values = mutableMapOf<String, String>()
+        for ((key, raw) in params) {
+            val value = raw as? JsonPrimitive ?: return null
+            if (!value.isString && value.longOrNull == null) return null
+            if (key in analyticsKeys && value.content.matches(Regex("[a-zA-Z0-9_-]{1,100}"))) values[key] = value.content
+        }
+        return WebMessage.Analytics(name, values)
+    }
 
     private fun rejectedDialog(raw: String): WebMessage? = runCatching {
         if (raw.length > 65536) return null

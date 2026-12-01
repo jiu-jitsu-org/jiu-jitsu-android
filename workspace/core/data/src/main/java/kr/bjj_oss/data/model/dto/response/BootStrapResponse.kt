@@ -22,7 +22,7 @@ data class BootStrapResponseData(
 data class AppVersionInfoResponse(
     val minVersion: String,
     val nowVersion: String,
-    val needForceUpdate: Boolean,
+    val needForceUpdate: Boolean = false,
 )
 
 internal fun BootStrapResponseData.toInfo(): BootStrapInfo =

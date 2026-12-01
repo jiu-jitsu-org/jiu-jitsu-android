@@ -93,7 +93,8 @@ object RepositoryModule {
         communityRepository: CommunityRepository,
         push: PushRegistrationCoordinator,
         notices: NoticeRepository,
-    ): SessionRepository = SessionRepositoryImpl(localDataSource, refreshCoordinator, communityRepository, push, notices)
+        users: UserService,
+    ): SessionRepository = SessionRepositoryImpl(localDataSource, refreshCoordinator, communityRepository, push, notices, users)
 
     @Provides
     @Singleton

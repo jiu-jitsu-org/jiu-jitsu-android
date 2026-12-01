@@ -43,12 +43,19 @@ class NoticeRepositoryImpl @Inject constructor(
     /** 세션 변경 때 이전 계정의 점이 새 계정에 잠시 보이지 않게 즉시 비운다. */
     override fun clearUnread() { unread.value = false; invalidateUnread() }
 
+    private val changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val settingChanges = changes
+    override fun invalidateSetting() { changes.tryEmit(Unit) }
+
     override suspend fun fetchNoticeSetting(): AppResult<NoticeSettingInfo> =
         safeApiCall { noticeService.fetchNoticeSetting() }
-            .mapEnvelope { response -> response.toInfo() }
+            .mapEnvelope(requireSuccessCode = false) { response -> response.toInfo() }
 
-    override suspend fun updateNoticeSetting(body: UpdateNoticeSettingRequest): AppResult<NoticeSettingInfo> =
-        safeApiCall { noticeService.updateNoticeSetting(body) }
-            .mapEnvelope { response -> response.toInfo() }
+    override suspend fun updateNoticeSetting(setting: NoticeSettingInfo, includeCompetition: Boolean, sessionRevision: Long): AppResult<NoticeSettingInfo> =
+        safeApiCall { noticeService.updateNoticeSetting(UpdateNoticeSettingRequest(
+            setting.securityEnabled, setting.serviceEnabled, setting.communityEnabled, setting.marketingEnabled,
+            competitionEnabled = setting.competitionEnabled.takeIf { includeCompetition },
+        ), kr.bjj_oss.data.session.SessionRequestRevision(sessionRevision)) }
+            .mapEnvelope(requireSuccessCode = false) { response -> response.toInfo() }
 
 }

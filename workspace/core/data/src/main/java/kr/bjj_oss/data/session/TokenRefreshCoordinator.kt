@@ -8,6 +8,11 @@ import kr.bjj_oss.model.AppError
 import kr.bjj_oss.model.AppErrorKind
 import kr.bjj_oss.model.AppResult
 import com.squareup.moshi.Moshi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -29,11 +34,24 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
     private val responseAdapter = moshi.adapter(SnsLoginResponse::class.java)
     private val url = BuildConfig.OSS_BASE_URL.toHttpUrl().newBuilder()
         .addPathSegments(NetworkConfig.Authentication.REFRESH).build()
-    private val gate = RefreshGate(store::tokenSnapshot, ::fetch, store::updateTokensIfCurrent)
+    private val invalidSessions = Channel<Long>(Channel.CONFLATED)
+    internal val expirations = invalidSessions.receiveAsFlow()
+    private val rotations = MutableSharedFlow<Long>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    internal val tokenRotations = rotations.asSharedFlow()
+    private val gate = RefreshGate(store::tokenSnapshot, ::fetch) { before, access, refresh ->
+        store.updateTokensIfCurrent(before, access, refresh).also { updated ->
+            if (updated) rotations.tryEmit(before.revision)
+        }
+    }
 
     val revision get() = store.revision.value
-    suspend fun refresh(expiredAccessToken: String?, expectedRevision: Long = revision): AppResult<String> =
-        gate.refresh(expiredAccessToken, expectedRevision)
+    suspend fun refresh(expiredAccessToken: String?, expectedRevision: Long = revision): AppResult<String> {
+        val result = gate.refresh(expiredAccessToken, expectedRevision)
+        if (result is AppResult.Failure && result.error.serverCode in setOf("A0002", "A0003", "A0009", "U0002")) {
+            invalidSessions.trySend(expectedRevision)
+        }
+        return result
+    }
 
     private suspend fun fetch(refreshToken: String): AppResult<Pair<String, String>> = withContext(Dispatchers.IO) {
         try {
@@ -44,7 +62,7 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
                 val envelope = response.body?.string()?.let { responseAdapter.fromJson(it) }
                 val data = envelope?.data
                 if (!response.isSuccessful || envelope?.success != true || data?.accessToken.isNullOrBlank() || data?.refreshToken.isNullOrBlank()) {
-                    AppResult.Failure(AppError(AppErrorKind.SERVER))
+                    AppResult.Failure(AppError(AppErrorKind.SERVER, httpCode = response.code, serverCode = envelope?.code))
                 } else AppResult.Success(requireNotNull(data?.accessToken) to requireNotNull(data?.refreshToken))
             }
         } catch (_: IOException) {

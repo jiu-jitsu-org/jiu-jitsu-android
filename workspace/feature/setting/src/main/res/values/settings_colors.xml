@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <color name="settings_background">#EDEFEF</color>
+    <color name="settings_card">#FAFAFA</color>
+    <color name="settings_pressed">#D7D8D9</color>
+    <color name="settings_primary_text">#292A2E</color>
+    <color name="settings_secondary_text">#70737C</color>
+    <color name="settings_skeleton">#E6E7E8</color>
+    <color name="settings_banner">#E6F5FF</color>
+    <color name="settings_accent">#0091FF</color>
+    <color name="settings_accent_pressed">#007BE0</color>
+    <color name="settings_on_accent">#FAFAFA</color>
+    <color name="settings_toast_error">#FF1D0D</color>
+    <color name="settings_toast_background">#292A2E</color>
+    <color name="settings_toast_info">#CECFD1</color>
+    <color name="settings_toast_action">#5CB8FF</color>
+    <color name="settings_dim">#66000000</color>
+    <color name="settings_destructive">#E52012</color>
+</resources>

@@ -19,6 +19,7 @@ public interface NoticeService {
     @POST(NetworkConfig.Notice.NOTICE_SETTING)
     suspend fun updateNoticeSetting(
         @Body body: UpdateNoticeSettingRequest,
+        @retrofit2.http.Tag revision: kr.bjj_oss.data.session.SessionRequestRevision,
     ): FetchNoticeSettingResponse
 
 }

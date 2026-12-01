@@ -5,5 +5,6 @@ import kr.bjj_oss.model.BootStrapInfo
 
 /** Source of the configuration required to make the application's startup decision. */
 interface BootStrapRepository {
+    val cachedInfo: BootStrapInfo?
     suspend fun getBootStrapInfo(): AppResult<BootStrapInfo>
 }

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -35,24 +36,30 @@ fun ServiceTermsContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
     // URL 분기는 화면에서 타입으로 처리한다. 문자열 코드나 feature:login의 UI 모델에 의존하지 않는다.
     val initialUrl = remember(type, origin, privacyPolicyUrl, marketingPolicyUrl, debuggingEnabled) {
         when (type) {
-            AgreementPolicyType.Service -> origin + privacyPolicyUrl.trim().takeIf { it.isNotEmpty() }
-            AgreementPolicyType.Privacy -> origin + privacyPolicyUrl.trim().takeIf { it.isNotEmpty() }
-            AgreementPolicyType.Marketing -> origin + marketingPolicyUrl.trim().takeIf { it.isNotEmpty() }
+            AgreementPolicyType.Service -> origin.trimEnd('/') + "/policies/terms-of-service"
+            AgreementPolicyType.Privacy -> privacyPolicyUrl.trim().takeIf { it.isNotEmpty() }?.let { origin.trimEnd('/') + it }
+            AgreementPolicyType.Marketing -> marketingPolicyUrl.trim().takeIf { it.isNotEmpty() }?.let { origin.trimEnd('/') + it }
         }
     }
+    PublicDocumentContent(initialUrl, debuggingEnabled, onClose, modifier)
+}
+
+@Composable
+fun PublicDocumentContent(initialUrl: String?, debuggingEnabled: Boolean, onClose: () -> Unit,
+                          modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
     // 정책 URL은 커뮤니티와 다른 origin일 수 있다. 설정된 문서 경로만 허용하는 전용 정책을 사용한다.
     val policy = remember(initialUrl, debuggingEnabled) {
         initialUrl?.let { runCatching { WebUrlPolicy.forDocument(it, debuggingEnabled) }.getOrNull() }
     }
     var retry by remember { mutableIntStateOf(0) }
     var buttonHeight by remember { mutableIntStateOf(0) }
-    val buttonGap = 16.dp
-    val contentInset = buttonHeight + with(density) { (buttonGap * 2).roundToPx() }
+    val buttonGap = 24.dp
+    val contentInset = maxOf(buttonHeight, with(density) { 56.dp.roundToPx() }) + with(density) { buttonGap.roundToPx() }
     // 가입 임시 토큰을 웹에 전달하거나 기존 커뮤니티의 세션 준비/스택을 변경하지 않는다.
     val page = remember(context, policy, initialUrl, retry) {
         policy?.let {
@@ -70,14 +77,26 @@ fun ServiceTermsContent(
             )
         }
     }
-    DisposableEffect(page) { onDispose { page?.destroy() } }
+    var compact by remember(page) { mutableStateOf(false) }
+    DisposableEffect(page, density) {
+        var anchor = 0f
+        page?.reportRootScroll { offset, _, _ ->
+            val y = offset / density.density
+            if (y <= 2 || kotlin.math.abs(y - anchor) > 4) {
+                compact = y > 2 && y > anchor
+                anchor = y
+            }
+        }
+        onDispose { page?.destroy() }
+    }
     SideEffect { page?.setBottomContentInset(contentInset) }
 
     Surface(modifier.fillMaxSize(), color = Color.White) {
         Box(Modifier.fillMaxSize()) {
             if (page != null) {
-                WebPageView(page, visible = true, modifier = Modifier.fillMaxSize())
+                key(page) { WebPageView(page, visible = true, modifier = Modifier.fillMaxSize()) }
             }
+            if (page?.loading == true || page?.failed == true) Spacer(Modifier.fillMaxSize().background(Color.White))
             if (page?.loading == true) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             }
@@ -86,9 +105,9 @@ fun ServiceTermsContent(
                     Modifier.align(Alignment.Center).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(stringResource(if (page == null) R.string.web_configuration_missing else R.string.web_load_failed))
+                    Text(stringResource(if (page == null) R.string.web_configuration_missing else R.string.web_document_error))
                     if (page != null) {
-                        Button(onClick = { retry++ }) { Text(stringResource(R.string.web_retry)) }
+                        Button(onClick = { retry++ }) { Text(stringResource(R.string.web_document_retry)) }
                     }
                 }
             }
@@ -97,18 +116,21 @@ fun ServiceTermsContent(
                 onClick = onClose,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = buttonGap)
-                    .heightIn(min = 56.dp)
+                    .then(if (compact) Modifier.size(44.dp) else Modifier.heightIn(min = 56.dp))
                     .onSizeChanged { buttonHeight = it.height },
-                shape = RoundedCornerShape(20.dp),
+                contentPadding = if (compact) PaddingValues(0.dp) else ButtonDefaults.ContentPadding,
+                shape = RoundedCornerShape(if (compact) 22.dp else 20.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = ColorComponents.Button.Filled.DefaultBg,
                     contentColor = ColorComponents.Button.Filled.DefaultText,
                 ),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
             ) {
-                Text(stringResource(R.string.web_close))
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.Default.Close, contentDescription = null)
+                if (!compact) {
+                    Text(stringResource(R.string.web_close))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Icon(Icons.Default.Close, contentDescription = if (compact) stringResource(R.string.web_close) else null)
             }
         }
     }

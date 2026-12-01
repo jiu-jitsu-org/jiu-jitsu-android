@@ -21,7 +21,7 @@ The data layer is the source of truth for application data. UI events flow downw
 | `:feature:nickname` | Nickname validation, duplication check, signup completion |
 | `:feature:profile` | Community-profile display and editing |
 | `:feature:competition` | Competition tab navigation destination. The app hosts its content in the shared WebView. |
-| `:feature:setting` | Settings and native notification UI, observed session state, local logout, and temporary legal/account links |
+| `:feature:setting` | Settings, notification drafts and device permission UI, analytics consent, version display and account actions |
 | `build-logic` | Shared Gradle convention plugins |
 
 Current module declarations are in [`settings.gradle.kts`](../../settings.gradle.kts).

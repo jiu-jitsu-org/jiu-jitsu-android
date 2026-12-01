@@ -151,3 +151,10 @@ registration through a single coordinator. No data-to-app dependency was added.
 
 The full lifetime, current Android differences, and pending server agreements are in
 [Android FCM](../development/fcm.md).
+
+## MY settings
+
+- Settings shares the process-local six-hour bootstrap cache with splash. Public documents use the configured web origin. Support email and Play Store URL accept build overrides.
+- Authenticated notice GET/POST require the four original booleans. Only an explicitly edited competition preference travels on POST. Its missing/null response value defaults to false. A serialized writer above the settings navigation entries keeps the draft scoped to its session revision.
+- Login saves provider and user ID with the encrypted session. Logout retains the recent provider hint. Successful withdrawal (including U0004) clears it. A rejected or failed withdrawal keeps the session.
+- The device-local analytics preference is independent of sign-in. The app applies it to Firebase on startup and filters both native and bridged events in one analytics repository.

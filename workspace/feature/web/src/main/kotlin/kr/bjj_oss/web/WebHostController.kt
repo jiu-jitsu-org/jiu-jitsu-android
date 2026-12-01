@@ -54,6 +54,7 @@ internal class WebHostController(
     private var nativeLoginTarget: ReplyTarget? = null
     private val lastTokens = mutableMapOf<String, String?>()
     private val refreshing = mutableSetOf<String>()
+    private var preparedRevision: Long? = null
     private var token: String? = null
     private var disposed = false
     private var initialSubviewClosed = false
@@ -74,6 +75,7 @@ internal class WebHostController(
             preparing = false
             when (result) {
                 is AppResult.Success -> {
+                    preparedRevision = revision
                     token = result.data
                     if (entries.isEmpty()) {
                         open(rootUrl)
@@ -85,9 +87,25 @@ internal class WebHostController(
         }
     }
 
+    suspend fun tokenRotated(revision: Long) {
+        val access = model.token() ?: return
+        if (disposed || revision != preparedRevision || revision != model.revision()) return
+        token = access
+        for (entry in entries) {
+            val page = entry.page
+            val target = ReplyTarget(page, page.document.generation)
+            if (target.key in lastTokens && lastTokens[target.key] != access && target.key !in refreshing) {
+                sendAuth(target, access)
+            }
+        }
+    }
+
     fun sessionChanged(newAccessToken: String?) {
         // An anonymous web-initiated login must keep requireAuth's pending action alive.
         if (loginVisible && token == null && !newAccessToken.isNullOrBlank()) return
+        if (newAccessToken.isNullOrBlank() && token != null) {
+            entries.forEach { it.page.send(it.page.document.generation, NativeMessage.logout) }
+        }
         resetPages()
         prepare()
     }
@@ -203,6 +221,8 @@ internal class WebHostController(
             }
         }
         when (message) {
+            WebMessage.CompetitionAlertsEnabled -> model.competitionAlertsEnabled()
+            is WebMessage.Analytics -> if (active && page == top) model.recordWebEvent(message.name, message.parameters)
             WebMessage.Ready -> if (target.key !in refreshing && target.key !in lastTokens) {
                 scope.launch {
                     val epoch = model.revision()
@@ -384,6 +404,7 @@ internal class WebHostController(
         rootPath = rootUrl.removePrefix(policy.origin)
         old.forEach { it.page.destroy() }
         token = null
+        preparedRevision = null
     }
 
     fun destroy() {

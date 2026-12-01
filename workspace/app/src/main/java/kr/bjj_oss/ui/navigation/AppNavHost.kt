@@ -29,7 +29,17 @@ import kr.bjj_oss.profile.screen.ModifyProfileScreen
 import kr.bjj_oss.profile.screen.ModifyCompetitionScreen
 import kr.bjj_oss.profile.screen.ModifyMyStyleScreen
 import kr.bjj_oss.BuildConfig
-import kr.bjj_oss.setting.SettingRoute
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.bjj_oss.setting.*
+import kr.bjj_oss.setting.viewmodel.NotificationViewModel
+import kr.bjj_oss.setting.viewmodel.SettingViewModel
+import kr.bjj_oss.push.PushSyncWorker
+import kr.bjj_oss.web.PublicDocumentContent
+import kr.bjj_oss.webview.WebUrlPolicy
 import kr.bjj_oss.setting.NotificationRoute
 import kr.bjj_oss.setting.NotificationDestination
 import kr.bjj_oss.web.WebContentRoute
@@ -56,7 +66,32 @@ fun AppNavHost(
     onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
     pendingPush: String? = null,
     onPushConsumed: (String) -> Unit = {},
+    settingsFeedbackPadding: PaddingValues = padding,
 ) {
+    val context = LocalContext.current
+    val account: SettingViewModel = hiltViewModel()
+    val notifications: NotificationViewModel = hiltViewModel()
+    SettingsHost(account, notifications, settingsFeedbackPadding, onGuestHome = {
+        nav.navigate(HomeScreen) { popUpTo(HomeScreen); launchSingleTop = true }
+    }, onDeviceGranted = { PushSyncWorker.enqueue(context) }) { allowed, enable ->
+        AppNavigationGraph(nav, modifier, padding, onStartupAuthenticated, onProfileHeaderAppearanceChanged,
+            pendingPush, account, notifications, allowed, enable)
+    }
+}
+
+@Composable
+private fun AppNavigationGraph(
+    nav: NavHostController, modifier: Modifier, padding: PaddingValues,
+    onStartupAuthenticated: () -> Unit, onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
+    pendingPush: String?, account: SettingViewModel, notifications: NotificationViewModel,
+    allowed: Boolean?, enable: () -> Unit,
+) {
+    val context = LocalContext.current
+    val origin = BuildConfig.OSS_WEB_ORIGIN.trimEnd('/')
+    val webPolicy = androidx.compose.runtime.remember(origin) { runCatching { WebUrlPolicy(origin, BuildConfig.DEBUG) }.getOrNull() }
+    val openDocument: (SettingDocument) -> Unit = { document ->
+        if (webPolicy != null) nav.navigate(DocumentDestination(document)) { launchSingleTop = true }
+    }
     NavHost(
         navController = nav,
         startDestination = SplashScreen,
@@ -109,22 +144,56 @@ fun AppNavHost(
             composable<SettingScreen> {
                 // 기존 설정 목적지를 설정 feature의 화면 진입점에 연결한다.
                 SettingRoute(
-                    versionName = BuildConfig.VERSION_NAME,
+                    versionName = BuildConfig.VERSION_NAME, versionCode = BuildConfig.VERSION_CODE,
+                    supportAddress = BuildConfig.SETTINGS_SUPPORT_EMAIL, model = account,
                     onBack = { nav.popBackStack() },
-                    onLogin = { nav.navigate(LoginGraph) { launchSingleTop = true } },
+                    onLogin = { nav.navigate(SettingsLoginDestination) { launchSingleTop = true } },
+                    onDocument = openDocument,
+                    onAnalytics = { nav.navigate(AnalyticsDestination) { launchSingleTop = true } },
+                    onBlocked = {
+                        if (webPolicy?.resolveScreenPath("/community/blocked-users") != null)
+                            nav.navigate(BlockedUsersDestination) { launchSingleTop = true }
+                    },
+                    onUpdate = {
+                        val url = BuildConfig.SETTINGS_STORE_URL
+                        if (url.isNotBlank()) try {
+                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                        } catch (_: android.content.ActivityNotFoundException) { }
+                    },
                     onNotifications = { nav.navigate(NotificationDestination) { launchSingleTop = true } },
-                    modifier = Modifier.fillMaxSize(),
                     padding = padding,
                 )
             }
         }
         // A detail destination outside HomeGraph hides the bottom tabs and preserves Settings below it.
-        composable<NotificationDestination> {
-            NotificationRoute(
-                onBack = { nav.popBackStack() },
-                modifier = Modifier.fillMaxSize(),
-                padding = padding,
-            )
+        composable<NotificationDestination> { entry ->
+            MemberSettingsDetail(account, onGuest = { if (nav.currentBackStackEntry === entry) nav.popBackStack() }) {
+                NotificationRoute(
+                    model = notifications, allowed = allowed, onEnable = enable,
+                    onBack = { nav.popBackStack() }, padding = padding,
+                )
+            }
+        }
+        composable<AnalyticsDestination> {
+            AnalyticsRoute(account, { openDocument(SettingDocument.Privacy) }, { nav.popBackStack() }, padding)
+        }
+        composable<DocumentDestination> { entry ->
+            val document = entry.toRoute<DocumentDestination>().document
+            PublicDocumentContent(origin + document.path, BuildConfig.DEBUG,
+                onClose = { if (nav.currentBackStackEntry === entry) nav.popBackStack() },
+                modifier = Modifier.fillMaxSize().padding(padding))
+        }
+        dialog<SettingsLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
+            WebLoginFlow(PaddingValues()) { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
+        }
+        composable<BlockedUsersDestination> { entry ->
+            MemberSettingsDetail(account, onGuest = { if (nav.currentBackStackEntry === entry) nav.popBackStack() }) {
+                WebContentRoute(padding = padding, initialPath = "/community/blocked-users", onFullscreenChanged = {},
+                loginContent = { done -> WebLoginFlow(padding, done) },
+                active = nav.currentBackStackEntryAsState().value === entry,
+                onOpenProfile = { if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(it) },
+                onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() })
+            }
         }
         // Login
         navigation<LoginGraph>(startDestination = LoginScreen) {
@@ -273,7 +342,7 @@ fun AppNavHost(
 internal fun NavHostController.openAuthorProfile(request: WebMessage.OpenUserProfile) {
     val destination = currentDestination ?: return
     val webTab = destination.hasRoute(HomeScreen::class) || destination.hasRoute(CompetitionDestination::class)
-    if (!webTab && !destination.hasRoute(ProfileCommunityDestination::class)) return
+    if (!webTab && !destination.hasRoute(ProfileCommunityDestination::class) && !destination.hasRoute(BlockedUsersDestination::class)) return
     when {
         !request.isMe -> navigate(PublicProfileDestination(request.userId))
         webTab -> navigate(ModifyProfileScreen)

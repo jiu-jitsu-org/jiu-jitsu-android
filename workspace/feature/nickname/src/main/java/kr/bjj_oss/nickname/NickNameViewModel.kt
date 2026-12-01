@@ -99,6 +99,8 @@ class NickNameViewModel @Inject constructor(
                                 refreshToken = loginInfo.refreshToken,
                                 nickname = loginInfo.userInfo?.nickname ?: inputNickName,
                                 profileImageUrl = loginInfo.userInfo?.profileImageUrl,
+                                userId = loginInfo.userInfo?.userId,
+                                provider = loginInfo.userInfo?.snsProvider,
                             ),
                         )
                         mutableValidateNickNameState.value = NickNameState.Succeed

@@ -15,6 +15,9 @@ interface SessionRepository {
     suspend fun refreshAccessToken(expiredAccessToken: String?): AppResult<String>
 
     val accessToken: Flow<String?>
+    val provider: Flow<String?>
+    val userId: Flow<String?>
+    suspend fun withdraw(): AppResult<Boolean>
     val nickname: Flow<String?>
     val profileImageUrl: Flow<String?>
 
@@ -22,5 +25,6 @@ interface SessionRepository {
     suspend fun updateSession(update: SessionUpdate)
     suspend fun updateCachedProfile(nickname: String?, profileImageUrl: String?)
     fun setTransientAccessToken(accessToken: String?)
+    suspend fun handleSessionExpirations()
     suspend fun clearSession()
 }

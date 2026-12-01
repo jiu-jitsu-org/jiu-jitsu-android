@@ -12,6 +12,7 @@ data class LoginInfo(
     val tempToken: String,
     val isNewUser: Boolean,
     val userInfo: UserInfo? = null,
+    val deactivatedWithinGrace: Boolean = false,
 )
 
 /** User identity returned as part of successful authentication. */
@@ -34,4 +35,6 @@ data class SessionUpdate(
     val refreshToken: String,
     val nickname: String? = null,
     val profileImageUrl: String? = null,
+    val provider: String? = null,
+    val userId: Int? = null,
 )

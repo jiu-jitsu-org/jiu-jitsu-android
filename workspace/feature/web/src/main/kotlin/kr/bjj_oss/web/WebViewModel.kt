@@ -19,12 +19,14 @@ class WebViewModel @Inject constructor(
     private val webSessions: WebSessionRepository,
     profileChanges: ProfileChanges,
     private val noticeRepository: NoticeRepository,
+    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
 ) : ViewModel() {
     val profileEvents = profileChanges.events
     suspend fun isLoggedIn() = sessions.isLoggedIn()
 
     val origin get() = webSessions.origin
     val debuggingEnabled get() = webSessions.debuggingEnabled
+    val tokenRotations get() = webSessions.tokenRotations
     val revisions get() = sessions.revision
     val hasUnread get() = noticeRepository.hasUnread
 
@@ -41,6 +43,9 @@ class WebViewModel @Inject constructor(
     suspend fun prepare() = webSessions.prepare()
     suspend fun refresh(token: String?) = sessions.refreshAccessToken(token)
     suspend fun logout() = sessions.clearSession()
+
+    fun competitionAlertsEnabled() = noticeRepository.invalidateSetting()
+    fun recordWebEvent(name: String, params: Map<String, String>) = analytics.record(name, params, "webview")
 
     fun unreadNoticeCnt() {
         // Route의 복귀/스택 이벤트도 위 collectLatest 경로에 합쳐 동시 GET의 응답 역전을 줄인다.

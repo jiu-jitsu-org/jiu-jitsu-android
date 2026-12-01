@@ -1,6 +1,7 @@
 package kr.bjj_oss.setting.viewmodel
 
-import kr.bjj_oss.data.repository.SessionRepository
+import kr.bjj_oss.data.repository.*
+import kr.bjj_oss.model.BootStrapInfo
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.SessionUpdate
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,7 @@ class SettingViewModelTest {
 
     @Test fun sessionChangesUpdateVisibleAccountState() = runTest(dispatcher) {
         val sessions = FakeSessions()
-        val model = SettingViewModel(sessions)
+        val model = createModel(sessions)
         assertNull(model.uiState.value.isLoggedIn)
         runCurrent()
         assertEquals(false, model.uiState.value.isLoggedIn)
@@ -34,7 +35,7 @@ class SettingViewModelTest {
 
     @Test fun logoutClearsSessionAndIgnoresRepeatedClicks() = runTest(dispatcher) {
         val sessions = FakeSessions("test-session")
-        val model = SettingViewModel(sessions)
+        val model = createModel(sessions)
         runCurrent()
         model.logout()
         model.logout()
@@ -48,7 +49,7 @@ class SettingViewModelTest {
     @Test fun failedLogoutRetainsSessionAndAllowsRetry() = runTest(dispatcher) {
         val sessions = FakeSessions("test-session")
         sessions.failClear = true
-        val model = SettingViewModel(sessions)
+        val model = createModel(sessions)
         runCurrent()
         model.logout()
         runCurrent()
@@ -64,21 +65,43 @@ class SettingViewModelTest {
 
     @Test fun guestCannotInvokeLogout() = runTest(dispatcher) {
         val sessions = FakeSessions()
-        val model = SettingViewModel(sessions)
+        val model = createModel(sessions)
         runCurrent()
         model.logout()
         runCurrent()
         assertEquals(0, sessions.clearCalls)
     }
 
+    private fun createModel(sessions: SessionRepository) = SettingViewModel(sessions,
+        object : BootStrapRepository {
+            override val cachedInfo: BootStrapInfo? = null
+            override suspend fun getBootStrapInfo(): AppResult<BootStrapInfo> = error("Unused")
+        },
+        object : AnalyticsRepository {
+            override val enabled = MutableStateFlow(true)
+            override fun setEnabled(value: Boolean) { enabled.value = value }
+            override fun record(name: String, parameters: Map<String, String>, surface: String) = Unit
+        },
+        object : WebSessionRepository {
+            override val tokenRotations = kotlinx.coroutines.flow.emptyFlow<Long>()
+            override val origin = ""
+            override val debuggingEnabled = false
+            override suspend fun prepare() = AppResult.Success(null)
+        },
+    )
+
     private class FakeSessions(token: String? = null) : SessionRepository {
         override val accessToken = MutableStateFlow(token)
         override val revision = MutableStateFlow(0L)
         override val nickname = MutableStateFlow<String?>(null)
         override val profileImageUrl = MutableStateFlow<String?>(null)
+        override val provider = MutableStateFlow<String?>(null)
+        override val userId = MutableStateFlow<String?>(null)
+        override suspend fun withdraw(): AppResult<Boolean> = error("Unused")
         var failClear = false
         var clearCalls = 0
         override suspend fun isLoggedIn() = !accessToken.value.isNullOrBlank()
+        override suspend fun handleSessionExpirations() = Unit
         override suspend fun clearSession() {
             clearCalls++
             if (failClear) error("Test persistence failure")

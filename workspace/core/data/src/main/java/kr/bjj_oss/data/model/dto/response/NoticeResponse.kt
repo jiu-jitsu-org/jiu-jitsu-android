@@ -32,17 +32,19 @@ data class FetchNoticeSettingResponse(
 
 @JsonClass(generateAdapter = true)
 data class FetchNoticeSettingData(
-    val securityEnabled: Boolean?,
-    val serviceEnabled: Boolean?,
-    val communityEnabled: Boolean?,
-    val marketingEnabled: Boolean?,
+    val securityEnabled: Boolean,
+    val serviceEnabled: Boolean,
+    val communityEnabled: Boolean,
+    val marketingEnabled: Boolean,
+    val competitionEnabled: Boolean? = null,
     val marketingAgreedAt: String?,
 )
 
-internal fun FetchNoticeSettingData?.toInfo(): NoticeSettingInfo =
+internal fun FetchNoticeSettingData.toInfo(): NoticeSettingInfo =
     NoticeSettingInfo(
-        securityEnabled = this?.securityEnabled,
-        serviceEnabled = this?.serviceEnabled,
-        communityEnabled = this?.communityEnabled,
-        marketingEnabled = this?.marketingEnabled,
+        securityEnabled = this.securityEnabled,
+        serviceEnabled = this.serviceEnabled,
+        communityEnabled = this.communityEnabled,
+        marketingEnabled = this.marketingEnabled,
+        competitionEnabled = competitionEnabled ?: false,
     )

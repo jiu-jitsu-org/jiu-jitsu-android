@@ -61,6 +61,10 @@ object NetworkModule {
     ): OkHttpClient = commonClientBuilder()
         .addInterceptor { chain ->
             val session = accessTokenProvider.snapshot()
+            val expected = chain.request().tag(SessionRequestRevision::class.java)
+            if (expected != null && (expected.value != session.revision || session.accessToken == null)) {
+                throw java.io.IOException("Session changed before request")
+            }
             val requestBuilder = chain.request().newBuilder()
                 .tag(SessionRequestRevision::class.java, SessionRequestRevision(session.revision))
             // Anonymous and pre-login calls must not send an empty `Bearer ` credential.
@@ -85,6 +89,7 @@ object NetworkModule {
     @Singleton
     fun provideMoshi(): Moshi = Moshi.Builder()
         .add(ProfileUpdateJsonAdapterFactory())
+        .add(kr.bjj_oss.data.model.dto.response.SettingsResponseAdapters())
         .addLast(KotlinJsonAdapterFactory())
         .build()
 
