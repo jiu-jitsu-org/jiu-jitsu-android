@@ -251,28 +251,16 @@ private fun AppNavigationGraph(
             NickNameScreen(modifier, padding, isMarketingAgree = false, initialNickname = args.nickname,
                 goHome = { nav.popBackStack() }, onBackClick = { nav.popBackStack() })
         }
-        dialog<CompetitionEditorDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) { entry ->
+        composable<CompetitionEditorDestination> { entry ->
             val args = entry.toRoute<CompetitionEditorDestination>()
-            val dialogView = androidx.compose.ui.platform.LocalView.current
-            androidx.compose.runtime.DisposableEffect(dialogView) {
-                val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-                window?.let {
-                    androidx.core.view.WindowCompat.getInsetsController(it, dialogView)
-                        .hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-                }
-                onDispose { }
-            }
-            CompetitionInfoScreen(Modifier, PaddingValues(), onCompleteClick = { nav.popBackStack() },
+            CompetitionInfoScreen(Modifier, padding, onCompleteClick = { nav.popBackStack() },
                 onBackClick = { nav.popBackStack() }, originalIndex = args.originalIndex, groupKey = args.groupKey,
                 onEditFinished = { operation ->
                     nav.popBackStack()
                     operationScope.launch { android.widget.Toast.makeText(context, operation(), android.widget.Toast.LENGTH_SHORT).show() }
                 }, webName = args.webName, webYear = args.webYear, webId = args.webId)
         }
-        // A full-screen floating destination retains the MY activity WebView and its nested documents.
-        dialog<PublicProfileDestination>(dialogProperties = DialogProperties(
-            usePlatformDefaultWidth = false, dismissOnClickOutside = false,
-        )) { entry ->
+        composable<PublicProfileDestination> { entry ->
             PublicProfileScreen(onBack = {
                 if (nav.currentBackStackEntry === entry) nav.popBackStack()
             })

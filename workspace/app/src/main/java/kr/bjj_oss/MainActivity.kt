@@ -87,6 +87,8 @@ import kr.bjj_oss.ui.routes.HomeScreen
 import kr.bjj_oss.ui.routes.NickNameScreen
 import kr.bjj_oss.ui.theme.JiuJitsuPjtTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kr.bjj_oss.profile.screen.CompetitionEditorDestination
+import kr.bjj_oss.profile.screen.PublicProfileDestination
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -361,6 +363,7 @@ private fun rememberEdgeBehavior(dest: NavDestination?): EdgeBehavior {
     return when {
         dest?.hasRoute(ProfileScreen::class) == true || dest?.hasRoute(ModifyProfileScreen::class) == true -> EdgeBehavior.Extend
         dest?.hasRoute(kr.bjj_oss.ui.routes.SettingScreen::class) == true -> EdgeBehavior.PadSystemBars
+        dest?.hasRoute(PublicProfileDestination::class) == true -> EdgeBehavior.Extend
         isFullScreen -> EdgeBehavior.Extend        // 상세 화면: 뒤로 배경이 보여도 OK
         isHomeTabs -> EdgeBehavior.PadStatusOnly // 탭 루트들: 상단만 보호
         else -> EdgeBehavior.PadSystemBars
