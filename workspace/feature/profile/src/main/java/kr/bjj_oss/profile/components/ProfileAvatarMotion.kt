@@ -44,20 +44,36 @@ internal class AvatarMotion(val frame: State<AvatarFrame>, val replay: () -> Uni
 
 @Composable
 internal fun rememberAvatarMotion(state: ProfileUiState, active: Boolean): AvatarMotion {
+    return rememberAvatarMotion(
+        rank = state.community?.beltRank?.name,
+        active = active,
+        autoPlay = !state.isGuest && !state.saving && state.beltPromotion == null,
+        profileLoaded = state.community != null,
+        promotionDismissals = state.promotionDismissals,
+    )
+}
+
+@Composable
+internal fun rememberAvatarMotion(
+    rank: String?,
+    active: Boolean = true,
+    autoPlay: Boolean = true,
+    profileLoaded: Boolean = true,
+    promotionDismissals: Int = 0,
+): AvatarMotion {
     val enabled by rememberBeltMotionEnabled()
     // Keep the clock outside the lazy item. A restored or resized window samples the same timeline.
     var started by rememberSaveable { mutableLongStateOf(-1L) }
     var isReplay by rememberSaveable { mutableStateOf(false) }
     var playedRank by rememberSaveable { mutableStateOf<String?>(null) }
     var seenPromotion by rememberSaveable { mutableIntStateOf(0) }
-    val rank = state.community?.beltRank?.name
-    LaunchedEffect(active, rank, state.isGuest, state.saving, state.beltPromotion, state.promotionDismissals) {
-        if (rank == null && state.community != null) playedRank = null
-        if (active && !state.isGuest && rank != null && !state.saving && state.beltPromotion == null &&
-            (rank != playedRank || seenPromotion != state.promotionDismissals)
+    LaunchedEffect(active, rank, autoPlay, profileLoaded, promotionDismissals) {
+        if (rank == null && profileLoaded) playedRank = null
+        if (active && autoPlay && rank != null &&
+            (rank != playedRank || seenPromotion != promotionDismissals)
         ) {
             playedRank = rank
-            seenPromotion = state.promotionDismissals
+            seenPromotion = promotionDismissals
             if (enabled) {
                 isReplay = false
                 started = SystemClock.uptimeMillis()

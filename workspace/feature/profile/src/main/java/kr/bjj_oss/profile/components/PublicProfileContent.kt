@@ -1,7 +1,5 @@
 package kr.bjj_oss.profile.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -15,14 +13,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import kotlinx.coroutines.launch
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.competitionGroups
@@ -44,17 +40,25 @@ internal fun PublicProfileContent(author: PublicProfile, contentTop: Dp) {
             ProfileHeaderBackground(belt, author.backgroundPattern, 61.dp, Modifier.matchParentSize())
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                val ring = remember { Animatable(1f) }
-                val scope = rememberCoroutineScope()
-                Box(Modifier.size(96.dp).clickable {
-                    scope.launch { ring.snapTo(0.9f); ring.animateTo(1f, tween(350)) }
-                }, contentAlignment = Alignment.Center) {
-                    Spacer(Modifier.fillMaxSize().graphicsLayer { scaleX = ring.value; scaleY = ring.value }
-                        .border(3.dp, foreground.copy(alpha = 0.75f), CircleShape))
-                    val fallback = painterResource(R.drawable.profile_avatar)
-                    AsyncImage(model = profile.profileImageUrl, contentDescription = stringResource(R.string.public_profile_photo, profile.nickname),
-                        modifier = Modifier.size(84.dp).clip(CircleShape), placeholder = fallback, error = fallback,
-                        fallback = fallback, contentScale = ContentScale.Crop)
+                key(author.userId) {
+                    val motion = rememberAvatarMotion(rank = belt?.name)
+                    AvatarRingFrame(belt, BELT_STRIPE_LIST.indexOf(profile.beltStripe).coerceAtLeast(0), motion) {
+                        val fallback = painterResource(R.drawable.profile_avatar)
+                        AsyncImage(
+                            model = profile.profileImageUrl,
+                            contentDescription = stringResource(R.string.public_profile_photo, profile.nickname),
+                            modifier = Modifier.size(90.dp).clip(CircleShape),
+                            placeholder = fallback, error = fallback, fallback = fallback,
+                            contentScale = ContentScale.Crop,
+                        )
+                        Spacer(Modifier.matchParentSize().clip(CircleShape).clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = stringResource(R.string.avatar_replay),
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClick = motion.replay,
+                        ))
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

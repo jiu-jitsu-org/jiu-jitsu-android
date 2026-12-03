@@ -70,10 +70,7 @@ internal fun ProfileAvatar(
     var lastDisplayed by remember(state.avatarSession) { mutableStateOf<String?>(null) }
     val hasPhoto = !deleting && (preview != null || (url != null && url == lastDisplayed))
 
-    Box(Modifier.size(112.dp).graphicsLayer {
-        scaleX = motion.frame.value.scale
-        scaleY = scaleX
-    }, contentAlignment = Alignment.Center) {
+    AvatarRingFrame(belt, BELT_STRIPE_LIST.indexOf(stripe).coerceAtLeast(0), motion) {
         // Sibling hit targets keep the camera and replay as independent TalkBack actions.
         Spacer(Modifier.matchParentSize().clip(CircleShape).clickable(
             interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -124,7 +121,17 @@ internal fun ProfileAvatar(
                 }
             }
         }
-        AvatarRing(belt, BELT_STRIPE_LIST.indexOf(stripe).coerceAtLeast(0), motion)
+    }
+}
+
+@Composable
+internal fun AvatarRingFrame(belt: BELT_RANK?, stripes: Int, motion: AvatarMotion, content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.size(112.dp).graphicsLayer {
+        scaleX = motion.frame.value.scale
+        scaleY = scaleX
+    }, contentAlignment = Alignment.Center) {
+        content()
+        AvatarRing(belt, stripes, motion)
     }
 }
 
