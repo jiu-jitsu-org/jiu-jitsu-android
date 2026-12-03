@@ -30,6 +30,15 @@ class AppAnalytics @Inject constructor(@ApplicationContext context: Context) : A
         preferences.edit().putBoolean(key, value).apply()
     }
 
+    override fun recordWeb(name: String, strings: Map<String, String>, integers: Map<String, Long>) {
+        if (!enabled.value) return
+        firebase.logEvent(name, Bundle().apply {
+            strings.forEach { (key, value) -> putString(key, value) }
+            integers.forEach { (key, value) -> putLong(key, value) }
+            putString("surface", "webview")
+        })
+    }
+
     override fun record(name: String, parameters: Map<String, String>, surface: String) {
         if (!enabled.value) return
         firebase.logEvent(name, Bundle().apply {

@@ -4,34 +4,44 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 sealed interface WebMessage {
+    data object PageReady : WebMessage
     data object Ready : WebMessage
     data class Login(val prompt: Boolean, val reason: String?) : WebMessage
     data object CompetitionAlertsEnabled : WebMessage
-    data class Analytics(val name: String, val parameters: Map<String, String>) : WebMessage
+    data class Alerts(val content: Boolean, val requestId: String) : WebMessage
+    data class ContentCreated(val kind: String) : WebMessage
+    data class Photos(val requestId: String, val limit: Int) : WebMessage
+    data class HomeFeed(val path: String) : WebMessage
+    data class TopGlass(val active: Boolean) : WebMessage
+    data class HeaderTint(val home: Boolean, val color: Int?) : WebMessage
+    data class Analytics(val name: String, val parameters: Map<String, String>, val integers: Map<String, Long> = emptyMap()) : WebMessage
     data object Logout : WebMessage
     data object Refresh : WebMessage
     data class Open(val url: String, val title: String?, val presentation: String) : WebMessage
     data object Close : WebMessage
     data class BackGuard(val enabled: Boolean) : WebMessage
     /** iOS와 동일한 웹 시트 계약. ACK/인증 메시지 종류는 추가하지 않는다. */
-    data class SheetOpen(val open: Boolean) : WebMessage
+    data class SheetOpen(val open: Boolean, val dimmed: Boolean = open) : WebMessage
     data class Confirm(val request: ConfirmRequest) : WebMessage
     data class Select(val request: SelectRequest) : WebMessage
     data class OpenCompetitionRecord(val name: String, val year: Int, val competitionId: Int?) : WebMessage
     data class OpenUserProfile(val userId: Int, val isMe: Boolean) : WebMessage
     data class Share(val url: String, val title: String?) : WebMessage
-    data class RejectedDialog(val requestId: String, val select: Boolean) : WebMessage
 }
 
 @Serializable
 data class ConfirmRequest(
     val requestId: String, val title: String, val confirmText: String,
     val message: String? = null, val cancelText: String? = null,
+    val titleParts: DialogTitleParts? = null,
     val destructive: Boolean = false, val dismissOnOutsideTap: Boolean = true,
 )
 @Serializable
+data class DialogTitleParts(val truncatable: String, val suffix: String)
+@Serializable
 data class SelectRequest(
     val requestId: String, val title: String, val options: List<SelectOption>,
+    val customTextMaxLength: Int = 200,
     val submitText: String, val message: String? = null, val customTextPlaceholder: String? = null,
 )
 @Serializable
@@ -47,6 +57,17 @@ class NativeMessage private constructor(internal val type: String, private val p
     }.toString()
     override fun toString(): String = type // Never expose a token via diagnostic interpolation.
     companion object {
+        fun alerts(content: Boolean, id: String, enabled: Boolean) = NativeMessage(
+            if (content) "CONTENT_ALERTS_RESULT" else "COMPETITION_ALERTS_RESULT",
+            buildJsonObject { put("requestId", id); put("deviceEnabled", enabled) })
+        fun photos(id: String, files: List<String>) = NativeMessage("PHOTOS_PICKED", buildJsonObject {
+            put("requestId", id)
+            put("files", buildJsonArray {
+                files.forEachIndexed { index, data -> add(buildJsonObject {
+                    put("name", "photo-${index + 1}.jpg"); put("mimeType", "image/jpeg"); put("data", data)
+                }) }
+            })
+        })
         fun login(token: String) = NativeMessage("AUTH_LOGIN_SUCCESS", buildJsonObject { put("accessToken", token) })
         val cancelled get() = NativeMessage("AUTH_LOGIN_CANCELLED")
         val expired get() = NativeMessage("AUTH_SESSION_EXPIRED")
@@ -73,34 +94,64 @@ object BridgeCodec {
     private val json = Json { ignoreUnknownKeys = true }
     fun decode(raw: String): WebMessage? = runCatching {
         require(raw.length <= 65536)
-        val obj = json.parseToJsonElement(raw).jsonObject
+        val envelope = json.parseToJsonElement(raw)
+        val obj = if (envelope is JsonPrimitive && envelope.isString) json.parseToJsonElement(envelope.content).jsonObject else envelope.jsonObject
         val type = obj.requiredString("type")
-        val p = obj["payload"]?.jsonObject ?: JsonObject(emptyMap())
+        val p = (obj["payload"] as? JsonObject) ?: JsonObject(emptyMap())
         // 디코더는 순수 계약 처리다. 토큰/개인정보가 들어올 수 있는 payload를 로그로 남기지 않는다.
         when (type) {
-            "COMPETITION_ALERTS_ENABLED" -> WebMessage.CompetitionAlertsEnabled
+            "COMPETITION_ALERTS_ENABLED" -> p.optionalString("requestId")?.takeIf { it.isNotEmpty() }
+                ?.let { WebMessage.Alerts(false, it) } ?: WebMessage.CompetitionAlertsEnabled
+            "CONTENT_ALERTS_ENABLED" -> WebMessage.Alerts(true, p.requiredString("requestId"))
+            "CONTENT_CREATED" -> WebMessage.ContentCreated(p.requiredString("kind").also { require(it in setOf("POST", "COMMENT")) })
+            "PICK_PHOTOS" -> WebMessage.Photos(p.requiredString("requestId"), p.requiredInt("limit"))
+            "OPEN_HOME_FEED" -> {
+                val competition = (p["competitionId"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+                val category = (p["categoryId"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+                WebMessage.HomeFeed(when {
+                    competition != null -> "/?competitionId=$competition"
+                    category != null -> "/?categoryId=$category"
+                    else -> "/"
+                })
+            }
+            "SET_TOP_GLASS" -> WebMessage.TopGlass(p.bool("active") == true)
+            "HOME_HEADER_TINT", "COMPETITION_HEADER_TINT" -> WebMessage.HeaderTint(type == "HOME_HEADER_TINT", p.optionalString("color")
+                ?.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }?.drop(1)?.toInt(16)?.or(0xff000000.toInt()))
             "ANALYTICS_EVENT" -> decodeAnalytics(p)
+            "PAGE_READY" -> WebMessage.PageReady
             "WEBVIEW_READY" -> WebMessage.Ready
             "AUTH_LOGIN_PROMPT", "AUTH_LOGIN_MODAL" -> WebMessage.Login(type == "AUTH_LOGIN_PROMPT", p.optionalString("reason"))
             "AUTH_LOGOUT_REQUEST" -> WebMessage.Logout
             "AUTH_TOKEN_REFRESH_REQUEST" -> WebMessage.Refresh
             "CLOSE_SUBVIEW" -> WebMessage.Close
             // 문자열 "true", 숫자, 누락은 false. JSON Boolean만 열린 시트로 인정한다.
-            "SET_SHEET_OPEN" -> WebMessage.SheetOpen((p["open"] as? JsonPrimitive)?.let {
-                !it.isString && it.booleanOrNull == true
-            } == true)
-            "BACK_GUARD" -> WebMessage.BackGuard(p.requiredBoolean("enabled"))
+            "SET_SHEET_OPEN" -> (p.bool("open") == true).let { WebMessage.SheetOpen(it, it && p.bool("dimmed") != false) }
+            "BACK_GUARD", "SET_LEAVE_GUARD" -> WebMessage.BackGuard(p.requiredBoolean("enabled"))
             "OPEN_SUBVIEW" -> WebMessage.Open(p.requiredString("url"), p.optionalString("title"),
-                (p.optionalString("presentation") ?: "push").also { require(it in setOf("push", "modal")) })
+                if (p.optionalString("presentation") == "modal") "modal" else "push")
             "SHOW_SHARE_SHEET" -> WebMessage.Share(p.requiredString("url"), p.optionalString("title"))
-            "SHOW_CONFIRM_DIALOG" -> WebMessage.Confirm(json.decodeFromJsonElement<ConfirmRequest>(p.also { validateConfirm(it) }).also {
-                require(it.requestId.isNotBlank() && it.title.isNotBlank() && it.confirmText.isNotBlank())
-            })
-            "SHOW_SELECT_SHEET" -> WebMessage.Select(json.decodeFromJsonElement<SelectRequest>(p.also { validateSelect(it) }).also {
-                require(it.requestId.isNotBlank() && it.title.isNotBlank() && it.submitText.isNotBlank())
-                require(it.options.size in 1..100 && it.options.all { o -> o.value.isNotBlank() && o.label.isNotBlank() })
-                require(it.options.map { o -> o.value }.distinct().size == it.options.size)
-            })
+            "SHOW_CONFIRM_DIALOG" -> WebMessage.Confirm(ConfirmRequest(
+                requestId = p.requiredString("requestId"), title = p.requiredString("title"),
+                confirmText = p.requiredString("confirmText"), message = p.optionalString("message"),
+                cancelText = p.optionalString("cancelText"), destructive = p.bool("destructive") ?: false,
+                dismissOnOutsideTap = p.bool("dismissOnOutsideTap") ?: true,
+                titleParts = (p["titleParts"] as? JsonObject)?.let { parts ->
+                    val prefix = parts.optionalString("truncatable") ?: return@let null
+                    DialogTitleParts(prefix, parts.optionalString("suffix") ?: return@let null)
+                },
+            ))
+            "SHOW_SELECT_SHEET" -> WebMessage.Select(SelectRequest(
+                requestId = p.requiredString("requestId"), title = p.requiredString("title"),
+                submitText = p.requiredString("submitText"), message = p.optionalString("message"),
+                customTextPlaceholder = p.optionalString("customTextPlaceholder"),
+                customTextMaxLength = (p["customTextMaxLength"] as? JsonPrimitive)
+                    ?.takeUnless { it.isString }?.intOrNull?.takeIf { it > 0 } ?: 200,
+                options = (p["options"] as? JsonArray).orEmpty().mapNotNull { item ->
+                    val option = item as? JsonObject ?: return@mapNotNull null
+                    SelectOption(option.optionalString("value") ?: return@mapNotNull null,
+                        option.optionalString("label") ?: return@mapNotNull null, option.bool("allowsCustomText") ?: false)
+                },
+            ))
             "OPEN_COMPETITION_RECORD" -> WebMessage.OpenCompetitionRecord(
                 p.requiredString("name").trim().also { require(it.isNotEmpty()) },
                 p.requiredInt("year").also { require(it in 1990..(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + 1)) },
@@ -112,7 +163,7 @@ object BridgeCodec {
             )
             else -> null
         }
-    }.getOrElse { rejectedDialog(raw) }
+    }.getOrNull()
 
     private val webEvents = setOf(
         "screen_view", "login_prompt_view", "select_content", "list_load_more", "post_write_start", "photo_attach",
@@ -124,46 +175,27 @@ object BridgeCodec {
         "balance_vote", "belt_update", "belt_prompt", "error_shown", "web_vital", "ui_click", "category_select",
         "search", "feature_interest",
     )
-    private val analyticsKeys = setOf("from", "result", "action", "state", "section", "screen_name", "content_type",
-        "category", "type", "view", "page", "method", "load_ms", "metric_value", "metric_name")
     private fun decodeAnalytics(payload: JsonObject): WebMessage.Analytics? {
         val name = payload.requiredString("name")
         if (name !in webEvents) return null
-        val params = payload["params"]?.jsonObject.orEmpty()
-        if (params.size > 24) return null
-        val values = mutableMapOf<String, String>()
-        for ((key, raw) in params) {
+        val strings = mutableMapOf<String, String>()
+        val integers = mutableMapOf<String, Long>()
+        for ((key, raw) in (payload["params"] as? JsonObject).orEmpty()) {
             val value = raw as? JsonPrimitive ?: return null
-            if (!value.isString && value.longOrNull == null) return null
-            if (key in analyticsKeys && value.content.matches(Regex("[a-zA-Z0-9_-]{1,100}"))) values[key] = value.content
+            if (value.isString) strings[key] = value.content
+            else {
+                val number = value.content.toBigDecimalOrNull() ?: return null
+                if (number.abs() > MAX_SAFE_INTEGER || number.stripTrailingZeros().scale() > 0) return null
+                integers[key] = number.toLong()
+            }
         }
-        return WebMessage.Analytics(name, values)
+        return WebMessage.Analytics(name, strings, integers)
     }
 
-    private fun rejectedDialog(raw: String): WebMessage? = runCatching {
-        if (raw.length > 65536) return null
-        val obj = json.parseToJsonElement(raw).jsonObject
-        val type = obj.requiredString("type")
-        if (type !in setOf("SHOW_CONFIRM_DIALOG", "SHOW_SELECT_SHEET")) return null
-        WebMessage.RejectedDialog(obj.getValue("payload").jsonObject.requiredString("requestId"), type == "SHOW_SELECT_SHEET")
-    }.getOrNull()
+    private val MAX_SAFE_INTEGER = 9007199254740991L.toBigDecimal()
 
-    private fun validateConfirm(p: JsonObject) {
-        listOf("requestId", "title", "confirmText").forEach { p.requiredString(it) }
-        listOf("message", "cancelText").forEach { p.optionalString(it) }
-        listOf("destructive", "dismissOnOutsideTap").forEach { p.optionalBoolean(it) }
-    }
-    private fun validateSelect(p: JsonObject) {
-        listOf("requestId", "title", "submitText").forEach { p.requiredString(it) }
-        listOf("message", "customTextPlaceholder").forEach { p.optionalString(it) }
-        p.getValue("options").jsonArray.forEach {
-            val option = it.jsonObject
-            option.requiredString("value"); option.requiredString("label"); option.optionalBoolean("allowsCustomText")
-        }
-    }
-    private fun JsonObject.optionalBoolean(key: String) {
-        get(key)?.let { require(it is JsonPrimitive && !it.isString && it.booleanOrNull != null) }
-    }
+    private fun JsonObject.bool(key: String) =
+        (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
 
     fun script(origin: String, documentKey: String, message: NativeMessage): String =
         """(() => {
@@ -187,7 +219,6 @@ object BridgeCodec {
         require(!it.isString)
         requireNotNull(it.booleanOrNull)
     }
-    private fun JsonObject.optionalString(key: String): String? = get(key)?.let {
-        require(it is JsonPrimitive && it.isString); it.content
-    }
+    private fun JsonObject.optionalString(key: String): String? =
+        (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 }

@@ -20,4 +20,16 @@
     <string name="web_unread_notifications">새 알림 있음</string>
     <string name="web_document_error">잠시 문제가 생겼어요</string>
     <string name="web_document_retry">재시도</string>
+    <string name="web_login_like">좋아요를 누르려면 로그인해 주세요.</string>
+    <string name="web_login_save">게시물을 저장하려면 로그인해 주세요.</string>
+    <string name="web_login_write">게시물을 작성하려면 로그인해 주세요.</string>
+    <string name="web_login_comment">댓글을 작성하려면 로그인해 주세요.</string>
+    <string name="web_login_vote">투표에 참여하려면 로그인해 주세요.</string>
+    <string name="web_login_interest">관심 대회를 관리하려면 로그인해 주세요.</string>
+    <string name="web_login_alert">알림을 설정하려면 로그인해 주세요.</string>
+    <string name="web_login_report">신고를 접수하려면 로그인해 주세요.</string>
+    <string name="web_login_record">대회 기록을 추가하려면 로그인해 주세요.</string>
+    <string name="web_login_block">회원을 차단하려면 로그인해 주세요.</string>
+    <string name="web_login_profile">프로필을 확인하려면 로그인해 주세요.</string>
+    <string name="web_login_expired">로그인이 만료되었어요. 다시 로그인해 주세요.</string>
 </resources>

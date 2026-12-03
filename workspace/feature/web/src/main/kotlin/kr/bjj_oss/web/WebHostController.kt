@@ -25,7 +25,7 @@ internal sealed interface WebSurface {
     class Select(override val target: ReplyTarget, val request: SelectRequest) : WebSurface
     class Login(override val target: ReplyTarget, val reason: String?) : WebSurface
 }
-internal class FileRequest(val target: ReplyTarget, val callback: ValueCallback<Array<Uri>>, val multiple: Boolean)
+internal class FileRequest(val target: ReplyTarget, val callback: ValueCallback<Array<Uri>>, val multiple: Boolean, val limit: Int = if (multiple) 3 else 1)
 internal class WebEntry(val page: WebViewPage, val presentation: String)
 
 /** Composition-owned orchestration; the data layer owns tokens and HTTP. */
@@ -38,6 +38,8 @@ internal class WebHostController(
     private val scope: CoroutineScope,
     private val external: (String) -> Unit,
     private val share: (String, String?) -> Unit,
+    private val openHome: (String) -> Unit,
+    private val notificationPermission: ((Boolean) -> Unit) -> Unit,
     private val chooseFile: (FileRequest) -> Unit,
     private val openCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
     private val openProfile: (WebMessage.OpenUserProfile) -> Unit,
@@ -120,12 +122,12 @@ internal class WebHostController(
         val initializeOnFinished = page.initializeBridgeOnPageFinished
         entries.removeAt(index)
         page.destroy()
-        entries.add(index, createEntry(url, style, initializeOnFinished))
+        entries.add(index, createEntry(url, style, initializeOnFinished, detail = index > 0))
     }
 
-    private fun createEntry(url: String, style: String, initializeOnFinished: Boolean = false): WebEntry = WebEntry(
+    private fun createEntry(url: String, style: String, initializeOnFinished: Boolean = false, detail: Boolean = entries.isNotEmpty()): WebEntry = WebEntry(
         WebViewPage(context, policy, url, model.debuggingEnabled, ::message, ::documentEnded, external, ::file,
-            initializeBridgeOnPageFinished = initializeOnFinished), style,
+            initializeBridgeOnPageFinished = initializeOnFinished, detail = detail, home = !detail && rootUrl == policy.origin + "/"), style,
     )
 
     private fun open(url: String, style: String = "push", initializeOnFinished: Boolean = false) {
@@ -164,6 +166,12 @@ internal class WebHostController(
     }
 
     /** 루트 탭은 push가 아니다. 문서를 교체해 탭 클릭 이력을 Back 스택에 쌓지 않는다. */
+    fun showHomeFeed(path: String) {
+        if (preparing || entries.isEmpty()) return
+        while (entries.size > 1) entries.removeAt(entries.lastIndex).page.destroy()
+        selectRootPath(path)
+    }
+
     fun selectRootPath(path: String) {
         if (disposed || preparing || preparationFailed || entries.size != 1 ||
             loginVisible || surface != null || fileRequest != null) return
@@ -173,7 +181,7 @@ internal class WebHostController(
         val url = policy.origin + path
         if (!path.startsWith("/") || !policy.isTrustedDocument(url)) return
         if (rootPath == path && page.currentUrl == url && !page.failed) return
-        val replacement = createEntry(url, "push")
+        val replacement = createEntry(url, "push", detail = false)
         entries[0] = replacement
         rootPath = path
         page.destroy()
@@ -224,13 +232,40 @@ internal class WebHostController(
             }
         }
         when (message) {
-            WebMessage.CompetitionAlertsEnabled -> model.competitionAlertsEnabled()
-            is WebMessage.Analytics -> if (active && page == top) model.recordWebEvent(message.name, message.parameters)
+            WebMessage.CompetitionAlertsEnabled -> {
+                model.competitionAlertsEnabled()
+                if (active && page == top) notificationPermission {}
+            }
+            is WebMessage.ContentCreated -> if (active && page == top) notificationPermission {}
+            is WebMessage.Alerts -> {
+                if (!message.content) model.competitionAlertsEnabled()
+                notificationPermission { enabled -> target.send(NativeMessage.alerts(message.content, message.requestId, enabled)) }
+            }
+            is WebMessage.HomeFeed -> if (page.detail && canOpenProfile(target)) openHome(message.path)
+            is WebMessage.HeaderTint, is WebMessage.TopGlass -> Unit
+            is WebMessage.Photos -> {
+                if (!page.detail || message.limit <= 0 || !canOpenProfile(target)) {
+                    target.send(NativeMessage.photos(message.requestId, emptyList()))
+                } else {
+                    val request = FileRequest(target, ValueCallback { uris ->
+                        scope.launch {
+                            val files = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                uris.orEmpty().mapNotNull { encodeWebPhoto(context, it) }
+                            }
+                            if (target.alive()) target.send(NativeMessage.photos(message.requestId, files))
+                        }
+                    }, message.limit > 1, message.limit)
+                    fileRequest = request
+                    chooseFile(request)
+                }
+            }
+            is WebMessage.Analytics -> if (active && page == top) model.recordWebEvent(message.name, message.parameters, message.integers)
+            WebMessage.PageReady -> Unit
             WebMessage.Ready -> if (target.key !in refreshing && target.key !in lastTokens) {
                 scope.launch {
                     val epoch = model.revision()
-                    val access = model.token()
-                    if (model.revision() == epoch && target.alive()) sendAuth(target, access)
+                    val result = model.validToken()
+                    if (model.revision() == epoch && target.alive() && result is AppResult.Success) sendAuth(target, result.data)
                 }
             }
             is WebMessage.Login -> {
@@ -247,7 +282,7 @@ internal class WebHostController(
                 if (disposed || model.revision() != epoch || !target.alive()) return@launch
                 when (result) {
                     is AppResult.Success -> { token = result.data; sendAuth(target, result.data) }
-                    is AppResult.Failure -> target.send(NativeMessage.expired)
+                    is AppResult.Failure -> if (result.error.serverCode in setOf("A0002", "A0003", "A0009", "U0002")) target.send(NativeMessage.expired)
                 }
             }
             WebMessage.Logout -> scope.launch {
@@ -281,15 +316,12 @@ internal class WebHostController(
                 }
             }
             is WebMessage.Confirm -> if (page.document.claim(message.request.requestId)) {
-                if (page != top || surface != null || loginVisible) target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS))
+                if (page != top || surface != null || fileRequest != null || loginVisible) target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS))
                 else showSurface(WebSurface.Confirm(target, message.request))
             }
             is WebMessage.Select -> if (page.document.claim(message.request.requestId)) {
-                if (page != top || surface != null || loginVisible) target.send(NativeMessage.select(message.request.requestId))
+                if (page != top || surface != null || fileRequest != null || loginVisible) target.send(NativeMessage.select(message.request.requestId))
                 else showSurface(WebSurface.Select(target, message.request))
-            }
-            is WebMessage.RejectedDialog -> if (page.document.claim(message.requestId)) {
-                target.send(if (message.select) NativeMessage.select(message.requestId) else NativeMessage.confirm(message.requestId, ConfirmResult.DISMISS))
             }
             is WebMessage.Share -> if (page == top && policy.isTrustedDocument(message.url)) share(message.url, message.title)
         }
@@ -365,7 +397,7 @@ internal class WebHostController(
         if (value != null && shown.request.options.none { it.value == value }) return
         surface = null
         surfaceTimeout?.cancel()
-        val custom = text?.takeIf { shown.request.options.any { it.value == value && it.allowsCustomText } }
+        val custom = text?.takeIf { it.isNotEmpty() }?.takeIf { shown.request.options.any { it.value == value && it.allowsCustomText } }
         shown.target.send(NativeMessage.select(shown.request.requestId, value, custom))
     }
 
@@ -385,7 +417,7 @@ internal class WebHostController(
     }
 
     private fun file(page: WebViewPage, generation: Long, callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams) {
-        finishFile(null)
+        if (!active || page != top || surface != null || loginVisible || fileRequest != null) { callback.onReceiveValue(null); return }
         val imageOnly = params.acceptTypes.filter { it.isNotBlank() }.all { it.startsWith("image/") }
         if (!imageOnly || params.isCaptureEnabled || params.mode !in setOf(WebChromeClient.FileChooserParams.MODE_OPEN, WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)) {
             callback.onReceiveValue(null); return

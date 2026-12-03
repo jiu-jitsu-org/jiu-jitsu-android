@@ -14,7 +14,7 @@ internal class RefreshGate(
 ) {
     private val lock = Mutex()
     @Volatile private var completion = 0L
-    private var lastFailure: AppResult.Failure? = null
+    private var lastResult: AppResult<String>? = null
     private var lastRevision = -1L
     private var lastToken: String? = null
     suspend fun refresh(expiredToken: String?, expectedRevision: Long? = null): AppResult<String> {
@@ -26,7 +26,7 @@ internal class RefreshGate(
             if (access.isNullOrBlank()) return@withLock expired()
             if (access != expiredToken) return@withLock AppResult.Success(access)
             if (completion > enteredAt && lastRevision == before.revision && lastToken == access) {
-                lastFailure?.let { return@withLock it }
+                lastResult?.let { return@withLock it }
             }
             val refresh = before.refreshToken?.takeIf { it.isNotBlank() } ?: return@withLock expired()
             val outcome = when (val result = fetch(refresh)) {
@@ -37,7 +37,7 @@ internal class RefreshGate(
                     else AppResult.Success(newAccess)
                 }
             }
-            lastFailure = outcome as? AppResult.Failure
+            lastResult = outcome
             lastRevision = before.revision
             lastToken = access
             completion++

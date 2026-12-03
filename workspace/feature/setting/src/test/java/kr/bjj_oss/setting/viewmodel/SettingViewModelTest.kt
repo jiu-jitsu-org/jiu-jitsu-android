@@ -80,12 +80,14 @@ class SettingViewModelTest {
         object : AnalyticsRepository {
             override val enabled = MutableStateFlow(true)
             override fun setEnabled(value: Boolean) { enabled.value = value }
+            override fun recordWeb(name: String, strings: Map<String, String>, integers: Map<String, Long>) = Unit
             override fun record(name: String, parameters: Map<String, String>, surface: String) = Unit
         },
         object : WebSessionRepository {
             override val tokenRotations = kotlinx.coroutines.flow.emptyFlow<Long>()
             override val origin = ""
             override val debuggingEnabled = false
+            override suspend fun validToken() = AppResult.Success(null)
             override suspend fun prepare() = AppResult.Success(null)
         },
     )

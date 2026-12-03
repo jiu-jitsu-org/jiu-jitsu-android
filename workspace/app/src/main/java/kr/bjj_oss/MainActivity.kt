@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -144,6 +145,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val greetingVisible = greetingTime != null && !greetingFinished
     // 홈을 먼저 구성하므로 인사가 보이는 동안에는 뒤로가기가 그 홈에 전달되지 않게 한다.
     BackHandler(enabled = greetingVisible) {}
+    val webTints = remember { mutableStateMapOf<DockTab, Color?>() }
     val webFullscreen = remember { mutableStateMapOf<DockTab, Boolean>() }
     // 경로/딥링크/로그인 복귀도 같은 선택 상태로 수렴한다. 도크 클릭에서만 초기화하지 않는다.
     var savedTab by rememberSaveable { mutableStateOf(DockTab.Home.name) }
@@ -164,20 +166,49 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
         destination.hierarchy.none { it.hasRoute(LoginGraph::class) } &&
         !destination.hasRoute(NickNameScreen::class)
     val context = LocalContext.current
+    val permissionReplies = remember { mutableListOf<(Boolean) -> Unit>() }
+    val history = remember(context) { context.getSharedPreferences("push_permission", Context.MODE_PRIVATE) }
+    val notifications = context.getSystemService(android.app.NotificationManager::class.java)
+    var permissionPending by remember { mutableStateOf(false) }
+    var showNotificationSettings by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionPending = false
         PushSyncWorker.enqueue(context)
+        val enabled = notifications.areNotificationsEnabled()
+        val replies = permissionReplies.toList()
+        permissionReplies.clear()
+        replies.forEach { reply -> reply(enabled) }
+        if (!enabled && replies.isNotEmpty()) showNotificationSettings = true
     }
-    LaunchedEffect(homeReady) {
-        // 시작/로그인 화면을 덮지 않고 홈 진입 맥락에서 한 번만 권한을 요청한다.
-        // 거절 후 반복 팝업 대신 사용자가 OS 설정에서 변경한 권한을 onStart에서 반영한다.
-        if (homeReady && Build.VERSION.SDK_INT >= 33) {
-            val history = context.getSharedPreferences("push_permission", Context.MODE_PRIVATE)
-            if (!history.getBoolean("requested", false)) {
-                history.edit().putBoolean("requested", true).apply()
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+    fun requestNotifications(reply: ((Boolean) -> Unit)?) {
+        if (permissionPending) {
+            reply?.let(permissionReplies::add)
+            return
         }
+        val enabled = notifications.areNotificationsEnabled()
+        if (enabled || Build.VERSION.SDK_INT < 33 || history.getBoolean("requested", false)) {
+            reply?.invoke(enabled)
+            if (!enabled && reply != null) showNotificationSettings = true
+            return
+        }
+        reply?.let(permissionReplies::add)
+        history.edit().putBoolean("requested", true).apply()
+        permissionPending = true
+        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+    LaunchedEffect(homeReady) { if (homeReady) requestNotifications(null) }
+    if (showNotificationSettings) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { showNotificationSettings = false },
+        text = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.bridge_notifications_disabled)) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = {
+            showNotificationSettings = false
+            context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.bridge_notification_settings)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { showNotificationSettings = false }) {
+            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(android.R.string.cancel))
+        } },
+    )
     LaunchedEffect(pendingPush, canRoutePush, destination) {
         if (pendingPush != null && canRoutePush) {
             greetingIndex = -1
@@ -237,7 +268,8 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val edge = if (activeWebFullscreen) EdgeBehavior.PadSystemBars else destinationEdge
 
     // (선택) 아이콘 밝기 정책: 예시로 배경이 밝은 홈탭에 어두운 아이콘, 컨텐츠가 어두운 상세에 밝은 아이콘
-    val statusIconsDark = !greetingVisible && if (isProfile) profileDarkIcons else when (edge) {
+    val rootWebTint = webTints[dock.selected]?.takeIf { rootDestination && !activeWebFullscreen }
+    val statusIconsDark = !greetingVisible && if (rootWebTint != null) rootWebTint.luminance() > 0.45f else if (isProfile) profileDarkIcons else when (edge) {
         EdgeBehavior.Extend -> false // 배경 어두움 가정
         EdgeBehavior.PadStatusOnly -> true  // 배경 밝음 가정
         EdgeBehavior.PadSystemBars -> true
@@ -259,7 +291,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     // 런타임 inset으로 계산한다. 이 배경은 padding을 추가하지 않으므로 Scaffold에서 전달한
     // systemBars inset과 중복되지 않는다. 마지막 서브/로그인을 닫으면 기존 화면 색으로 복귀한다.
     // 앱에서 관찰한 힌지를 시작·로그인·인사에 공유한다. 각 장면이 자신의 제약으로 안전 영역을 결정한다.
-    CompositionLocalProvider(LocalBeltFold provides fold) {
+    CompositionLocalProvider(LocalBeltFold provides fold, kr.bjj_oss.web.LocalWebNotificationPermission provides { reply -> requestNotifications(reply) }) {
         Box(Modifier.fillMaxSize()) {
             if (greetingVisible && greetingTime != null) {
                 BeltGreetingScene(beltGreeting(greetingIndex), greetingTime, Modifier.fillMaxSize())
@@ -287,6 +319,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                             padding = innerPadding, reservedHeight = reservedHeight,
                             greetingVisible = greetingVisible, homeScrollToken = homeScrollToken,
                             competitionScrollToken = competitionScrollToken, headerRefreshToken = headerRefreshToken,
+                            onRootTint = { tab, color -> webTints[tab] = color },
                             onWebFullscreenChanged = { tab, fullscreen -> webFullscreen[tab] = fullscreen },
                             onProfileObscured = { profileObscured = it },
                             onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
@@ -329,6 +362,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                 )
             }
             if (activeWebFullscreen && !greetingVisible) StatusBarBackground(color = Color.White)
+            if (rootDestination && !activeWebFullscreen && !greetingVisible) webTints[dock.selected]?.let { StatusBarBackground(color = it) }
             if (greetingVisible) {
                 // 전환이 끝나기 전에 드러난 홈에 터치가 닿지 않도록 별도 입력 레이어에서 소비한다.
                 Box(Modifier

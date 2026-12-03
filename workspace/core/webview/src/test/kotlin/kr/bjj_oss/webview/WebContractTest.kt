@@ -91,10 +91,9 @@ class WebContractTest {
         listOf("{", "[]", """{"type":1}""", """{"type":"UNKNOWN"}""",
             """{"type":"BACK_GUARD","payload":{"enabled":"true"}}""",
             """{"type":"OPEN_SUBVIEW","payload":{"url":3}}""",
-            """{"type":"OPEN_SUBVIEW","payload":{"url":"https://web.example.com/","presentation":"unknown"}}""",
         ).forEach { assertNull(it, BridgeCodec.decode(it)) }
-        assertTrue(BridgeCodec.decode("""{"type":"SHOW_CONFIRM_DIALOG","payload":{"requestId":"1","title":2,"confirmText":"ok"}}""") is WebMessage.RejectedDialog)
-        assertTrue(BridgeCodec.decode("""{"type":"SHOW_SELECT_SHEET","payload":{"requestId":"1","title":"x","submitText":"ok","options":[]}}""") is WebMessage.RejectedDialog)
+        assertNull(BridgeCodec.decode("""{"type":"SHOW_CONFIRM_DIALOG","payload":{"requestId":"1","title":2,"confirmText":"ok"}}"""))
+        assertTrue(BridgeCodec.decode("""{"type":"SHOW_SELECT_SHEET","payload":{"requestId":"1","title":"x","submitText":"ok","options":[]}}""") is WebMessage.Select)
     }
     @Test fun repliesEscapeScriptInputAndKeepRequestIdInsidePayload() {
         val text = "quote'\"\\\n\u2028</script>"

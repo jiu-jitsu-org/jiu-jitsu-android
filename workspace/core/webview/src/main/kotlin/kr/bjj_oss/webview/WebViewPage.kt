@@ -36,6 +36,8 @@ class WebViewPage(
     val initializeBridgeOnPageFinished: Boolean = false,
     // 공개 약관 열람은 로그인/토큰 브리지와 READY 협상 없이 문서 로드만 수행한다.
     private val bridgeEnabled: Boolean = true,
+    val detail: Boolean = true,
+    private val home: Boolean = false,
 ) {
     val document = WebDocument(UUID.randomUUID().toString())
     var loading by mutableStateOf(true); private set
@@ -43,6 +45,10 @@ class WebViewPage(
     var backGuard by mutableStateOf(false); private set
     var canGoBack by mutableStateOf(false); private set
     var currentUrl by mutableStateOf(initialUrl); private set
+    var topGlass by mutableStateOf(false); private set
+    var sheetDimmed by mutableStateOf(false); private set
+    private var headerPixels = 0
+    var headerTint by mutableStateOf<Int?>(null); private set
     var sheetOpen by mutableStateOf(false); private set
     private var finishedDocument = false
     private var pullRequest: PullRequest? = null
@@ -63,6 +69,7 @@ class WebViewPage(
     private var rendererGone = false
     private var pendingBack = false
     private var loaded = false
+    private var resumed = true
     private var visible = true
     private var bottomContentInset: Int? = null
     private var deviceBottomInset: Int = 0
@@ -77,6 +84,10 @@ class WebViewPage(
         require(policy.isTrustedDocument(initialUrl))
         WebView.setWebContentsDebuggingEnabled(debug)
         view.settings.apply {
+            if (bridgeEnabled) {
+                val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                userAgentString = "$userAgentString OSSApp/$version (Android)"
+            }
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = false
@@ -97,16 +108,34 @@ class WebViewPage(
             scrollView.reportPosition()
         }
         if (frameAwareBridge && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            val capabilities = buildList {
+                add("ANALYTICS_EVENT")
+                add("COMPETITION_ALERTS_ENABLED")
+                add("CONTENT_ALERTS_ENABLED")
+                if (detail || !home) add("OPEN_COMPETITION_RECORD")
+                if (detail) {
+                    add("PICK_PHOTOS")
+                    add("OPEN_HOME_FEED")
+                } else {
+                    add("SET_SHEET_OPEN")
+                    add("SET_TOP_GLASS")
+                }
+                if (!detail) add(if (home) "HOME_HEADER_TINT" else "COMPETITION_HEADER_TINT")
+            }.joinToString(prefix = "[", postfix = "]") { BridgeCodec.literal(it) }
             WebViewCompat.addDocumentStartJavaScript(view,
-                "if(window === window.top) window.AppBridgeCapabilities = ['OPEN_COMPETITION_RECORD'];", setOf(policy.origin))
+                """if (window === window.top) {
+                    window.AppBridgeCapabilities = $capabilities;
+                    const send = window.AppBridge.postMessage.bind(window.AppBridge);
+                    window.AppBridge.postMessage = body => send(typeof body === "string" ? body : JSON.stringify(body));
+                }""", setOf(policy.origin))
         }
         if (frameAwareBridge) {
             WebViewCompat.addWebMessageListener(view, "AppBridge", setOf(policy.origin)) { _, data, origin, mainFrame, _ ->
                 if (mainFrame && policy.isTrustedDocument(origin.toString()) && data.type == WebMessageCompat.TYPE_STRING) {
-                    data.data?.let { receive(it, document.generation, true) }
+                    data.data?.let { receive(it, document.generation) }
                 }
             }
-        } else if (bridgeEnabled) view.addJavascriptInterface(Transport(), "AppBridge")
+        }
         view.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(v: WebView, dialog: Boolean, gesture: Boolean, result: android.os.Message): Boolean {
                 if (bridgeEnabled || !gesture || disposed) return false
@@ -153,7 +182,7 @@ class WebViewPage(
                 }
                 if (policy.isTrustedDocument(url)) return false
                 if (request.isForMainFrame && request.hasGesture() &&
-                    (policy.isExternalWebUrl(url) || (!bridgeEnabled && request.url.scheme in setOf("http", "https"))))
+                    (request.url.scheme in setOf("mailto", "tel") || policy.isExternalWebUrl(url) || (!bridgeEnabled && request.url.scheme in setOf("http", "https"))))
                     onExternalUrl(url)
                 return true
             }
@@ -170,7 +199,6 @@ class WebViewPage(
                 pullRequest?.generation = document.generation
                 if (!policy.isTrustedDocument(url)) {
                     v.stopLoading()
-                    v.removeJavascriptInterface("AppBridge")
                     v.settings.javaScriptEnabled = false
                     fail()
                     return
@@ -207,6 +235,7 @@ class WebViewPage(
                     }, 300)
                     return
                 }
+                loading = false
                 // 페이지 완료는 웹 처리기 준비의 보장이 아니다. 허용된 현재 문서에서만
                 // 공통 준비 검사를 시도하며, 성공한 READY를 다시 실행하거나 인증을 재전송하지 않는다.
                 if (!initializeBridgeOnPageFinished || document.ready) return
@@ -319,6 +348,12 @@ class WebViewPage(
         if (!disposed && !rendererGone && !failed) scrollView.scrollToDocumentTop()
     }
 
+    fun setHeaderObscured(pixels: Int) {
+        if (pixels == headerPixels) return
+        headerPixels = pixels
+        applyBottomContentInset()
+    }
+
     private fun applyBottomContentInset() {
         val inset = bottomContentInset ?: return
         if (view.width == 0 || !isCurrent(document.generation) || failed) return
@@ -335,6 +370,8 @@ class WebViewPage(
                     'pointer-events:none; height:var(--oss-native-bottom-space,0px); }';
                 document.head.appendChild(style);
             }
+            document.documentElement.style.setProperty('--app-header-obscured-top',
+                (${headerPixels} * window.innerWidth / ${view.width}) + 'px');
             const height = ${inset} * window.innerWidth / ${view.width};
             // 도크 예약 높이와 기기 safe-area는 서로 다른 값이다. 웹 FAB는 전자를 사용할 수 있다.
             document.documentElement.style.setProperty('--app-tab-bar-reserved-height', height + 'px');
@@ -355,18 +392,17 @@ class WebViewPage(
     }
 
     private fun flush() {
-        if (!isCurrent(document.generation)) return
-        val generation = document.generation
+        if (!resumed || !visible || !isCurrent(document.generation)) return
         document.drain().forEach { message ->
             view.evaluateJavascript(BridgeCodec.script(policy.origin, document.key, message)) { delivered ->
-                if (delivered != "true" && isCurrent(generation)) fail()
+                if (delivered != "true") android.util.Log.w("WebBridge", "Delivery skipped: ${message.type}")
             }
         }
     }
 
     /** Returns true while the web owns the close decision. */
     fun requestBack(): Boolean {
-        if (failed || !document.backGuard) return false
+        if (failed || loading || !document.ready || !document.backGuard) return false
         if (!pendingBack) {
             pendingBack = true
             send(document.generation, NativeMessage.back)
@@ -386,9 +422,9 @@ class WebViewPage(
     fun setVisible(value: Boolean, resumed: Boolean) {
         if (disposed || rendererGone) return
         visible = value
-        if (!value) sheetOpen = false
+        this.resumed = resumed
         view.visibility = if (value) View.VISIBLE else View.GONE
-        if (value && resumed) view.onResume() else view.onPause()
+        if (value && resumed) { view.onResume(); flush() } else view.onPause()
     }
 
     fun destroy() {
@@ -411,6 +447,10 @@ class WebViewPage(
 
     private fun endDocument() {
         finishedDocument = false
+        headerTint = null
+        topGlass = false
+        sheetDimmed = false
+        headerPixels = 0
         scrollView.pull.cancel()
         sheetOpen = false
         onDocumentEnded(this)
@@ -463,7 +503,6 @@ class WebViewPage(
                 return@evaluateJavascript
             }
             if (document.markReady()) {
-                loading = false
                 onMessage(this@WebViewPage, generation, WebMessage.Ready)
                 flush()
             }
@@ -472,31 +511,26 @@ class WebViewPage(
 
     private fun removeBridge() {
         if (frameAwareBridge) WebViewCompat.removeWebMessageListener(view, "AppBridge")
-        else if (bridgeEnabled) view.removeJavascriptInterface("AppBridge")
     }
 
-    private inner class Transport {
-        @JavascriptInterface
-        fun postMessage(raw: String) {
-            val generation = document.generation
-            if (raw.length <= 65536) handler.post { receive(raw, generation, false) }
-        }
-    }
-
-    private fun receive(raw: String, generation: Long, mainFrameVerified: Boolean) {
+    private fun receive(raw: String, generation: Long) {
         if (!isCurrent(generation) || failed) return
         val message = BridgeCodec.decode(raw) ?: return
         when (message) {
+            WebMessage.PageReady -> { loading = false; return }
             WebMessage.Ready -> {
                 tryInitializeBridge(generation)
                 return
             }
-            is WebMessage.OpenCompetitionRecord, is WebMessage.OpenUserProfile -> if (!mainFrameVerified || !visible) return
+            is WebMessage.OpenCompetitionRecord, is WebMessage.OpenUserProfile -> if (!visible) return
             is WebMessage.BackGuard -> {
+                if (!detail) return
                 document.backGuard = message.enabled
                 backGuard = message.enabled
             }
-            is WebMessage.SheetOpen -> sheetOpen = visible && message.open
+            is WebMessage.HeaderTint -> if (!detail && home == message.home) headerTint = message.color
+            is WebMessage.TopGlass -> if (!detail) topGlass = message.active
+            is WebMessage.SheetOpen -> if (!detail) { sheetOpen = message.open; sheetDimmed = message.dimmed }
             else -> Unit
         }
         onMessage(this, generation, message)

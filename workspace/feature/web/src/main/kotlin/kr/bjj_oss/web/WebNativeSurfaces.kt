@@ -22,7 +22,14 @@ internal fun WebNativeSurfaces(controller: WebHostController) {
             AlertDialog(
                 onDismissRequest = controller::dismissSurface,
                 properties = DialogProperties(dismissOnClickOutside = request.dismissOnOutsideTap),
-                title = { Text(request.title) },
+                title = {
+                    val parts = request.titleParts
+                    if (parts == null) Text(request.title) else Row {
+                        Text(parts.truncatable, Modifier.weight(1f, fill = false), maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(parts.suffix, maxLines = 1)
+                    }
+                },
                 text = request.message?.let { { Text(it, Modifier.verticalScroll(rememberScrollState())) } },
                 confirmButton = { TextButton(onClick = { controller.confirm(ConfirmResult.CONFIRM) }) {
                     Text(request.confirmText, color = if (request.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
@@ -51,7 +58,7 @@ internal fun WebNativeSurfaces(controller: WebHostController) {
                         }
                     }
                     if (surface.request.options.any { it.value == value && it.allowsCustomText }) {
-                        OutlinedTextField(value = custom, onValueChange = { custom = it }, modifier = Modifier.fillMaxWidth(),
+                        OutlinedTextField(value = custom, onValueChange = { custom = it.take(surface.request.customTextMaxLength) }, modifier = Modifier.fillMaxWidth(),
                             placeholder = surface.request.customTextPlaceholder?.let { { Text(it) } })
                     }
                     Button(onClick = { controller.select(value, custom) }, enabled = value != null,
@@ -62,7 +69,21 @@ internal fun WebNativeSurfaces(controller: WebHostController) {
         is WebSurface.Login -> AlertDialog(
             onDismissRequest = controller::dismissSurface,
             title = { Text(stringResource(R.string.web_login_title)) },
-            text = { Text(stringResource(R.string.web_login_message)) },
+            text = { Text(stringResource(when (surface.reason) {
+                "like" -> R.string.web_login_like
+                "save" -> R.string.web_login_save
+                "write" -> R.string.web_login_write
+                "comment", "reply" -> R.string.web_login_comment
+                "vote" -> R.string.web_login_vote
+                "interest", "interest_filter" -> R.string.web_login_interest
+                "alert" -> R.string.web_login_alert
+                "info_report", "report" -> R.string.web_login_report
+                "record" -> R.string.web_login_record
+                "block" -> R.string.web_login_block
+                "profile", "my_tab" -> R.string.web_login_profile
+                "session_expired" -> R.string.web_login_expired
+                else -> R.string.web_login_message
+            })) },
             confirmButton = { TextButton(onClick = controller::startLogin) { Text(stringResource(R.string.web_login)) } },
             dismissButton = { TextButton(onClick = controller::dismissSurface) { Text(stringResource(R.string.web_cancel)) } },
         )

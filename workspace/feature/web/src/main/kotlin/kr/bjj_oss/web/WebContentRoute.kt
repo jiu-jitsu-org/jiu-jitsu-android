@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +34,8 @@ import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+
+val LocalWebNotificationPermission = staticCompositionLocalOf<((Boolean) -> Unit) -> Unit> { { reply -> reply(false) } }
 
 /** Reusable container for the trusted frontend. App supplies its native login/signup composition. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -67,6 +72,11 @@ fun WebContentRoute(
     useCommunityRoot: Boolean = true,
     pullToRefreshEnabled: Boolean = false,
     headerTint: Color? = null,
+    onRootTint: (Color?) -> Unit = {},
+    homeFeedRequest: String? = null,
+    onHomeFeedConsumed: () -> Unit = {},
+    onOpenHomeFeed: (String) -> Unit = {},
+
 ) {
     val context = LocalContext.current
     val hasUnread by model.hasUnread.collectAsState()
@@ -98,6 +108,7 @@ fun WebContentRoute(
         return
     }
     var controller by remember { mutableStateOf<WebHostController?>(null) }
+    val notificationPermission = LocalWebNotificationPermission.current
     var launchedFile by remember { mutableStateOf<FileRequest?>(null) }
     val fileLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -113,7 +124,7 @@ fun WebContentRoute(
                             }
                         }
                             ?: listOfNotNull(data?.data)
-                        candidates.distinct().take(if (request.multiple) 3 else 1).filter { uri ->
+                        candidates.distinct().take(request.limit).filter { uri ->
                             uri.scheme == "content" &&
                                     context.packageManager.resolveContentProvider(
                                         uri.authority.orEmpty(),
@@ -140,6 +151,7 @@ fun WebContentRoute(
         }
     }
     val openCompetition by rememberUpdatedState(onOpenCompetition)
+    val openHome by rememberUpdatedState(onOpenHomeFeed)
     val openProfile by rememberUpdatedState(onOpenProfile)
     val keyboard = LocalSoftwareKeyboardController.current
     val rootUrl = if (useCommunityRoot) "${policy.origin}/" else initialUrl
@@ -168,9 +180,11 @@ fun WebContentRoute(
                         .show()
                 }
             },
+            openHome = { openHome(it) },
             openCompetition = { openCompetition(it) },
             openProfile = { request -> openProfile(request) },
             closeInitialSubview = onCloseInitialSubview,
+            notificationPermission = notificationPermission,
             chooseFile = { request ->
                 if (launchedFile != null) controller?.finishFile(null, request)
                 else {
@@ -220,6 +234,14 @@ fun WebContentRoute(
     val imeVisible = WindowInsets.isImeVisible
     val density = LocalDensity.current
     val rootPage = host.entries.firstOrNull()?.page
+    LaunchedEffect(homeFeedRequest, active, host.preparing, rootPage) {
+        if (active && homeFeedRequest != null && !host.preparing && rootPage != null) {
+            host.showHomeFeed(homeFeedRequest)
+            onHomeFeedConsumed()
+        }
+    }
+    val tint = rootPage?.headerTint?.let { Color(it) }
+    LaunchedEffect(tint, active, fullscreen) { if (active) onRootTint(tint.takeUnless { fullscreen }) }
     val rootSheet = rootPage?.sheetOpen == true
     val deviceBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val reportScroll by rememberUpdatedState(onRootScroll)
@@ -280,14 +302,21 @@ fun WebContentRoute(
                         val visibilityModifier = Modifier
                             .graphicsLayer { alpha = if (visible) 1f else 0f }
                             .semantics { if (!visible) hideFromAccessibility() }
-                        Column(Modifier
+                        var headerHeight by remember { mutableIntStateOf(0) }
+                        val glass = entry.page.topGlass
+                        LaunchedEffect(glass, headerHeight) { entry.page.setHeaderObscured(if (glass) headerHeight else 0) }
+                        Box(Modifier
                             .fillMaxSize()
                             .then(visibilityModifier)) {
                             if (index == 0 && useCommunityRoot) {
                                 // 사용자에게는 entries.size == 1 && !loginVisible일 때만 보인다.
                                 // 숨겨진 부모도 같은 composition/레이아웃 구조를 유지한다.
                                 WebRootTopBar(
-                                    headerTint = headerTint,
+                                    modifier = Modifier.zIndex(1f).onSizeChanged { headerHeight = it.height }.drawWithContent {
+                                        drawContent()
+                                        if (entry.page.sheetDimmed) drawRect(Color.Black.copy(alpha = 0.32f))
+                                    },
+                                    headerTint = if (glass) Color.Transparent else tint ?: headerTint,
                                     selectedTab = if (categoryPath != null && host.rootPath == categoryPath)
                                         WebRootTab.Category else WebRootTab.Feed,
                                     categoryEnabled = categoryPath?.let {
@@ -321,15 +350,15 @@ fun WebContentRoute(
                             // 바깥 Column은 스크롤하지 않는다. 서브뷰에는 헤더가 없으므로
                             // 이 본문이 상단 바 영역까지 포함한 남은 전체 높이를 사용한다.
                             Box(Modifier
-                                .weight(1f)
-                                .fillMaxWidth()) {
+                                .fillMaxSize()
+                                .padding(top = with(density) { (if (glass) 0 else headerHeight).toDp() })) {
                                 RefreshableWebPage(
                                     page = entry.page, visible = visible, enabled = pullToRefreshEnabled,
                                     inputAllowed = !imeVisible && !host.preparing && host.surface == null &&
                                         host.fileRequest == null && !entry.page.backGuard && !entry.page.sheetOpen,
                                     detail = index > 0 || (!useCommunityRoot && !competitionRoot),
                                     competition = index == 0 && competitionRoot,
-                                    headerTint = headerTint,
+                                    headerTint = entry.page.headerTint?.let { Color(it) } ?: headerTint,
                                 ) { bandVisible ->
                                     if (visible && entry.page.loading && !entry.page.loadingFromPull && !bandVisible) WebLoading()
                                     if (visible && entry.page.failed && !bandVisible) {

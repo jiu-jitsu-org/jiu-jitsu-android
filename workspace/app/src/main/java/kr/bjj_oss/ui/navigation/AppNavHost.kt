@@ -194,6 +194,7 @@ private fun AppNavigationGraph(
                 WebContentRoute(padding = padding, initialPath = "/community/blocked-users", onFullscreenChanged = {},
                 loginContent = { done -> WebLoginFlow(padding, done) },
                 active = nav.currentBackStackEntryAsState().value === entry,
+                onOpenHomeFeed = nav::openHomeFeed,
                 onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
                 onOpenProfile = { if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(it) },
                 onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() })
@@ -279,6 +280,7 @@ private fun AppNavigationGraph(
             WebContentRoute(padding = padding, modifier = Modifier.fillMaxSize(), initialPath = "/community/me",
                 onFullscreenChanged = {}, loginContent = { done -> WebLoginFlow(padding, done) },
                 active = current === entry,
+                onOpenHomeFeed = nav::openHomeFeed,
                 onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
                 onOpenProfile = { request ->
                     if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(request)

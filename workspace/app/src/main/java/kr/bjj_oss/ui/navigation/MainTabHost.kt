@@ -42,6 +42,7 @@ fun MainTabHost(
     onWebFullscreenChanged: (DockTab, Boolean) -> Unit,
     onProfileObscured: (Boolean) -> Unit,
     onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
+    onRootTint: (DockTab, androidx.compose.ui.graphics.Color?) -> Unit,
     pendingPush: String?,
     onPushConsumed: (String) -> Unit,
     nativeBackdrop: GraphicsLayer,
@@ -80,7 +81,13 @@ fun MainTabHost(
                         DockTab.Home, DockTab.Competition -> {
                             val home = tab == DockTab.Home
                             val destination = if (home) HomeScreen::class else CompetitionDestination::class
+                            val homeState = if (home && rootDestination) nav.currentBackStackEntry?.takeIf { it.destination.hasRoute(HomeScreen::class) }?.savedStateHandle else null
+                            val feedPath = homeState?.getStateFlow<String?>("homeFeedPath", null)?.collectAsState()?.value
                             WebContentRoute(
+                                onRootTint = { onRootTint(tab, it) },
+                                onOpenHomeFeed = nav::openHomeFeed,
+                                homeFeedRequest = feedPath,
+                                onHomeFeedConsumed = { homeState?.set<String?>("homeFeedPath", null) },
                                 modifier = Modifier.fillMaxSize(),
                                 padding = if (active) padding else WindowInsets.statusBars.asPaddingValues(),
                                 initialPath = if (home) "/" else "/competition",
@@ -143,4 +150,9 @@ fun NavHostController.selectMainTab(tab: DockTab) {
         launchSingleTop = true
         restoreState = true
     }
+}
+
+internal fun NavHostController.openHomeFeed(path: String) {
+    popBackStack<HomeScreen>(inclusive = false)
+    getBackStackEntry<HomeScreen>().savedStateHandle["homeFeedPath"] = path
 }

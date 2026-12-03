@@ -40,12 +40,13 @@ class WebViewModel @Inject constructor(
 
     suspend fun revision() = sessions.revision.first()
     suspend fun token() = sessions.accessToken.first()
+    suspend fun validToken() = webSessions.validToken()
     suspend fun prepare() = webSessions.prepare()
     suspend fun refresh(token: String?) = sessions.refreshAccessToken(token)
     suspend fun logout() = sessions.clearSession()
 
     fun competitionAlertsEnabled() = noticeRepository.invalidateSetting()
-    fun recordWebEvent(name: String, params: Map<String, String>) = analytics.record(name, params, "webview")
+    fun recordWebEvent(name: String, params: Map<String, String>, integers: Map<String, Long>) = analytics.recordWeb(name, params, integers)
 
     fun unreadNoticeCnt() {
         // Route의 복귀/스택 이벤트도 위 collectLatest 경로에 합쳐 동시 GET의 응답 역전을 줄인다.

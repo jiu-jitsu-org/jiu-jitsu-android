@@ -41,6 +41,13 @@ internal class WebSessionRepositoryImpl @Inject constructor(
         .retryOnConnectionFailure(false).callTimeout(8, TimeUnit.SECONDS).build()
     private val adapter = moshi.adapter(Map::class.java)
 
+    override suspend fun validToken(): AppResult<String?> {
+        val snapshot = store.tokenSnapshot()
+        val token = snapshot.accessToken
+        return if (token != null && knownExpired(token)) refresh.refresh(token, snapshot.revision)
+        else AppResult.Success(token)
+    }
+
     override suspend fun prepare(): AppResult<String?> = lock.withLock {
         try {
             val url = origin.toHttpUrl()

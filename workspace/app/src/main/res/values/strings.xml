@@ -2,4 +2,6 @@
     <string name="app_name">OSS</string>
     <string name="push_channel_name">활동 알림</string>
     <string name="push_channel_description">게시글, 밸런스 게임, 대회 등 서비스 활동 알림</string>
+    <string name="bridge_notifications_disabled">기기 알림이 꺼져 있어요. 설정에서 알림을 허용할 수 있어요.</string>
+    <string name="bridge_notification_settings">알림 설정 열기</string>
 </resources>
