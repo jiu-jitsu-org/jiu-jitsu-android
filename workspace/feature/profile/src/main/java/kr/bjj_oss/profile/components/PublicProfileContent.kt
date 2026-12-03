@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -29,12 +30,16 @@ import kr.bjj_oss.ui.theme.White
 import kr.bjj_oss.ui.theme.CoolGray900
 
 @Composable
-internal fun PublicProfileContent(author: PublicProfile) {
+internal fun PublicProfileContent(author: PublicProfile, contentTop: Dp) {
     val profile = author.profile
     val belt = profile.beltRank
     val background = avatarHeaderColor(belt)
     val foreground = if (belt is BELT_RANK.WHITE) CoolGray900 else White
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    Column(
+        Modifier.fillMaxSize().background(background).padding(top = contentTop)
+            .background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Box(Modifier.fillMaxWidth()) {
             ProfileHeaderBackground(belt, author.backgroundPattern, 61.dp, Modifier.matchParentSize())
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
@@ -62,8 +67,8 @@ internal fun PublicProfileContent(author: PublicProfile) {
         }
         Box(Modifier.fillMaxWidth().drawBehind {
             drawRect(background, size = Size(size.width, size.height / 2))
-        }.padding(horizontal = 20.dp)) {
-            Surface(shape = RoundedCornerShape(18.dp), tonalElevation = 2.dp) {
+        }, contentAlignment = Alignment.TopCenter) {
+            Surface(modifier = Modifier.widthIn(max = 680.dp).padding(horizontal = 20.dp), shape = RoundedCornerShape(18.dp), tonalElevation = 2.dp) {
                 if (belt != null) FilledBeltRow(belt, profile.beltStripe, false, null)
                 else Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.size(40.dp).background(Color.LightGray, RoundedCornerShape(10.dp)))
@@ -71,7 +76,7 @@ internal fun PublicProfileContent(author: PublicProfile) {
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 36.dp),
+        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 36.dp),
             verticalArrangement = Arrangement.spacedBy(36.dp)) {
             PublicCompetitions(profile)
             FavoriteStyleDeck(profile, author.userId, hasOpenedBefore = true, onFirstOpen = {}, onEdit = null)

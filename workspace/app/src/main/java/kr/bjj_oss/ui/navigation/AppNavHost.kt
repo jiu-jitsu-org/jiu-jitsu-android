@@ -272,7 +272,6 @@ private fun AppNavigationGraph(
         composable<PublicProfileDestination> { entry ->
             PublicProfileScreen(
                 onBack = { if (nav.currentBackStackEntry === entry) nav.popBackStack() },
-                padding = padding,
             )
         }
         composable<ProfileCommunityDestination> { entry ->
