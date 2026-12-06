@@ -6,41 +6,75 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kr.bjj_oss.data.repository.CommunityRepository
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
-import kr.bjj_oss.profile.model.EditorResult
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class AcademyEditorState(val saving: Boolean = false, val error: Boolean = false)
+import kr.bjj_oss.profile.model.BeltPromotion
+
+data class AcademyEditorState(val saving: Boolean = false, val error: Int? = null)
+data class AcademyResult(val message: Int? = null, val failed: Boolean = false,
+                         val promotion: BeltPromotion? = null, val photo: String? = null)
 
 @HiltViewModel
-class ModifyAcademyViewModel @Inject constructor(private val repository: CommunityRepository) :
-    ViewModel() {
+class ModifyAcademyViewModel @Inject constructor(private val repository: CommunityRepository) : ViewModel() {
     private val mutableState = MutableStateFlow(AcademyEditorState())
     val state = mutableState.asStateFlow()
-    private val results = Channel<EditorResult>(Channel.BUFFERED)
+    private val results = Channel<AcademyResult>(Channel.BUFFERED)
     val events = results.receiveAsFlow()
-    fun save(name: String, delete: Boolean = false) {
-        if (state.value.saving) return
-        val normalized = name.trim()
-        if (!delete && !isValidAcademy(normalized)) return
-        val wasEmpty = repository.communityProfile.value?.academyName.isNullOrBlank()
-        viewModelScope.launch {
-            mutableState.value = AcademyEditorState(saving = true)
-            when (repository.modifyCommunityProfile(
-                CommunityProfileUpdate(
-                    CommunityProfileField.ACADEMY,
-                    academyName = if (delete) "" else normalized
-                )
-            )) {
-                is AppResult.Success -> results.send(EditorResult(if (delete) R.string.profile_academy_deleted else if (wasEmpty) R.string.profile_academy_created else R.string.profile_updated))
-                is AppResult.Failure -> mutableState.value = AcademyEditorState(error = true)
+
+    fun edited() = mutableState.update { it.copy(error = null) }
+
+    fun save(name: String, original: String, delete: Boolean = false): Boolean {
+        if (state.value.saving || (delete && original.isEmpty())) return false
+        val normalized = if (delete) "" else name.trim { academySpace(it) || it == '\u200B' }
+        val before = repository.communityProfile.value
+        val oldName = if (before == null) original.ifEmpty { null } else before.academyName
+        if (!delete) {
+            val error = when {
+                normalized.isEmpty() -> if (original.isEmpty()) R.string.profile_hint_academy else R.string.academy_empty
+                normalized.length > 100 -> R.string.academy_length
+                !normalized.all { academySpace(it) || it in '가'..'힣' || it in 'a'..'z' ||
+                    it in 'A'..'Z' || it in '0'..'9' || it in "-&.,()'’‘·/ſK" } -> R.string.profile_academy_error
+                else -> null
             }
-            mutableState.update { it.copy(saving = false) }
+            if (error != null) {
+                mutableState.value = AcademyEditorState(error = error)
+                return false
+            }
         }
+        mutableState.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            if (!delete && normalized == oldName) {
+                results.send(AcademyResult())
+                return@launch
+            }
+            when (val result = repository.modifyCommunityProfile(
+                CommunityProfileUpdate(CommunityProfileField.ACADEMY, academyName = normalized)
+            )) {
+                is AppResult.Success -> {
+                    val saved = result.data
+                    val promotion = before?.let { BeltPromotion.from(it, saved) }
+                    val message = when {
+                        promotion != null -> null
+                        before?.beltRank == null && saved.beltRank != null -> R.string.profile_belt_created
+                        oldName == null && saved.academyName != null -> R.string.profile_academy_created
+                        oldName != null && saved.academyName == null -> R.string.profile_academy_deleted
+                        before?.beltRank != saved.beltRank || before?.beltStripe != saved.beltStripe -> R.string.profile_belt_updated
+                        oldName != saved.academyName -> R.string.academy_updated
+                        else -> R.string.profile_updated
+                    }
+                    results.send(AcademyResult(message, promotion = promotion, photo = saved.profileImageUrl))
+                }
+                is AppResult.Failure -> {
+                    mutableState.update { it.copy(saving = false) }
+                    results.send(AcademyResult(if (delete) R.string.academy_delete_failed else R.string.academy_failed, failed = true))
+                }
+            }
+        }
+        return true
     }
 }
 
-fun isValidAcademy(name: String) =
-    name.trim().length in 1..100 && Regex("[가-힣a-zA-Z0-9\\s]+").matches(name.trim())
+private fun academySpace(c: Char) = Character.isSpaceChar(c) || c in '\t'..'\r' || c == '\u0085'

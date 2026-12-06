@@ -74,8 +74,10 @@ fun AppNavHost(
     SettingsHost(account, notifications, settingsFeedbackPadding, onGuestHome = {
         nav.navigate(HomeScreen) { popUpTo(HomeScreen); launchSingleTop = true }
     }, onDeviceGranted = { PushSyncWorker.enqueue(context) }) { allowed, enable ->
-        AppNavigationGraph(nav, modifier, padding, onStartupAuthenticated, onProfileHeaderAppearanceChanged,
-            pendingPush, account, notifications, allowed, enable)
+        kr.bjj_oss.profile.screen.AcademyFeedbackHost(padding) {
+            AppNavigationGraph(nav, modifier, padding, onStartupAuthenticated, onProfileHeaderAppearanceChanged,
+                pendingPush, account, notifications, allowed, enable)
+        }
     }
 }
 
@@ -311,10 +313,10 @@ private fun AppNavigationGraph(
                 padding = padding,
                 academyName = args.academyName,
                 onCompleted = {
-                    nav.popBackStack()
+                    if (nav.currentBackStackEntry == backStackEntry) nav.popBackStack()
                 },
                 onBackClick = {
-                    nav.popBackStack()
+                    if (nav.currentBackStackEntry == backStackEntry) nav.popBackStack()
                 }
             )
         }

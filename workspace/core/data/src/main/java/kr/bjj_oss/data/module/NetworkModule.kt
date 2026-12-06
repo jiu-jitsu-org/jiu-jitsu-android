@@ -89,6 +89,7 @@ object NetworkModule {
     @Singleton
     fun provideMoshi(): Moshi = Moshi.Builder()
         .add(ProfileUpdateJsonAdapterFactory())
+        .add(kr.bjj_oss.data.model.dto.response.ProfileResponseAdapter())
         .add(kr.bjj_oss.data.model.dto.response.SettingsResponseAdapters())
         .addLast(KotlinJsonAdapterFactory())
         .build()

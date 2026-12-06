@@ -70,7 +70,9 @@ internal fun CommunityProfileData.toInfo(): CommunityProfileInfo = CommunityProf
     beltStripe = beltStripe.toBeltStripe(),
     gender = gender.toGender(),
     weightKg = weightKg,
-    academyName = academyName?.trim(),
+    academyName = academyName?.takeUnless { name ->
+        name.all { it.category == CharCategory.SPACE_SEPARATOR || it == '\t' || it == '\u200B' }
+    },
     competitions = competitions?.flatMap { it.toEntries() } ?: competitionInfoList?.map(Competition::toInfo).orEmpty(),
     medalCount = MedalCount(medalCount?.gold ?: 0, medalCount?.silver ?: 0, medalCount?.bronze ?: 0),
     isOwner = isOwner ?: false,

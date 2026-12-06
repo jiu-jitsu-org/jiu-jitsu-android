@@ -50,11 +50,11 @@ internal fun CommunityProfileUpdate.toRequest(): UpdateCommunityProfileRequest =
         favoriteTechnique = favoriteTechnique?.name,
         bestPosition = bestPosition?.name,
         favoritePosition = favoritePosition?.name,
-        isWeightHidden = isWeightHidden,
+        isWeightHidden = if (field == CommunityProfileField.ACADEMY) isWeightHidden ?: false else isWeightHidden,
         teachingPhilosophy = teachingPhilosophy,
         teachingStartDate = teachingStartDate,
         teachingDetail = teachingDetail,
-        backgroundPattern = backgroundPattern,
+        backgroundPattern = backgroundPattern.takeUnless { field == CommunityProfileField.ACADEMY },
     )
 
 /** Wire grouping deliberately preserves case and internal whitespace, unlike UI grouping. */

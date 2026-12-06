@@ -1,6 +1,6 @@
 <resources>
     <string name="profile_input_academy">도장 정보 입력하기</string>
-    <string name="profile_hint_academy">도장명을 입력해주세요</string>
+    <string name="profile_hint_academy">도장명을 입력해 주세요</string>
     <string name="profile_input_title">도장 정보 추가</string>
 
     <string name="profile_competition_title">대회 정보 추가</string>
@@ -129,9 +129,9 @@
     <string name="profile_verification_error">인증을 요청하지 못했어요. 다시 시도해 주세요</string>
     <string name="profile_verification_document">제출한 인증 사진</string>
     <string name="profile_academy_edit">도장 정보 수정</string>
-    <string name="profile_academy_error">한글/영문/숫자/공백, 1~100자로 작성해주세요</string>
+    <string name="profile_academy_error">한글/영문/숫자와 기호\n- &amp; . , ( ) \' · /만 쓸 수 있어요</string>
     <string name="profile_academy_deleted">도장 정보를 삭제했어요</string>
-    <string name="profile_academy_created">도장 정보 입력을 완료했어요</string>
+    <string name="profile_academy_created">도장 정보를 저장했어요</string>
     <string name="profile_updated">프로필 수정을 완료했어요</string>
     <string name="profile_competitions">대회 기록</string>
     <string name="profile_competition_prompt">출전한 대회 정보를 입력해 주세요</string>
@@ -267,4 +267,12 @@
     <string name="cert_settings">설정으로 이동</string>
     <string name="cert_load_error">프로필 정보를 불러오지 못했어요</string>
     <string name="cert_upload_error">사진을 올리지 못했어요. 다시 시도해 주세요</string>
+    <string name="academy_add">도장 정보 추가</string>
+    <string name="academy_back">뒤로 가기</string>
+    <string name="academy_save">저장</string>
+    <string name="academy_empty">지우려면 오른쪽 위\n\'삭제\'를 눌러 주세요</string>
+    <string name="academy_length">도장명은 100자까지\n쓸 수 있어요</string>
+    <string name="academy_updated">도장 정보를 수정했어요</string>
+    <string name="academy_failed">저장하지 못했어요. 다시 시도해 주세요</string>
+    <string name="academy_delete_failed">삭제하지 못했어요. 다시 시도해 주세요</string>
 </resources>
