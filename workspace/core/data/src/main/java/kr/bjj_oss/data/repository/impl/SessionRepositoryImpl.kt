@@ -27,6 +27,7 @@ internal class SessionRepositoryImpl @Inject constructor(
 ) : SessionRepository {
     private val accountLock = Mutex()
     override val userId = localDataSource.userId
+    override val recentProvider = localDataSource.recentProvider
     override val provider = localDataSource.provider
     override val revision: Flow<Long> = localDataSource.revision
     override suspend fun refreshAccessToken(expiredAccessToken: String?) = refreshCoordinator.refresh(expiredAccessToken)

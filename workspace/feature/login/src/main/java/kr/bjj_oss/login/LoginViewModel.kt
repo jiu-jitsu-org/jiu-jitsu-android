@@ -1,7 +1,9 @@
 package kr.bjj_oss.login
 
 import android.content.Context
-import android.util.Log
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.kakao.sdk.common.model.ClientError
+import com.kakao.sdk.common.model.ClientErrorCause
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,19 +32,43 @@ import javax.inject.Inject
 /** Owns provider sign-in and converts its credential into an application session. */
 @HiltViewModel
 class LoginViewModel @Inject constructor(
+    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
     private val snsLoginRepository: SnsLoginRepository,
     private val sessionRepository: SessionRepository,
 ) : ViewModel() {
 
-    internal val recentProvider = sessionRepository.provider
+    internal val recentProvider = sessionRepository.recentProvider
 
-    var loginType by mutableStateOf<LoginType>(LoginType.GOOGLE)
+    var loginType by mutableStateOf(LoginType.GOOGLE)
+        private set
 
     // Provider credentials are scoped to this ViewModel instance. They are neither saved in
     // Compose state nor attached to singleton provider objects, which limits accidental exposure.
     internal var restoredAccount = false
         private set
-    private var providerToken: String? = null
+    private var generation = 0
+    private var signupOpen = false
+
+    fun leaveScreen() { generation++ }
+
+    fun enterLogin(sheetOpen: Boolean) { if (!sheetOpen && loginUiState !is UiState.Success) signupOpen = false }
+
+    fun dismissSignup() {
+        signupOpen = false
+        sessionRepository.setTransientAccessToken(null)
+    }
+
+    private fun accepts(attempt: Int) = attempt == generation && !signupOpen &&
+        loginUiState !is UiState.Loading && loginUiState !is UiState.Success
+
+    private fun failed(stage: String = "sdk") {
+        analytics.record("loginFail", mapOf("stage" to stage))
+        loginUiState = UiState.Error(message = "", retryable = true)
+    }
+
+    fun consumeError() {
+        if (loginUiState is UiState.Error) loginUiState = UiState.Idle
+    }
 
     var loginUiState by mutableStateOf<UiState<SnsLoginSucceedType>>(UiState.Idle)
         private set
@@ -60,20 +86,18 @@ class LoginViewModel @Inject constructor(
 
     /** Development helper retained for the existing test server flow. */
     fun startKakaoTestLogin() {
-        if (!BuildConfig.DEV) return
-        loginType = LoginType.KAKAO_ACCOUNT
-        providerToken = "kakaoTest"
-        getSnsLoginInfo()
+        if (BuildConfig.DEV && accepts(generation)) exchange(LoginType.KAKAO_ACCOUNT, "kakaoTest")
     }
 
-    /** Starts the SDK flow selected by [loginType]. */
-    fun startSnsLogin(context: Context) {
-        when (loginType) {
-            LoginType.KAKAO_ACCOUNT -> loginWithKakaoTalk(context)
-            LoginType.GOOGLE -> signInWithGoogle(context)
-            LoginType.APPLE -> {
-                // TODO: Add the Android web-based Apple authorization flow.
-            }
+    fun recordGuestStart() = analytics.record("guestStart", emptyMap())
+
+    fun startSnsLogin(context: Context, provider: LoginType) {
+        if (!accepts(generation)) return
+        analytics.record("loginStart", mapOf("provider" to provider.type))
+        when (provider) {
+            LoginType.KAKAO_ACCOUNT -> loginWithKakaoTalk(context, generation)
+            LoginType.GOOGLE -> signInWithGoogle(context, generation)
+            LoginType.APPLE -> Unit
         }
     }
 
@@ -88,11 +112,7 @@ class LoginViewModel @Inject constructor(
         .apply { nonce?.let(::setNonce) }
         .build()
 
-    fun signInWithGoogle(
-        context: Context,
-        onSuccess: (GoogleIdTokenCredential) -> Unit = {},
-        onCancelOrError: (Throwable?) -> Unit = {},
-    ) {
+    private fun signInWithGoogle(context: Context, attempt: Int) {
         val credentialManager = CredentialManager.create(context)
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(buildGoogleIdOption(BuildConfig.GOOGLE_OAUTH_WEB_CLIENT_ID))
@@ -101,59 +121,44 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val credential = credentialManager.getCredential(context, request).credential
+                if (!accepts(attempt)) return@launch
                 if (
                     credential is CustomCredential &&
                     credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                 ) {
                     val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                    loginType = LoginType.GOOGLE
-                    providerToken = googleCredential.idToken
-                    onSuccess(googleCredential)
-                    getSnsLoginInfo()
-                } else {
-                    onCancelOrError(IllegalStateException("Unsupported Google credential type."))
-                }
-            } catch (error: GetCredentialException) {
-                // Never log an ID token or provider access token. The exception category is enough
-                // for diagnostics and avoids leaking credentials through Logcat or crash reports.
-                Log.w(LOG_TAG, "Google credential request did not complete.", error)
-                onCancelOrError(error)
+                    exchange(LoginType.GOOGLE, googleCredential.idToken)
+                } else failed()
+            } catch (_: GetCredentialCancellationException) {
+                return@launch
+            } catch (_: GetCredentialException) {
+                if (accepts(attempt)) failed()
+            } catch (_: com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException) {
+                if (accepts(attempt)) failed()
             }
         }
     }
 
-    private fun loginWithKakaoTalk(context: Context) {
+    private fun loginWithKakaoTalk(context: Context, attempt: Int) {
         val accountCallback: (OAuthToken?, Throwable?) -> Unit = { token, error ->
-            handleKakaoResult(token, error)
+            if (accepts(attempt)) {
+                if (token != null && error == null) exchange(LoginType.KAKAO_ACCOUNT, token.accessToken)
+                else if (error !is ClientError || error.reason != ClientErrorCause.Cancelled) failed()
+            }
         }
 
         if (UserApiClient.instance.isKakaoTalkLoginAvailable(context)) {
-            UserApiClient.instance.loginWithKakaoTalk(context, callback = ::handleKakaoResult)
+            UserApiClient.instance.loginWithKakaoTalk(context, callback = accountCallback)
         } else {
             UserApiClient.instance.loginWithKakaoAccount(context, callback = accountCallback)
         }
     }
 
-    private fun handleKakaoResult(token: OAuthToken?, error: Throwable?) {
-        if (error != null) {
-            Log.w(LOG_TAG, "Kakao credential request did not complete.", error)
-            return
-        }
-        if (token != null) {
-            loginType = LoginType.KAKAO_ACCOUNT
-            providerToken = token.accessToken
-            getSnsLoginInfo()
-        }
-    }
-
-    /** Exchanges the provider credential for either a temporary sign-up token or a full session. */
-    fun getSnsLoginInfo() {
+    private fun exchange(provider: LoginType, credential: String) {
+        generation++
+        loginType = provider
+        loginUiState = UiState.Loading
         viewModelScope.launch {
-            loginUiState = UiState.Loading
-            // Copy then clear the provider credential before suspension so it cannot remain in
-            // memory for the lifetime of this ViewModel after the exchange completes.
-            val credential = providerToken.orEmpty()
-            providerToken = null
             when (
                 val result = snsLoginRepository.login(
                     snsProvider = loginType.type,
@@ -165,9 +170,12 @@ class LoginViewModel @Inject constructor(
                     if (loginInfo.isNewUser) {
                         // The temporary token authorizes sign-up only and intentionally remains
                         // memory-only until the backend returns a durable session.
+                        if (loginInfo.tempToken.isBlank()) { failed("server"); return@launch }
+                        signupOpen = true
                         sessionRepository.setTransientAccessToken(loginInfo.tempToken)
                         loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_UP)
                     } else {
+                        if (loginInfo.accessToken.isBlank() || loginInfo.refreshToken.isBlank()) { failed("server"); return@launch }
                         sessionRepository.updateSession(
                             SessionUpdate(
                                 accessToken = loginInfo.accessToken,
@@ -175,20 +183,21 @@ class LoginViewModel @Inject constructor(
                                 nickname = loginInfo.userInfo?.nickname,
                                 profileImageUrl = loginInfo.userInfo?.profileImageUrl,
                                 userId = loginInfo.userInfo?.userId,
-                                provider = loginInfo.userInfo?.snsProvider ?: loginType.type,
+                                provider = provider.type,
                             ),
                         )
+                        analytics.record("login", mapOf("provider" to provider.type))
                         restoredAccount = loginInfo.deactivatedWithinGrace
                         loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_IN)
                     }
                 }
 
-                is AppResult.Failure -> loginUiState = result.error.toUiError()
+                is AppResult.Failure -> {
+                    analytics.record("loginFail", mapOf("provider" to provider.type, "stage" to "server"))
+                    loginUiState = result.error.toUiError()
+                }
             }
         }
     }
 
-    private companion object {
-        private const val LOG_TAG = "LoginViewModel"
-    }
 }

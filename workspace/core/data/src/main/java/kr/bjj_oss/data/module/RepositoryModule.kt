@@ -63,7 +63,9 @@ object RepositoryModule {
     @Singleton
     fun provideUserRepository(
         userService: UserService, changes: ProfileChanges,
-    ): UserRepository = UserRepositoryImpl(userService, changes)
+        loginService: LoginService,
+        session: SessionLocalDataSource,
+    ): UserRepository = UserRepositoryImpl(userService, loginService, session, changes)
 
     @Provides
     @Singleton

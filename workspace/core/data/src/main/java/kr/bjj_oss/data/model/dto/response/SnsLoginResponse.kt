@@ -29,6 +29,7 @@ data class UserInfoResponseData(
     val nickname: String?,
     val profileImageUrl: String?,
     val snsProvider: String?,
+    val deactivatedWithinGrace: Boolean? = null,
 )
 
 /** Converts nullable wire fields to the stable authentication result consumed by features. */
@@ -37,9 +38,9 @@ internal fun SnsLoginResponseData.toInfo(): LoginInfo =
         accessToken = accessToken.orEmpty(),
         refreshToken = refreshToken.orEmpty(),
         tempToken = tempToken.orEmpty(),
-        isNewUser = isNewUser ?: true,
+        isNewUser = isNewUser == true,
         userInfo = userInfo?.toInfo(),
-        deactivatedWithinGrace = deactivatedWithinGrace == true,
+        deactivatedWithinGrace = (userInfo?.deactivatedWithinGrace ?: deactivatedWithinGrace) == true,
     )
 
 private fun UserInfoResponseData.toInfo(): UserInfo = UserInfo(

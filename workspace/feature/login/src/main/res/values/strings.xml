@@ -17,4 +17,8 @@
 
     <string name="login_account_restored">탈퇴를 취소하고 계정을 되살렸어요</string>
     <string name="login_recent_provider">%1$s · 최근 로그인</string>
+    <string name="login_failed">로그인하지 못했어요. 다시 시도해 주세요</string>
+    <string name="signup_previous">예전엔 %1$s로 로그인했어요</string>
+    <string name="login_recent">최근 로그인</string>
+    <string name="login_loading">로그인하는 중</string>
 </resources>

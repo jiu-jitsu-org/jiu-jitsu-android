@@ -37,12 +37,6 @@ interface UserService {
     @PUT("api/user/owner")
     suspend fun requestOwnerVerification(@Query("imageFileId") imageId: Long): UserProfileResponse
 
-    // SIGN UP
-    @POST(NetworkConfig.User.USER)
-    suspend fun signupUser(
-        @Body signupRequest: SignupRequest
-    ): SnsLoginResponse
-
     // NICKNAME
     @GET(NetworkConfig.User.CHECK_NICKNAME)
     suspend fun checkNickname(

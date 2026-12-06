@@ -26,16 +26,14 @@ sealed interface NickNameAction {
 /** Handles local syntax validation, server duplication checks, and final account creation. */
 @HiltViewModel
 class NickNameViewModel @Inject constructor(
+    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
     private val userRepository: UserRepository,
     private val sessionRepository: SessionRepository,
 ) : ViewModel() {
-    private val mutableLocalNickNameState = MutableStateFlow<String?>(null)
-    val localNickNameState = mutableLocalNickNameState.asStateFlow()
-
     private val mutableValidateNickNameState = MutableStateFlow<NickNameState>(NickNameState.Idle)
     val validateNickNameState = mutableValidateNickNameState.asStateFlow()
 
-    private val mutableErrorUiState = MutableStateFlow<String?>(null)
+    private val mutableErrorUiState = MutableStateFlow(false)
     val errorUiState = mutableErrorUiState.asStateFlow()
 
     private val mutableLoadingUiState = MutableStateFlow(false)
@@ -45,11 +43,14 @@ class NickNameViewModel @Inject constructor(
     val submitting = mutableSubmitting.asStateFlow()
     private var checkJob: Job? = null
     private var checkedNickname: String? = null
-    private var checkGeneration = 0
+    private var uncertainNickname: String? = null
 
-    init {
-        getLocalNickName()
+    fun abandonSignup() {
+        checkJob?.cancel()
+        sessionRepository.setTransientAccessToken(null)
     }
+
+    private var checkGeneration = 0
 
     fun onAction(action: NickNameAction) {
         if (mutableSubmitting.value) return
@@ -57,24 +58,18 @@ class NickNameViewModel @Inject constructor(
             is NickNameAction.SignUp -> signUp(action.inputNickName, action.isMarketingAgreed)
             is NickNameAction.ValidateNickName -> validateNickname(action.inputNickName)
             NickNameAction.InitNickNameState -> {
-                checkGeneration++; checkJob?.cancel(); checkedNickname = null
+                checkGeneration++
+                checkJob?.cancel()
+                checkedNickname = null
+                mutableErrorUiState.value = false
                 mutableLoadingUiState.value = false
                 mutableValidateNickNameState.value = NickNameState.Idle
             }
         }
     }
 
-    /** Reads the initial value once; this screen does not need a permanent DataStore collector. */
-    private fun getLocalNickName() {
-        viewModelScope.launch {
-            mutableLoadingUiState.value = true
-            mutableLocalNickNameState.value = sessionRepository.nickname.first()
-            mutableLoadingUiState.value = false
-        }
-    }
-
     private fun validateNickname(inputNickName: String) {
-        if (!inputNickName.isValidUserNickName()) {
+        if (inputNickName != kr.bjj_oss.domain.normalizeId(inputNickName) || !inputNickName.isValidUserNickName()) {
             mutableValidateNickNameState.value = NickNameState.ValidationError
             return
         }
@@ -93,6 +88,12 @@ class NickNameViewModel @Inject constructor(
                 when (val result = userRepository.signupUser(inputNickName, isMarketingAgreed)) {
                     is AppResult.Success -> {
                         val loginInfo = result.data
+                        if (loginInfo.accessToken.isBlank() || loginInfo.refreshToken.isBlank() ||
+                            loginInfo.userInfo?.snsProvider.isNullOrBlank()) {
+                            uncertainNickname = inputNickName
+                            mutableErrorUiState.value = true
+                            return@launch
+                        }
                         sessionRepository.updateSession(
                             SessionUpdate(
                                 accessToken = loginInfo.accessToken,
@@ -103,11 +104,26 @@ class NickNameViewModel @Inject constructor(
                                 provider = loginInfo.userInfo?.snsProvider,
                             ),
                         )
-                        mutableValidateNickNameState.value = NickNameState.Succeed
+                        analytics.record("signUp", mapOf("marketing_agreed" to isMarketingAgreed.toString()))
+                        mutableValidateNickNameState.value = NickNameState.Succeed(loginInfo.userInfo?.nickname)
                     }
 
                     is AppResult.Failure -> {
-                        mutableErrorUiState.value = result.error.toUiError().message
+                        val error = result.error
+                        val duplicate = error.httpCode == 409 || error.message?.contains("중복") == true ||
+                            error.message?.contains("이미 사용") == true
+                        when {
+                            error.serverCode == "A0003" -> restart(R.string.signup_expired)
+                            uncertainNickname == inputNickName && (duplicate || error.httpCode == 500) ->
+                                restart(R.string.signup_possibly_complete)
+                            duplicate -> mutableValidateNickNameState.value = NickNameState.DuplicateError
+                            error.httpCode == 400 -> mutableValidateNickNameState.value = NickNameState.ValidationError
+                            else -> {
+                                if (error.kind in setOf(kr.bjj_oss.model.AppErrorKind.NETWORK, kr.bjj_oss.model.AppErrorKind.SERIALIZATION) ||
+                                    error.httpCode in 502..504) uncertainNickname = inputNickName
+                                mutableErrorUiState.value = true
+                            }
+                        }
                     }
                 }
             } finally {
@@ -122,7 +138,7 @@ class NickNameViewModel @Inject constructor(
         val generation = ++checkGeneration
         checkJob = viewModelScope.launch {
             beginRequest()
-            when (val result = userRepository.checkNickname(nickName)) {
+            when (val result = userRepository.checkSignupNickname(nickName)) {
                 is AppResult.Success -> {
                     if (generation != checkGeneration) return@launch
                     checkedNickname = nickName.takeIf { result.data }
@@ -136,10 +152,11 @@ class NickNameViewModel @Inject constructor(
                 is AppResult.Failure -> {
                     if (generation != checkGeneration) return@launch
                     val error = result.error.toUiError()
-                    if (error.code == 400) {
+                    if (error.serverCode == "A0003") restart(R.string.signup_expired)
+                    else if (error.code == 400) {
                         mutableValidateNickNameState.value = NickNameState.DuplicateError
                     } else {
-                        mutableErrorUiState.value = error.message
+                        mutableErrorUiState.value = true
                     }
                 }
             }
@@ -147,8 +164,13 @@ class NickNameViewModel @Inject constructor(
         }
     }
 
+    private fun restart(messageRes: Int) {
+        sessionRepository.setTransientAccessToken(null)
+        mutableValidateNickNameState.value = NickNameState.Restart(messageRes)
+    }
+
     private fun beginRequest() {
         mutableLoadingUiState.value = true
-        mutableErrorUiState.value = null
+        mutableErrorUiState.value = false
     }
 }

@@ -20,6 +20,8 @@ interface UserRepository {
         isMarketingAgreed: Boolean,
     ): AppResult<LoginInfo>
 
+    suspend fun checkSignupNickname(nickname: String): AppResult<Boolean>
+
     suspend fun checkNickname(
         nickname: String,
     ): AppResult<Boolean>

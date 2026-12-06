@@ -22,6 +22,7 @@ internal fun WebLoginFlow(padding: PaddingValues, onFinished: (Boolean) -> Unit)
     val nav = rememberNavController()
     NavHost(nav, startDestination = LoginDestination, modifier = Modifier.fillMaxSize().padding(padding)) {
         composable<LoginDestination> {
+            BackHandler { onFinished(false) }
             LoginScreen(Modifier.fillMaxSize(), serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(true) }, onSkip = { onFinished(false) }, goInputNickName = {
                 nav.navigate(NicknameDestination(it))
             })
@@ -30,9 +31,9 @@ internal fun WebLoginFlow(padding: PaddingValues, onFinished: (Boolean) -> Unit)
             NickNameScreen(
                 modifier = Modifier.fillMaxSize(), padding = PaddingValues(0.dp),
                 isMarketingAgree = entry.toRoute<NicknameDestination>().isMarketingAgreed,
+                onBackClick = { nav.popBackStack() },
                 goHome = { onFinished(true) },
             )
         }
     }
-    BackHandler { onFinished(false) }
 }

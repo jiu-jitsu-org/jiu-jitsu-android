@@ -100,6 +100,21 @@ private fun stageAreas(bounds: IntRect, fold: BeltFold?, origin: Offset, rtl: Bo
     return StageAreas(pane, pane)
 }
 
+/** Places interactive content in one continuous region when a separating hinge crosses it. */
+@Composable
+fun FoldAwarePane(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val fold = LocalBeltFold.current
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    Layout(content = { Box { content() } }, modifier = modifier.onGloballyPositioned {
+        origin = it.positionInWindow()
+    }) { measurables, constraints ->
+        val bounds = IntRect(0, 0, constraints.maxWidth, constraints.maxHeight)
+        val pane = stageAreas(bounds, fold, origin, layoutDirection == LayoutDirection.Rtl).sheet
+        val child = measurables.single().measure(Constraints.fixed(pane.width, pane.height))
+        layout(bounds.width, bounds.height) { child.place(pane.left, pane.top) }
+    }
+}
+
 @Composable
 private fun BeltStage(
     mode: BeltSceneMode,

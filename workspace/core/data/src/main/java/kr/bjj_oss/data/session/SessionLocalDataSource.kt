@@ -29,6 +29,9 @@ class SessionLocalDataSource @Inject constructor(
         securePreferences.getValueToDecrypt(PrefKeys.USER_TOKEN)
 
     val provider = securePreferences.getValueToDecrypt(PrefKeys.PROVIDER)
+    val recentProvider = kotlinx.coroutines.flow.combine(
+        securePreferences.getValueToDecrypt(PrefKeys.LAST_LOGIN_PROVIDER), provider
+    ) { last, current -> last ?: current }
     val userId = securePreferences.getValueToDecrypt(PrefKeys.USER_ID)
 
     val nickname: Flow<String?> =
@@ -50,8 +53,12 @@ class SessionLocalDataSource @Inject constructor(
                 Pair(PrefKeys.USER_REFRESH_TOKEN, update.refreshToken),
                 Pair(PrefKeys.USER_NICK_NAME, update.nickname),
                 Pair(PrefKeys.USER_PROFILE_IMG, update.profileImageUrl),
-            ),
+            ).toMutableMap().apply {
+                val provider = update.provider?.uppercase()
+                if (provider in setOf("GOOGLE", "KAKAO", "APPLE")) put(PrefKeys.LAST_LOGIN_PROVIDER, provider)
+            },
         )
+        signupToken = null
         accessTokenProvider.update(update.accessToken, revision.value + 1)
         revision.value++
     }
@@ -87,13 +94,17 @@ class SessionLocalDataSource @Inject constructor(
 
     fun currentAccessToken(): String? = accessTokenProvider.current()
 
+    @Volatile internal var signupToken: String? = null
+        private set
+
     fun setTransientAccessToken(accessToken: String?) {
         // Sign-up APIs require the short-lived login token, but it must not be persisted as a
         // durable authenticated session before sign-up succeeds.
-        accessTokenProvider.update(accessToken, revision.value)
+        signupToken = accessToken
     }
 
     suspend fun clear(keepProvider: Boolean) = mutationLock.withLock {
+        signupToken = null
         securePreferences.clear(keepProvider)
         accessTokenProvider.update(null, revision.value + 1)
         revision.value++

@@ -70,6 +70,7 @@ sealed class SignUpAgreeType(
 
 @Composable
 fun SignUpBottomSheet(
+    previousProvider: String? = null,
     onServiceTermsClick: (type: AgreementPolicyType) -> Unit,
     agreeInfoSubmit: (agreeList: List<String>) -> Unit,
 ) {
@@ -94,6 +95,13 @@ fun SignUpBottomSheet(
             style = Typography.titleMedium
         )
         Spacer(modifier = Modifier.height(16.dp))
+        val providerName = when (previousProvider?.uppercase()) {
+            "KAKAO" -> "카카오"
+            "APPLE" -> "Apple"
+            "GOOGLE" -> "Google"
+            else -> null
+        }
+        if (providerName != null) Text(stringResource(R.string.signup_previous, providerName))
         // Agree List
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),

@@ -18,17 +18,11 @@ internal class LoginUserRepositoryImpl @Inject constructor(
         snsProvider: String,
         token: String
     ): AppResult<LoginInfo> {
-        // Apple returns an ID token, whereas the other providers use an OAuth access token.
-        // The distinction is a backend transport detail and therefore stays in this implementation.
-        val accessToken = if (snsProvider == "APPLE") null else token
-        val idToken = if (snsProvider == "APPLE") token else null
-
         return safeApiCall {
             loginService.reqSnsLogin(
                 SnsLoginRequest(
                     snsProvider = snsProvider,
-                    accessToken = accessToken,
-                    idToken = idToken,
+                    accessToken = token,
                 )
             )
         }.mapEnvelope { response -> response.toInfo() }

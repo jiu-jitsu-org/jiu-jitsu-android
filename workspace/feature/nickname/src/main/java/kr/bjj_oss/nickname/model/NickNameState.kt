@@ -10,7 +10,8 @@ sealed interface NickNameState {
     /** 닉네임 입력 상태 - 중복 검사 실패 */
     data object DuplicateError : NickNameState
     /** 닉네임 입력 상태 - 중복 검사 성공 && Sign Up */
-    data object Succeed : NickNameState
+    data class Succeed(val nickname: String?) : NickNameState
+    data class Restart(val messageRes: Int) : NickNameState
     /** Sign Up Server Error */
     data class Error(val message: String, val code: Int? = null,) : NickNameState
 }

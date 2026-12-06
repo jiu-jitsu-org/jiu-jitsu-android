@@ -15,6 +15,7 @@ interface SessionRepository {
     suspend fun refreshAccessToken(expiredAccessToken: String?): AppResult<String>
 
     val accessToken: Flow<String?>
+    val recentProvider: Flow<String?> get() = provider
     val provider: Flow<String?>
     val userId: Flow<String?>
     suspend fun withdraw(): AppResult<Boolean>

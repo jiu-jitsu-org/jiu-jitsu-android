@@ -223,10 +223,7 @@ private fun AppNavigationGraph(
                     },
                     goInputNickName = { isMarketingAgreed ->
                         nav.navigate(NickNameScreen(isMarketingAgreed)) {
-                            popUpTo(LoginGraph) { inclusive = true }
-
                             launchSingleTop = true
-                            restoreState = true
                         }
                     },
                 )
@@ -239,9 +236,10 @@ private fun AppNavigationGraph(
                 modifier = modifier,
                 padding = padding,
                 isMarketingAgree = args.isMarketingAgreed,
+                onBackClick = { nav.popBackStack() },
                 goHome = {
                     nav.navigate(HomeGraph) {
-                        popUpTo(NickNameScreen(args.isMarketingAgreed)) { inclusive = true }
+                        popUpTo(LoginGraph) { inclusive = true }
 
                         launchSingleTop = true
                         restoreState = true

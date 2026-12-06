@@ -52,6 +52,7 @@ android {
 
 dependencies {
 
+    implementation("com.airbnb.android:lottie-compose:6.6.7")
     implementation(libs.kotlinx.serialization)
     implementation(projects.core.data)
     implementation(projects.core.domain)

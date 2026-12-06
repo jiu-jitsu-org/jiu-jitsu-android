@@ -16,6 +16,8 @@ import javax.inject.Inject
 
 internal class UserRepositoryImpl @Inject constructor(
     private val userService: UserService,
+    private val loginService: kr.bjj_oss.data.api.LoginService,
+    private val session: kr.bjj_oss.data.session.SessionLocalDataSource,
     private val changes: ProfileChanges,
 ): UserRepository {
 
@@ -44,9 +46,11 @@ internal class UserRepositoryImpl @Inject constructor(
     override suspend fun signupUser(
         nickname: String,
         isMarketingAgreed: Boolean
-    ): AppResult<LoginInfo> =
-        safeApiCall {
-            userService.signupUser(
+    ): AppResult<LoginInfo> {
+        val token = session.signupToken ?: return expiredSignup()
+        return safeApiCall {
+            loginService.signupUser(
+                "Bearer $token",
                 SignupRequest(
                     nickname = nickname,
                     isMarketingAgreed = isMarketingAgreed,
@@ -54,10 +58,18 @@ internal class UserRepositoryImpl @Inject constructor(
             )
         }.mapEnvelope { response -> response.toInfo() }
 
-    override suspend fun checkNickname(
-        nickname: String
-    ): AppResult<Boolean> =
-        safeApiCall { userService.checkNickname(nickname) }
-            .mapEnvelope { isAvailable -> isAvailable }
+    }
 
+    override suspend fun checkSignupNickname(nickname: String): AppResult<Boolean> {
+        val token = session.signupToken ?: return expiredSignup()
+        return safeApiCall { loginService.checkSignupNickname("Bearer $token", nickname) }
+            .mapEnvelope { it }
+    }
+
+    private fun expiredSignup() = AppResult.Failure(
+        kr.bjj_oss.model.AppError(kr.bjj_oss.model.AppErrorKind.SERVER, serverCode = "A0003")
+    )
+
+    override suspend fun checkNickname(nickname: String): AppResult<Boolean> =
+        safeApiCall { userService.checkNickname(nickname) }.mapEnvelope { it }
 }

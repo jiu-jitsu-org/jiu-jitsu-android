@@ -69,12 +69,13 @@ fun rememberBeltTime(
     restartIdleOnResume: Boolean = false,
 ): State<Float> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var epoch by rememberSaveable { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    val time = remember { mutableFloatStateOf(elapsedSince(epoch, limit)) }
+    var epoch by rememberSaveable { mutableLongStateOf(if (restartIdleOnResume) -1L else SystemClock.uptimeMillis()) }
+    val time = remember { mutableFloatStateOf(if (epoch < 0L) 0f else elapsedSince(epoch, limit)) }
     LaunchedEffect(lifecycle, enabled, limit, restartIdleOnResume) {
         if (!enabled) return@LaunchedEffect
         var startedInThisComposition = false
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (epoch < 0L) withFrameNanos { epoch = SystemClock.uptimeMillis() }
             val now = SystemClock.uptimeMillis()
             if (epoch > now) epoch = now
             // 기존 컴포지션으로 돌아왔고 인트로가 끝났다면 대기 구간부터 다시 시작한다.

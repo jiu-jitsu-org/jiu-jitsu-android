@@ -1,5 +1,12 @@
 package kr.bjj_oss.login.screen
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +24,10 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -68,14 +78,22 @@ fun LoginScreen(
     val context = LocalContext.current
     val viewModel = hiltViewModel<LoginViewModel>()
     val recentProvider by viewModel.recentProvider.collectAsStateWithLifecycle(initialValue = null)
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var open by rememberSaveable { mutableStateOf(false) }
     // 시트 열림 여부와 열어 본 약관 종류를 저장해 화면 재생성 시 표시 상태를 복원한다.
     // 약관을 읽을 때는 시트를 composition에 유지해 동의 선택이 그대로 남게 한다.
     var serviceTermsType by rememberSaveable { mutableStateOf<AgreementPolicyType?>(null) }
 
+    DisposableEffect(viewModel) {
+        viewModel.enterLogin(open)
+        onDispose { viewModel.leaveScreen() }
+    }
+    val loading = viewModel.loginUiState is UiState.Loading
     LaunchedEffect(viewModel.loginUiState) {
-        if (viewModel.loginUiState is UiState.Error) open = false
+        if (viewModel.loginUiState is UiState.Error) {
+            android.widget.Toast.makeText(context, R.string.login_failed, android.widget.Toast.LENGTH_SHORT).show()
+            viewModel.consumeError()
+        }
         // 로그인 성공은 가입 시트 열기 또는 홈 이동으로 한 번 처리한다.
         when (viewModel.consumeLoginSuccess()) {
             SnsLoginSucceedType.SIGN_UP -> open = true
@@ -94,8 +112,8 @@ fun LoginScreen(
     val scrollState = rememberScrollState()
     val buttons: @Composable (Modifier, Dp, Dp, Dp) -> Unit = {
             contentModifier, horizontalPadding, topPadding, bottomPadding ->
-        val googleBackground = if (showBeltCrowd) CoolGray75 else White
-        val skipColor = if (showBeltCrowd) Color1F1F1F else White
+
+        val skipColor = androidx.compose.ui.graphics.Color(0xff83868f)
         Column(
             modifier = contentModifier
                 .verticalScroll(scrollState)
@@ -103,103 +121,49 @@ fun LoginScreen(
             verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Kakao Test
-            PressableButton(
-                modifier = Modifier
-                    .heightIn(min = 52.dp)
-                    .fillMaxWidth(),
-                text = stringResource(R.string.login_kakao_test),
-                disabledBgColor = KakaoBg,
-                enabledBgColor = KakaoBg,
-                pressedBgColor = KakaoBg,
-                enableTextColor = Color1F1F1F,
-                pressedTextColor = Color1F1F1F,
-                disabledTextColor = Color1F1F1F,
-                roundedCorner = 12.dp,
-                leadingIcon = {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_login_kakao),
-                        contentDescription = null
+            LoginType.entries.forEach { provider ->
+                val (label, icon, background) = when (provider) {
+                    LoginType.KAKAO_ACCOUNT -> Triple(R.string.login_kakao, R.drawable.ic_login_kakao, KakaoBg)
+                    LoginType.GOOGLE -> Triple(R.string.login_google, R.drawable.ic_login_google, White)
+                    LoginType.APPLE -> Triple(R.string.login_apple, R.drawable.ic_login_apple, AppleBg)
+                }
+                val supported = provider != LoginType.APPLE
+                val active = loading && viewModel.loginType == provider
+                val foreground = if (provider == LoginType.APPLE) White else Color1F1F1F
+                val recent = recentProvider.equals(provider.type, true)
+                val status = when {
+                    active -> stringResource(R.string.login_loading)
+                    recent -> stringResource(R.string.login_recent)
+                    else -> null
+                }
+                Box {
+                    PressableButton(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            .semantics { if (status != null) stateDescription = status }
+                            .alpha(if (!supported || loading && !active) 0.35f else 1f)
+                            .then(if (provider == LoginType.GOOGLE) Modifier.border(1.dp, CoolGray75, RoundedCornerShape(12.dp)) else Modifier),
+                        text = stringResource(label),
+                        enabled = supported && !loading,
+                        enabledBgColor = background, pressedBgColor = background, disabledBgColor = background,
+                        enableTextColor = foreground, pressedTextColor = foreground, disabledTextColor = foreground,
+                        roundedCorner = 12.dp,
+                        leadingIcon = {
+                            if (active) CircularProgressIndicator(Modifier.size(22.dp), color = foreground, strokeWidth = 2.dp)
+                            else Image(painterResource(icon), null, Modifier.size(22.dp))
+                        },
+                        onClick = { viewModel.startSnsLogin(context, provider) },
                     )
-                },
-                onClick = {
-                    viewModel.loginType = LoginType.KAKAO_ACCOUNT
-                    viewModel.startKakaoTestLogin()
-                },
-            )
-            // Kakao
-            PressableButton(
-                modifier = Modifier
-                    .heightIn(min = 52.dp)
-                    .fillMaxWidth(),
-                text = providerLabel(R.string.login_kakao, recentProvider.equals("KAKAO", true)),
-                disabledBgColor = KakaoBg,
-                enabledBgColor = KakaoBg,
-                pressedBgColor = KakaoBg,
-                enableTextColor = Color1F1F1F,
-                pressedTextColor = Color1F1F1F,
-                disabledTextColor = Color1F1F1F,
-                roundedCorner = 12.dp,
-                leadingIcon = {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_login_kakao),
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    viewModel.loginType = LoginType.KAKAO_ACCOUNT
-                    viewModel.startSnsLogin(context)
-                },
-            )
-            Spacer(modifier = Modifier.height(15.dp))
-            // Google
-            PressableButton(
-                modifier = Modifier
-                    .heightIn(min = 52.dp)
-                    .fillMaxWidth(),
-                text = providerLabel(R.string.login_google, recentProvider.equals("GOOGLE", true)),
-                disabledBgColor = googleBackground,
-                enabledBgColor = googleBackground,
-                pressedBgColor = googleBackground,
-                enableTextColor = Color1F1F1F,
-                pressedTextColor = Color1F1F1F,
-                disabledTextColor = Color1F1F1F,
-                roundedCorner = 12.dp,
-                leadingIcon = {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_login_google),
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    viewModel.loginType = LoginType.GOOGLE
-                },
-            )
-            Spacer(modifier = Modifier.height(15.dp))
-            // Apple
-            PressableButton(
-                modifier = Modifier
-                    .heightIn(min = 52.dp)
-                    .fillMaxWidth(),
-                text = providerLabel(R.string.login_apple, recentProvider.equals("APPLE", true)),
-                disabledBgColor = AppleBg,
-                enabledBgColor = AppleBg,
-                pressedBgColor = AppleBg,
-                enableTextColor = White,
-                pressedTextColor = White,
-                disabledTextColor = White,
-                roundedCorner = 12.dp,
-                leadingIcon = {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_login_apple),
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    viewModel.loginType = LoginType.APPLE
-                },
-            )
-            Spacer(modifier = Modifier.height(15.dp))
+                    if (recent) Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = (-12).dp, y = (-11).dp).clearAndSetSemantics {},
+                        shape = RoundedCornerShape(50), color = androidx.compose.ui.graphics.Color(0xff0091ff),
+                        border = androidx.compose.foundation.BorderStroke(2.dp, White)
+                    ) {
+                        Text(stringResource(R.string.login_recent), Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                            color = White, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             // Skip
             PressableTextButton(
                 modifier = Modifier
@@ -209,26 +173,39 @@ fun LoginScreen(
                 pressedTextColor = skipColor,
                 enableTextColor = skipColor,
                 disabledTextColor = skipColor,
-                onClick = onSkip
+                enabled = !loading,
+                onClick = {
+                    if (showBeltCrowd) viewModel.recordGuestStart()
+                    onSkip()
+                }
             )
         }
     }
-    if (showBeltCrowd) {
-        // 장면이 측정한 하단 여백을 시트 안에 적용한다. 인증 상태와 약관 표시는 로그인 화면이 맡는다.
-        BeltLogin(modifier) { bottomPadding ->
-            buttons(Modifier.fillMaxWidth(), 35.dp, 28.dp, bottomPadding)
+    Box(modifier.fillMaxWidth().fillMaxHeight()) {
+        if (showBeltCrowd) {
+            // 장면이 측정한 하단 여백을 시트 안에 적용한다. 인증 상태와 약관 표시는 로그인 화면이 맡는다.
+            BeltLogin(Modifier.matchParentSize()) { bottomPadding ->
+                buttons(Modifier.fillMaxWidth(), 35.dp, 28.dp, bottomPadding)
+            }
+        } else {
+            // 웹 로그인은 기존 컨테이너에서 버튼의 최대 폭과 시스템 바 여백을 정한다.
+            kr.bjj_oss.ui.belt.FoldAwarePane(Modifier.matchParentSize()) {
+                buttons(
+                    Modifier.fillMaxHeight()
+                        .windowInsetsPadding(WindowInsets.systemBars)
+                        .wrapContentWidth(Alignment.CenterHorizontally)
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth(),
+                    35.dp, 35.dp, 50.dp,
+                )
+            }
         }
-    } else {
-        // 웹 로그인은 기존 컨테이너에서 버튼의 최대 폭과 시스템 바 여백을 정한다.
-        Surface(color = CoolGray75, modifier = modifier) {
-            buttons(
-                Modifier.fillMaxHeight()
-                    .windowInsetsPadding(WindowInsets.systemBars)
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth(),
-                35.dp, 35.dp, 50.dp,
-            )
+
+        if (kr.bjj_oss.login.BuildConfig.DEV) {
+            androidx.compose.material3.TextButton(
+                modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.systemBars),
+                enabled = !loading, onClick = viewModel::startKakaoTestLogin
+            ) { Text(stringResource(R.string.login_kakao_test)) }
         }
     }
 
@@ -241,17 +218,13 @@ fun LoginScreen(
             onDismissRequest = {
                 serviceTermsType = null
                 open = false
+                viewModel.dismissSignup()
             },
             shape = RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp),
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(
-                    width = 48.dp,
-                    height = 4.dp,
-                    color = ColorComponents.BottomSheet.Selected.Container.Handle
-                )
-            },
+            dragHandle = null,
         ) {
-            SignUpBottomSheet(onServiceTermsClick = { type -> serviceTermsType = type }) { agreeList ->
+            SignUpBottomSheet(previousProvider = recentProvider?.takeUnless { it.equals(viewModel.loginType.type, true) },
+                onServiceTermsClick = { type -> serviceTermsType = type }) { agreeList ->
                 serviceTermsType = null
                 open = false
                 // Marketing is optional. Derive the backend flag from the actual selection rather
@@ -267,10 +240,4 @@ fun LoginScreen(
         serviceTermsContent(selectedPolicy) { serviceTermsType = null }
     }
 
-}
-
-@Composable
-private fun providerLabel(label: Int, recent: Boolean): String {
-    val name = stringResource(label)
-    return if (recent) stringResource(R.string.login_recent_provider, name) else name
 }
