@@ -51,11 +51,6 @@ fun WebContentRoute(
     model: WebViewModel = hiltViewModel(),
     // 기존 호출부 호환용. 서브뷰에는 네이티브 상단 바를 표시하지 않는다.
     subviewActions: (url: String) -> WebSubviewActions = { WebSubviewActions() },
-    // 같은 origin의 상대 경로. null이면 주소 연결 전인 카테고리 탭을 비활성화한다.
-    categoryPath: String? = null,
-    // 같은-origin 상대 경로. 미설정/허용되지 않은 주소는 해당 아이콘을 비활성화한다.
-    notificationPath: String? = null,
-    myCommunityPath: String? = null,
     onCloseInitialSubview: (() -> Unit)? = null,
     // 요청 ID와 경로가 함께 있어 같은 콘텐츠를 나중에 다시 누른 이벤트도 구별할 수 있다.
     pushRequest: String? = null,
@@ -79,6 +74,7 @@ fun WebContentRoute(
 
 ) {
     val context = LocalContext.current
+    val loggedIn by model.loggedIn.collectAsState(initial = false)
     val hasUnread by model.hasUnread.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, model, useCommunityRoot) {
@@ -283,10 +279,18 @@ fun WebContentRoute(
     }
     BackHandler(enabled = active && (host.canHandleBack() || imeVisible), onBack = onBack)
 
+    val fullHeightHome = useCommunityRoot && initialPath == "/"
+    val topInset = padding.calculateTopPadding()
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val containerPadding = if (fullHeightHome) PaddingValues(
+        start = padding.calculateStartPadding(layoutDirection),
+        end = padding.calculateEndPadding(layoutDirection),
+        bottom = padding.calculateBottomPadding(),
+    ) else padding
     Box(modifier) {
         Surface(Modifier
             .fillMaxSize()
-            .padding(padding)
+            .padding(containerPadding)
             .consumeWindowInsets(padding)
             .imePadding()) {
             Box(Modifier.fillMaxSize()) {
@@ -312,52 +316,31 @@ fun WebContentRoute(
                                 // 사용자에게는 entries.size == 1 && !loginVisible일 때만 보인다.
                                 // 숨겨진 부모도 같은 composition/레이아웃 구조를 유지한다.
                                 WebRootTopBar(
-                                    modifier = Modifier.zIndex(1f).onSizeChanged { headerHeight = it.height }.drawWithContent {
-                                        drawContent()
-                                        if (entry.page.sheetDimmed) drawRect(Color.Black.copy(alpha = 0.32f))
-                                    },
-                                    headerTint = if (glass) Color.Transparent else tint ?: headerTint,
-                                    selectedTab = if (categoryPath != null && host.rootPath == categoryPath)
-                                        WebRootTab.Category else WebRootTab.Feed,
-                                    categoryEnabled = categoryPath?.let {
-                                        it.startsWith("/") && policy.isTrustedDocument(policy.origin + it)
-                                    } == true,
+                                    modifier = Modifier.zIndex(1f).onSizeChanged { headerHeight = it.height },
+                                    statusBarHeight = if (fullHeightHome) topInset else 0.dp,
+                                    tint = tint ?: headerTint,
+                                    glass = glass,
+                                    dimmed = entry.page.sheetDimmed,
                                     enabled = visible && !host.preparing && !host.preparationFailed &&
-                                            (entry.page.failed || !entry.page.backGuard) && host.surface == null,
-                                    notificationsEnabled = policy.resolveScreenPath(notificationPath) != null,
-                                    profileEnabled = policy.resolveScreenPath(myCommunityPath) != null,
+                                        host.surface == null && host.fileRequest == null,
+                                    loggedIn = loggedIn,
                                     hasUnread = hasUnread,
-                                    onTabSelected = { tab ->
-                                        val path = when (tab) {
-                                            WebRootTab.Feed -> "/"
-                                            WebRootTab.Category -> categoryPath
-                                        }
-                                        if (path != null) host.selectRootPath(path)
-                                    },
-                                    actions = WebRootActions(
-                                        onNotifications = {
-                                            host.openNativeSubview(notificationPath)
-                                        },
-                                        onSearch = {
-                                            // TODO: 검색 목적지 또는 웹 서브뷰 연결은 다음 작업에서 구현합니다.
-                                        },
-                                        onProfile = {
-                                            host.openNativeSubview(myCommunityPath)
-                                        },
-                                    ),
+                                    onNotifications = { host.openNativeSubview("/community/notifications") },
+                                    onSearch = { host.openNativeSubview("/community/search") },
                                 )
                             }
                             // 바깥 Column은 스크롤하지 않는다. 서브뷰에는 헤더가 없으므로
                             // 이 본문이 상단 바 영역까지 포함한 남은 전체 높이를 사용한다.
                             Box(Modifier
                                 .fillMaxSize()
-                                .padding(top = with(density) { (if (glass) 0 else headerHeight).toDp() })) {
+                                .padding(top = with(density) { if (fullHeightHome && index > 0) topInset else (if (glass) 0 else headerHeight).toDp() })) {
                                 RefreshableWebPage(
                                     page = entry.page, visible = visible, enabled = pullToRefreshEnabled,
                                     inputAllowed = !imeVisible && !host.preparing && host.surface == null &&
                                         host.fileRequest == null && !entry.page.backGuard && !entry.page.sheetOpen,
                                     detail = index > 0 || (!useCommunityRoot && !competitionRoot),
                                     competition = index == 0 && competitionRoot,
+                                    headerOverlapPx = if (glass) headerHeight else 0,
                                     headerTint = entry.page.headerTint?.let { Color(it) } ?: headerTint,
                                 ) { bandVisible ->
                                     if (visible && entry.page.loading && !entry.page.loadingFromPull && !bandVisible) WebLoading()

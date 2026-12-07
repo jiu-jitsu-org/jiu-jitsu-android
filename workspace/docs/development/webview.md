@@ -35,27 +35,15 @@
 
 ## 루트 상단 바와 OPEN_SUBVIEW
 
-2026-10-20 요구사항으로 네이티브 상단 바는 루트에만 표시한다.
-`entries.size == 1 && !loginVisible`에서 피드/카테고리와 알림/검색/프로필이 보이며,
-루트 헤더의 실측 높이로 본문 여백을 정하고 SET_TOP_GLASS가 활성화되면 같은 헤더 뒤까지 본문을 확장한다.
-외부 Compose 컨테이너는 스크롤하지 않는다. 상단/하단 시스템 inset은 기존 소유권을 유지한다.
-서브뷰는 네이티브 상단 바나 헤더 여백 없이 WebView 전체 영역을 사용한다.
-모든 entry의 composition과 document.id 키는 유지하며 부모 entry 전체를 숨긴다.
-부모 헤더 공간은 자식 진입 시 제거하지 않지만 app 하단 바/padding 변경으로 인한 viewport 변화까지
-없다고 보장하지는 않는다. 복귀 시 스크롤/DOM 동작은 실제 웹과 기기에서 검증해야 한다.
+홈 루트에는 OSS 로고와 검색, 로그인 상태에서는 알림함과 미읽음 점을 표시한다.
+검색과 알림은 각각 같은 origin의 `/community/search`, `/community/notifications`를 보존 스택의 자식으로 연다.
+카테고리 칩은 웹이 그리고 MY의 커뮤니티 활동은 기존 `/community/me`로 연결한다.
+홈 루트 바탕은 HOME_HEADER_TINT, 웹 유리 면, 기본색(#FAFAFA) 순으로 결정한다.
+상태바와 헤더의 실측 높이를 반영하고 유리 모드에서는 웹이 헤더 뒤까지 그린다.
+웹 시트 딤은 불투명 헤더 전체에, 유리 모드에서는 네이티브 전경에만 적용한다.
+풀다운 새로고침은 홈 tint를 유지한다. 일반 탐색과 오류는 문서 상태를 초기화한다.
+부모 entry는 document.id를 키로 보존하고 자식에는 홈 헤더를 표시하지 않는다.
 
-피드는 기존 `/`로 연결한다. 카테고리는 AppNavHost의 `categoryPath = null` TODO를 실제 같은-origin
-상대 경로로 교체하고 WebUrlPolicy/계약 테스트에 허용 경로를 등록한 뒤 활성화한다.
-탭 전환은 루트 문서를 교체하며 자식/브라우저 히스토리를 쌓지 않는다. 탭별 DOM/스크롤은 보존하지 않는다.
-선택 상태는 host의 rootPath로 관리하며 웹 내부 라우트 변경과의 자동 동기화는 후속 계약이다.
-동일 URL 재선택은 정상 문서에서 무시하며 실패 문서는 다시 생성한다.
-보호 중인 문서, 로그인/표면/파일 선택/세션 준비 중에는 탭 전환을 차단한다.
-
-알림/내 커뮤니티는 AppNavHost에서 BuildConfig의 COMMUNITY_NOTIFICATION_PATH/COMMUNITY_ME_PATH를
-상대 경로로 전달한다. Route는 아이콘별 경로 유효성을 표시하고 host.openNativeSubview로 진입한다.
-WebUrlPolicy.resolveScreenPath가 런타임 origin과 조합하며 전체 URL/프로토콜 상대 URL/미허용 경로는 거절한다.
-현재 허용 목적지는 `/community/notification`, `/community/me`이며 하위 경로를 포괄 허용하지 않는다.
-누락/공백/잘못된 경로는 해당 아이콘을 비활성화한다. 검색은 기존 TODO로 남아 있다.
 네이티브 push는 루트에서만 허용하며 세션 준비/로그인/네이티브 표면/파일 선택/유효 문서의 back guard 중에는
 진입하지 않는다. 첫 push 직후 루트 조건이 해제되어 연속 클릭으로 중복 push하지 않는다.
 자식은 기존 OPEN_SUBVIEW와 동일한 initializeBridgeOnPageFinished 옵션으로 생성하고 부모에는 탐색을 강제하지 않는다.

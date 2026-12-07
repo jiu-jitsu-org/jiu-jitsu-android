@@ -195,7 +195,7 @@ class WebViewPage(
                     request.redirect = null
                 }
                 loadingFromPull = pullRequest != null
-                endDocument()
+                endDocument(keepHomeTint = home && loadingFromPull)
                 pullRequest?.generation = document.generation
                 if (!policy.isTrustedDocument(url)) {
                     v.stopLoading()
@@ -375,7 +375,8 @@ class WebViewPage(
             const height = ${inset} * window.innerWidth / ${view.width};
             // 도크 예약 높이와 기기 safe-area는 서로 다른 값이다. 웹 FAB는 전자를 사용할 수 있다.
             document.documentElement.style.setProperty('--app-tab-bar-reserved-height', height + 'px');
-            document.documentElement.style.setProperty('--app-safe-area-inset-top', '0px');
+            document.documentElement.style.setProperty('--app-safe-area-inset-top',
+                (${if (home) headerPixels else 0} * window.innerWidth / ${view.width}) + 'px');
             document.documentElement.style.setProperty('--app-safe-area-inset-bottom',
                 (${deviceBottomInset} * window.innerWidth / ${view.width}) + 'px');
             document.documentElement.style.setProperty('--oss-native-bottom-space', height + 'px');
@@ -445,9 +446,9 @@ class WebViewPage(
         }
     }
 
-    private fun endDocument() {
+    private fun endDocument(keepHomeTint: Boolean = false) {
         finishedDocument = false
-        headerTint = null
+        if (!keepHomeTint) headerTint = null
         topGlass = false
         sheetDimmed = false
         headerPixels = 0

@@ -5,7 +5,8 @@
     <string name="web_loading">화면을 불러오는 중</string>
     <string name="web_close">닫기</string>
     <string name="web_back">뒤로가기</string>
-    <string name="web_notifications">알림</string>
+    <string name="web_home">홈</string>
+    <string name="web_notifications">알림함</string>
     <string name="web_feed">피드</string>
     <string name="web_category">카테고리</string>
     <string name="web_search">검색</string>

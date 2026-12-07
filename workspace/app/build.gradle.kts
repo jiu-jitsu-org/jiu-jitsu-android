@@ -50,8 +50,6 @@ android {
             buildConfigField ("boolean", "DEV", "false")
             buildConfigField("String", "OSS_BASE_URL", properties.getProperty("BASE_URL"))
             buildConfigField("String", "OSS_WEB_ORIGIN", webOriginField("WEB_ORIGIN", ""))
-            buildConfigField("String", "COMMUNITY_NOTIFICATION_PATH", properties.getProperty("COMMUNITY_NOTIFICATION_PATH"))
-            buildConfigField("String", "COMMUNITY_ME_PATH", properties.getProperty("COMMUNITY_ME_PATH"))
             buildConfigField("String", "COMPETITION_PATH", properties.getProperty("COMPETITION_PATH"))
         }
 
@@ -60,8 +58,6 @@ android {
             buildConfigField("boolean", "DEV", "true")
             buildConfigField("String", "OSS_BASE_URL", properties.getProperty("DEV_BASE_URL"))
             buildConfigField("String", "OSS_WEB_ORIGIN", webOriginField("DEV_WEB_ORIGIN", ""))
-            buildConfigField("String", "COMMUNITY_NOTIFICATION_PATH", properties.getProperty("COMMUNITY_NOTIFICATION_PATH"))
-            buildConfigField("String", "COMMUNITY_ME_PATH", properties.getProperty("COMMUNITY_ME_PATH"))
             buildConfigField("String", "COMPETITION_PATH", properties.getProperty("COMPETITION_PATH"))
         }
     }

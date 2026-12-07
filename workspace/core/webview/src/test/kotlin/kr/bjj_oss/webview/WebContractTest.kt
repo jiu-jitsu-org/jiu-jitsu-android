@@ -50,7 +50,7 @@ class WebContractTest {
         ).forEach { assertFalse(it, policy.isTrustedDocument(it)) }
     }
     @Test fun nativeSubviewPathsResolveOnlyAllowedSameOriginScreens() {
-        listOf("/community/notification", "/community/me").forEach { path ->
+        listOf("/community/notifications", "/community/search", "/community/me").forEach { path ->
             val url = "https://web.example.com$path"
             assertEquals(url, policy.resolveScreenPath(path))
             // 자식 화면의 동일 URL 탐색도 기존 문서 정책을 통과한다.
@@ -60,7 +60,7 @@ class WebContractTest {
             policy.resolveScreenPath("/community/me?tab=posts"))
         listOf(null, "", " ", "community/me", "//evil.test/community/me",
             "https://web.example.com/community/me", "https://evil.test/community/me",
-            "/api/health", "/community/me/edit", "/community/notifications",
+            "/api/health", "/community/me/edit", "/community/notification",
             "/community/%6De", "/community/me/../write", "/community/me\\edit",
             "/community/me with spaces").forEach { assertNull(it, policy.resolveScreenPath(it)) }
         assertFalse(policy.isTrustedDocument("https://evil.test/community/me"))

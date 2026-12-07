@@ -6,6 +6,7 @@ import kr.bjj_oss.data.repository.ProfileChanges
 import kr.bjj_oss.data.repository.SessionRepository
 import kr.bjj_oss.data.repository.WebSessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
@@ -28,6 +29,7 @@ class WebViewModel @Inject constructor(
     val debuggingEnabled get() = webSessions.debuggingEnabled
     val tokenRotations get() = webSessions.tokenRotations
     val revisions get() = sessions.revision
+    val loggedIn = sessions.accessToken.map { !it.isNullOrBlank() }
     val hasUnread get() = noticeRepository.hasUnread
 
     init {

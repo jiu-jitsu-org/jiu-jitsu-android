@@ -51,7 +51,7 @@ class WebUrlPolicy private constructor(
         uri.host.equals(base.host, true) && port(uri) == port(base)
 
     private fun isScreenPath(path: String): Boolean = path in setOf(
-        "", "/", "/community/blocked-users", "/community/write", "/community/notifications", "/community/me",
+        "", "/", "/community/blocked-users", "/community/search", "/community/write", "/community/notifications", "/community/me",
         "/policies", "/policies/terms-of-service", "/competition",
         "/policies/privacy-policy", "/policies/marketing-consent", "/service-info", "/version-info",
     ) || Regex("/community/[1-9][0-9]*").matches(path)

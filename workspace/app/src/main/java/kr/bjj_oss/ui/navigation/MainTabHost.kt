@@ -107,9 +107,6 @@ fun MainTabHost(
                                         nav.openAuthorProfile(request)
                                     }
                                 },
-                                categoryPath = "/service-info",
-                                notificationPath = BuildConfig.COMMUNITY_NOTIFICATION_PATH,
-                                myCommunityPath = BuildConfig.COMMUNITY_ME_PATH,
                                 refreshHeaderToken = headerRefreshToken,
                                 pushRequest = if (home) pendingPush else null,
                                 onPushConsumed = onPushConsumed,

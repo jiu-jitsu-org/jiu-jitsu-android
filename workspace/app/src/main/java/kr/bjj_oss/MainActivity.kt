@@ -269,7 +269,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
 
     // (선택) 아이콘 밝기 정책: 예시로 배경이 밝은 홈탭에 어두운 아이콘, 컨텐츠가 어두운 상세에 밝은 아이콘
     val rootWebTint = webTints[dock.selected]?.takeIf { rootDestination && !activeWebFullscreen }
-    val statusIconsDark = !greetingVisible && if (rootWebTint != null) rootWebTint.luminance() > 0.45f else if (isProfile) profileDarkIcons else when (edge) {
+    val statusIconsDark = !greetingVisible && if (rootWebTint != null) dock.selected != DockTab.Home && rootWebTint.luminance() > 0.45f else if (isProfile) profileDarkIcons else when (edge) {
         EdgeBehavior.Extend -> false // 배경 어두움 가정
         EdgeBehavior.PadStatusOnly -> true  // 배경 밝음 가정
         EdgeBehavior.PadSystemBars -> true
@@ -362,7 +362,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                 )
             }
             if (activeWebFullscreen && !greetingVisible) StatusBarBackground(color = Color.White)
-            if (rootDestination && !activeWebFullscreen && !greetingVisible) webTints[dock.selected]?.let { StatusBarBackground(color = it) }
+            if (rootDestination && dock.selected != DockTab.Home && !activeWebFullscreen && !greetingVisible) webTints[dock.selected]?.let { StatusBarBackground(color = it) }
             if (greetingVisible) {
                 // 전환이 끝나기 전에 드러난 홈에 터치가 닿지 않도록 별도 입력 레이어에서 소비한다.
                 Box(Modifier

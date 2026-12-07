@@ -140,6 +140,8 @@ internal class WebHostController(
 
     /** 네이티브 루트 액션도 기존 OPEN_SUBVIEW 생성/브리지 초기화 경로를 사용한다. */
     fun openNativeSubview(path: String?) {
+        if (!active || top?.sheetDimmed == true) return
+        if (path == "/community/notifications" && token.isNullOrBlank()) return
         // 첫 클릭이 자식을 추가하면 size가 즉시 바뀌므로 연속 클릭도 중복 push하지 않는다.
         if (disposed || preparing || preparationFailed || entries.size != 1 ||
             loginVisible || surface != null || fileRequest != null) return

@@ -68,6 +68,7 @@ internal fun RefreshableWebPage(
     detail: Boolean,
     competition: Boolean,
     headerTint: Color?,
+    headerOverlapPx: Int,
     overlay: @Composable (bandVisible: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -114,9 +115,9 @@ internal fun RefreshableWebPage(
         if (state.height > 0f || state.burst > 0) {
             val pane = refreshPane(bounds, fold, state.startFraction)
             val tint = if (detail) null else headerTint
-            Box(Modifier.fillMaxWidth().height(state.height.dp).background(tint ?: bandBlue))
+            Box(Modifier.offset { IntOffset(0, headerOverlapPx) }.fillMaxWidth().height(state.height.dp).background(tint ?: bandBlue))
             val placement = with(density) {
-                Modifier.absoluteOffset { IntOffset(pane.left, pane.top) }
+                Modifier.absoluteOffset { IntOffset(pane.left, maxOf(pane.top, headerOverlapPx)) }
                     .size(pane.width.toDp(), pane.height.toDp()).clipToBounds()
             }
             Box(placement) {

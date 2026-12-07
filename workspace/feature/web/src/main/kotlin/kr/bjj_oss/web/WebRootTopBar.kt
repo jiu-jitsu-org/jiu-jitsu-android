@@ -1,103 +1,76 @@
 package kr.bjj_oss.web
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 
-/** 앱 내 목적지 연결은 호출자가 담당한다. 기본 동작은 후속 구현 전까지 비워 둔다. */
-data class WebRootActions(
-    val onNotifications: () -> Unit = {},
-    val onSearch: () -> Unit = {},
-    val onProfile: () -> Unit = {},
-)
-
-internal enum class WebRootTab { Feed, Category }
-
-/** 고정 헤더. 시스템 inset은 Route가 적용하며 본문 스크롤과 연결하지 않는다. */
 @Composable
 internal fun WebRootTopBar(
-    selectedTab: WebRootTab,
-    categoryEnabled: Boolean,
-    enabled: Boolean,
-    onTabSelected: (WebRootTab) -> Unit,
-    actions: WebRootActions,
-    notificationsEnabled: Boolean = true,
-    profileEnabled: Boolean = true,
-    hasUnread: Boolean = false,
-    headerTint: Color? = null,
+    statusBarHeight: androidx.compose.ui.unit.Dp,
+    tint: Color?, glass: Boolean, dimmed: Boolean, enabled: Boolean,
+    loggedIn: Boolean, hasUnread: Boolean,
+    onNotifications: () -> Unit, onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val background = headerTint ?: MaterialTheme.colorScheme.surface
+    val white = Color(0xFFFAFAFA)
+    val clearGlass = glass && tint == null
+    val background by animateColorAsState(tint ?: if (glass) Color.Transparent else white,
+        tween(200, easing = EaseOut), label = "homeBackground")
+    val foreground by animateColorAsState(if (tint != null) white else Color(0xFF292A2E),
+        tween(200, easing = EaseOut), label = "homeContent")
+    val dimAlpha by animateFloatAsState(
+        targetValue = if (dimmed) 0.4f else 0f,
+        animationSpec = if (dimmed) tween(300, easing = EaseOut)
+            else tween(200, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
+        label = "homeSheetDim",
+    )
+    val scrim = Color.Black.copy(alpha = dimAlpha)
+    fun contentColor(color: Color) = if (clearGlass) scrim.compositeOver(color) else color
+    val iconColor = contentColor(foreground)
     Surface(modifier = modifier, color = background) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f).selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Start,
-                ) {
-                    WebRootTab.entries.forEach { tab ->
-                        val selected = selectedTab == tab
-                        val tabEnabled = enabled && (tab == WebRootTab.Feed || categoryEnabled)
-                        val color = when {
-                            !tabEnabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            selected -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        Column(
-                            modifier = Modifier
-                                .selectable(selected, enabled = tabEnabled, role = Role.Tab) { onTabSelected(tab) }
-                                .heightIn(min = 48.dp)
-                                .padding(horizontal = 4.dp),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                text = stringResource(if (tab == WebRootTab.Feed) R.string.web_feed else R.string.web_category),
-                                color = color,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                            Box(Modifier.width(24.dp).height(2.dp).background(
-                                if (selected) MaterialTheme.colorScheme.primary else background,
-                            ))
+        Box {
+            Row(Modifier.fillMaxWidth().padding(top = statusBarHeight).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp)
+                .semantics { if (dimmed) hideFromAccessibility() },
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(kr.bjj_oss.ui.R.drawable.belt_crowd_logo), stringResource(R.string.web_home),
+                    Modifier.height(20.dp).aspectRatio(271f / 98f).semantics { heading() }, tint = iconColor)
+                Spacer(Modifier.weight(1f))
+                if (loggedIn) {
+                    val unread = stringResource(R.string.web_unread_notifications)
+                    IconButton(onNotifications, enabled = enabled && !dimmed,
+                        modifier = Modifier.size(48.dp).semantics { if (hasUnread) stateDescription = unread }) {
+                        Box(Modifier.size(24.dp)) {
+                            Icon(painterResource(R.drawable.web_home_inbox), stringResource(R.string.web_notifications), tint = iconColor)
+                            if (hasUnread) Box(Modifier.align(Alignment.TopEnd).offset(y = (-1).dp)
+                                .size(8.dp).background(contentColor(tint ?: white), CircleShape),
+                                contentAlignment = Alignment.Center) {
+                                Spacer(Modifier.size(6.dp).background(contentColor(Color(0xFFFF3B40)), CircleShape))
+                            }
                         }
                     }
                 }
-                val unreadDescription = stringResource(R.string.web_unread_notifications)
-                IconButton(onClick = actions.onNotifications, enabled = enabled && notificationsEnabled,
-                    modifier = Modifier.semantics { if (hasUnread) stateDescription = unreadDescription }) {
-                    // 숫자 badge와 별도로 서버 미읽음 유무만 작은 점으로 표시한다.
-                    BadgedBox(badge = { if (hasUnread) Badge() }) {
-                        Icon(Icons.Outlined.Notifications, stringResource(R.string.web_notifications))
-                    }
-                }
-                IconButton(onClick = actions.onSearch, enabled = enabled) {
-                    Icon(Icons.Outlined.Search, stringResource(R.string.web_search))
-                }
-                IconButton(onClick = actions.onProfile, enabled = enabled && profileEnabled) {
-                    Icon(Icons.Outlined.AccountCircle, stringResource(R.string.web_profile))
+                IconButton(onSearch, Modifier.size(48.dp), enabled = enabled && !dimmed) {
+                    Icon(painterResource(R.drawable.web_home_search), stringResource(R.string.web_search), Modifier.size(24.dp), tint = iconColor)
                 }
             }
-            HorizontalDivider()
+            if (tint == null && !glass) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Color(0xFFEDEFEF))
+            if (!clearGlass && dimAlpha > 0f) Spacer(Modifier.matchParentSize().background(scrim))
         }
     }
 }
