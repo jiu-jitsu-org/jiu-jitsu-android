@@ -121,13 +121,13 @@ fun LoginScreen(
             verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LoginType.entries.forEach { provider ->
+            // TODO: Apple 기존 회원 로그인과 신규 회원 가입을 검증한 뒤 표시 목록에 APPLE을 추가한다.
+            listOf(LoginType.KAKAO_ACCOUNT, LoginType.GOOGLE).forEach { provider ->
                 val (label, icon, background) = when (provider) {
                     LoginType.KAKAO_ACCOUNT -> Triple(R.string.login_kakao, R.drawable.ic_login_kakao, KakaoBg)
                     LoginType.GOOGLE -> Triple(R.string.login_google, R.drawable.ic_login_google, White)
                     LoginType.APPLE -> Triple(R.string.login_apple, R.drawable.ic_login_apple, AppleBg)
                 }
-                val supported = provider != LoginType.APPLE
                 val active = loading && viewModel.loginType == provider
                 val foreground = if (provider == LoginType.APPLE) White else Color1F1F1F
                 val recent = recentProvider.equals(provider.type, true)
@@ -140,10 +140,10 @@ fun LoginScreen(
                     PressableButton(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             .semantics { if (status != null) stateDescription = status }
-                            .alpha(if (!supported || loading && !active) 0.35f else 1f)
+                            .alpha(if (loading && !active) 0.35f else 1f)
                             .then(if (provider == LoginType.GOOGLE) Modifier.border(1.dp, CoolGray75, RoundedCornerShape(12.dp)) else Modifier),
                         text = stringResource(label),
-                        enabled = supported && !loading,
+                        enabled = !loading,
                         enabledBgColor = background, pressedBgColor = background, disabledBgColor = background,
                         enableTextColor = foreground, pressedTextColor = foreground, disabledTextColor = foreground,
                         roundedCorner = 12.dp,

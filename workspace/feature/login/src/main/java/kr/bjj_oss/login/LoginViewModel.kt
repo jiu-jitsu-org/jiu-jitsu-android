@@ -97,6 +97,9 @@ class LoginViewModel @Inject constructor(
         when (provider) {
             LoginType.KAKAO_ACCOUNT -> loginWithKakaoTalk(context, generation)
             LoginType.GOOGLE -> signInWithGoogle(context, generation)
+            // TODO: iOS Primary App ID에 연결한 Services ID와 환경별 HTTPS Return URL을 Apple에 등록한다.
+            // 서버는 Team ID·Key ID·서버 보관 개인키로 code를 교환하고 state, nonce, ID 토큰을 검증한다.
+            // Android는 브라우저 인증 후 앱 복귀·취소를 처리하고 기존 세션 시작 또는 신규 가입 흐름에 연결한다.
             LoginType.APPLE -> Unit
         }
     }
