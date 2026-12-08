@@ -11,6 +11,7 @@ import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.toPosition
 import kr.bjj_oss.model.toTechnique
 import kr.bjj_oss.model.toSubmission
+import kr.bjj_oss.model.BELT_RANK
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.EditorResult
 import kotlinx.coroutines.channels.Channel
@@ -24,15 +25,11 @@ import javax.inject.Inject
 data class StyleEditorState(
     val page: Int = 0,
     val selected: String? = null,
-    val bestSelected: String? = null,
-    val bestEdited: Boolean = false,
-    val selectedTab: Int = 0,
+    val belt: BELT_RANK? = null,
     val saving: Boolean = false,
     val error: Boolean = false,
     val ready: Boolean = false,
-) {
-    val visibleSelection: String? get() = if (selectedTab == 0) bestSelected else selected
-}
+)
 
 @HiltViewModel
 class ModifyMyStyleViewModel @Inject constructor(
@@ -46,9 +43,13 @@ class ModifyMyStyleViewModel @Inject constructor(
     private var all = false
     private var initialized = false
 
-    suspend fun initialize(type: String) {
+    fun initialize(type: String) {
         if (initialized) return
         initialized = true
+        viewModelScope.launch { load(type) }
+    }
+
+    private suspend fun load(type: String) {
         if (repository.communityProfile.value == null) {
             mutableState.update { it.copy(saving = true) }
             if (repository.getCommunityProfile() is AppResult.Failure) {
@@ -65,14 +66,7 @@ class ModifyMyStyleViewModel @Inject constructor(
         }
         mutableState.value = currentPage(page).copy(
             selected = if (saved.get<Boolean>("selectionEdited") == true) saved["styleSelection"] else currentSelection(page),
-            bestSelected = if (saved.get<Boolean>("bestSelectionEdited") == true) saved["bestStyleSelection"] else currentSelection(page, best = true),
-            bestEdited = saved.get<Boolean>("bestSelectionEdited") == true,
-            selectedTab = (saved.get<Int>("styleTab") ?: 0).coerceIn(0, 1),
         )
-    }
-
-    fun retry(type: String) {
-        viewModelScope.launch { initialize(type) }
     }
 
     private fun currentSelection(page: Int, best: Boolean = false): String? = repository.communityProfile.value?.let {
@@ -86,46 +80,42 @@ class ModifyMyStyleViewModel @Inject constructor(
     private fun currentPage(page: Int) = StyleEditorState(
         page = page,
         selected = currentSelection(page),
-        bestSelected = currentSelection(page, best = true),
+        belt = repository.communityProfile.value?.beltRank,
         ready = true,
     )
 
-    fun selectTab(index: Int) {
-        if (state.value.saving || !state.value.ready || index !in 0..1) return
-        saved["styleTab"] = index
-        mutableState.update { it.copy(selectedTab = index) }
+    fun select(wire: String?) {
+        val before = state.value
+        if (!before.ready || before.saving || wire == before.selected) return
+        // null도 명시적인 편집값이므로 프로세스 복원용 플래그를 별도로 둔다.
+        saved["selectionEdited"] = true
+        saved["styleSelection"] = wire
+        mutableState.update { it.copy(selected = wire, error = false) }
     }
 
-    fun select(wire: String?) {
+    private fun moveTo(page: Int) {
+        saved["stylePage"] = page
+        saved["selectionEdited"] = false
+        mutableState.value = currentPage(page)
+    }
+
+    fun back(close: () -> Unit) {
         val current = state.value
-        if (current.saving || !current.ready) return
-        if (current.selectedTab == 0) {
-            // Best has no clear operation in the existing repository contract. Never turn a
-            // preview's fallback artwork into a write until a real choice has been made.
-            if (wire == null) return
-            saved["bestSelectionEdited"] = true
-            saved["bestStyleSelection"] = wire
-            mutableState.update { it.copy(bestSelected = wire, bestEdited = true, error = false) }
-        } else {
-            // Tapping the selected favorite again preserves the current clear-selection behavior.
-            val value = wire.takeUnless { it == current.selected }
-            saved["selectionEdited"] = true
-            saved["styleSelection"] = value
-            mutableState.update { it.copy(selected = value, error = false) }
-        }
+        if (current.saving) return
+        if (all && current.page > 0) moveTo(current.page - 1) else close()
     }
 
     fun completeSelection() {
-        if (state.value.saving || !state.value.ready) return
-        if (state.value.selectedTab == 0) selectTab(1) else save()
-    }
-
-    fun save() {
         val before = state.value
         if (before.saving || !before.ready) return
+        mutableState.update { it.copy(saving = true, error = false) }
         viewModelScope.launch {
-            mutableState.update { it.copy(saving = true, error = false) }
-            val best = before.bestSelected.takeIf { before.bestEdited }
+            if (before.selected == currentSelection(before.page)) {
+                advance(before.page)
+                return@launch
+            }
+            // 선택한 분류의 기존 특기를 함께 보내고 최애만 변경한다.
+            val best = currentSelection(before.page, best = true)
             val update = when (before.page) {
                 0 -> CommunityProfileUpdate(
                     CommunityProfileField.POSITION,
@@ -145,24 +135,20 @@ class ModifyMyStyleViewModel @Inject constructor(
             }
             when (repository.modifyCommunityProfile(update)) {
                 is AppResult.Failure -> mutableState.update { it.copy(saving = false, error = true) }
-                is AppResult.Success -> {
-                    val next = all && before.page < 2
-                    results.send(EditorResult(
-                        if (all && !next) R.string.profile_all_styles_saved else when (before.page) {
-                            0 -> R.string.profile_position_saved
-                            1 -> R.string.profile_technique_saved
-                            else -> R.string.profile_submission_saved
-                        },
-                        close = !next,
-                    ))
-                    val page = if (next) before.page + 1 else before.page
-                    saved["stylePage"] = page
-                    saved["selectionEdited"] = false
-                    saved["bestSelectionEdited"] = false
-                    saved["styleTab"] = 0
-                    mutableState.value = currentPage(page)
-                }
+                is AppResult.Success -> advance(before.page)
             }
+        }
+    }
+
+    private suspend fun advance(page: Int) {
+        if (all && page < 2) {
+            moveTo(page + 1)
+        } else {
+            results.send(EditorResult(if (all) R.string.profile_all_styles_saved else when (page) {
+                0 -> R.string.profile_position_saved
+                1 -> R.string.profile_technique_saved
+                else -> R.string.profile_submission_saved
+            }))
         }
     }
 }

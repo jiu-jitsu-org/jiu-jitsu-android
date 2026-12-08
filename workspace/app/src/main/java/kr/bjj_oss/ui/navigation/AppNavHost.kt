@@ -378,10 +378,10 @@ private fun AppNavigationGraph(
                 padding = padding,
                 type = args.styleType,
                 onCompleteClick = {
-                    nav.popBackStack()
+                    if (nav.currentBackStackEntry == backStackEntry) nav.popBackStack()
                 },
                 onBackClick = {
-                    nav.popBackStack()
+                    if (nav.currentBackStackEntry == backStackEntry) nav.popBackStack()
                 }
             )
         }

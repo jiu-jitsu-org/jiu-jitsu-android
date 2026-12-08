@@ -1,60 +1,41 @@
 package kr.bjj_oss.profile.screen
 
 import android.widget.Toast
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kr.bjj_oss.profile.R
-import kr.bjj_oss.profile.components.style.CardBackLayout
-import kr.bjj_oss.profile.components.style.CardFrontLayout
-import kr.bjj_oss.profile.components.style.CardIndicatorLayout
-import kr.bjj_oss.profile.components.style.SegmentedPositionTabBar
+import kr.bjj_oss.profile.components.style.*
 import kr.bjj_oss.profile.components.styleLabelRes
-import kr.bjj_oss.profile.model.*
 import kr.bjj_oss.profile.viewmodel.ModifyMyStyleViewModel
-import kr.bjj_oss.profile.viewmodel.StyleEditorState
+import kr.bjj_oss.ui.belt.FoldAwarePane
+import kr.bjj_oss.ui.belt.rememberBeltMotionEnabled
 import kr.bjj_oss.ui.components.button.PrimaryButton
-import kr.bjj_oss.ui.components.button.TintButton
-import kr.bjj_oss.ui.components.card.DraggableFlipCard
-import kr.bjj_oss.ui.theme.ColorComponents
-import kr.bjj_oss.ui.theme.CoolGray25
-import kr.bjj_oss.ui.theme.WhiteOpacity40
-import kr.bjj_oss.ui.theme.getBgDrawableRes
-import kr.bjj_oss.ui.theme.getIconDrawableRes
 
-/** Keeps the existing navigation API and repository-backed editor flow behind the restored UI. */
 @Composable
 fun ModifyMyStyleScreen(
-    modifier: Modifier,
-    padding: PaddingValues,
-    type: String,
-    onCompleteClick: () -> Unit,
-    onBackClick: () -> Unit,
+    modifier: Modifier, padding: PaddingValues, type: String,
+    onCompleteClick: () -> Unit, onBackClick: () -> Unit,
 ) {
     val model = hiltViewModel<ModifyMyStyleViewModel>()
     val state by model.state.collectAsStateWithLifecycle()
@@ -62,264 +43,59 @@ fun ModifyMyStyleScreen(
     val complete by rememberUpdatedState(onCompleteClick)
     LaunchedEffect(type) { model.initialize(type) }
     LaunchedEffect(model) {
-        model.events.collect { result ->
-            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
-            if (result.close) complete()
+        model.events.collect {
+            Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show()
+            complete()
         }
     }
-    MyStyleEditorContent(
-        state = state,
-        padding = padding,
-        showSkip = type == "all",
-        onBack = onBackClick,
-        onTab = model::selectTab,
-        onSelect = model::select,
-        onComplete = model::completeSelection,
-        onRetry = { model.retry(type) },
-        modifier = modifier,
-    )
-}
-
-private data class StyleCardVisual(
-    val wire: String,
-    val background: Int,
-    val icon: Int,
-)
-
-@Composable
-private fun MyStyleEditorContent(
-    state: StyleEditorState,
-    padding: PaddingValues,
-    showSkip: Boolean,
-    onBack: () -> Unit,
-    onTab: (Int) -> Unit,
-    onSelect: (String?) -> Unit,
-    onComplete: () -> Unit,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val options = remember(state.page) {
-        when (state.page) {
-            0 -> POSITION_LIST.map {
-                StyleCardVisual(
-                    it.name,
-                    it.getBgDrawableRes(),
-                    it.getIconDrawableRes()
-                )
-            }
-
-            1 -> TECHNIQUE_LIST.map {
-                StyleCardVisual(
-                    it.name,
-                    it.getBgDrawableRes(),
-                    it.getIconDrawableRes()
-                )
-            }
-
-            else -> SUBMISSION_LIST.map {
-                StyleCardVisual(
-                    it.name,
-                    it.getBgDrawableRes(),
-                    it.getIconDrawableRes()
-                )
-            }
-        }
-    }
-    val indicators = when (state.page) {
-        0 -> POSITION_INDICATOR_LIST
-        1 -> TECHNIQUE_INDICATOR_LIST
-        else -> SUBMISSION_INDICATOR_LIST
-    }
-    val selectedIndex = options.indexOfFirst { it.wire == state.visibleSelection }
-    // Keep the original default artwork without assigning that preview to the stored selection.
-    val preview = options.getOrElse(selectedIndex) { options.first() }
-    val title = stringResource(styleCardTitle(preview.wire))
-    val category = stringResource(
-        when (state.page) {
-            0 -> R.string.profile_position
-            1 -> R.string.profile_technique
-            else -> R.string.profile_submission
-        }
-    )
-    val titleRes = when (state.page) {
-        0 -> R.string.profile_my_style_position_title
-        1 -> R.string.profile_my_style_technique_title
-        else -> R.string.profile_my_style_submission_title
-    }
-    val bestTitle = state.bestSelected?.let { stringResource(styleCardTitle(it)) }
-        ?: stringResource(styleCardTitle(options.first().wire))
-    val favoriteTitle = state.selected?.let { stringResource(styleCardTitle(it)) }
-        ?: stringResource(R.string.profile_style_input_prompt)
-    val shape = RoundedCornerShape(24.dp)
-    val fontScale = LocalDensity.current.fontScale
-    val enabled = state.ready && !state.saving
-    var footerHeightPx by remember { mutableIntStateOf(0) }
-    val footerHeight =
-        with(LocalDensity.current) { footerHeightPx.toDp() }.takeIf { it > 0.dp } ?: 132.dp
-
-    Surface(modifier.fillMaxSize(), color = CoolGray25) {
-        BoxWithConstraints(Modifier
-            .padding(padding)
-            .fillMaxSize()) {
-            val cardAspectRatio = 262f / 394f
-            val cardMaxHeight = (maxHeight * 0.49f).coerceAtMost(420.dp)
-            // The phone composition matches the original. Short windows scroll a readable card.
-            val readableCardHeight = maxOf(cardMaxHeight, 320.dp)
-            val cardWidth = minOf(maxWidth * 0.76f, readableCardHeight * cardAspectRatio)
-            val cardHeight =
-                maxOf(cardWidth / cardAspectRatio, 320.dp * (fontScale - 0.3f).coerceAtLeast(1f))
-            val topContentPadding = (maxHeight * 0.09f).coerceIn(52.dp, 92.dp)
-            val tabCardSpacing = (maxHeight * 0.035f).coerceIn(20.dp, 32.dp)
-
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = 56.dp, bottom = footerHeight),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    Modifier
-                        .widthIn(max = 600.dp)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            top = (topContentPadding - 56.dp).coerceAtLeast(0.dp),
-                            bottom = 20.dp
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    SegmentedPositionTabBar(
-                        tabs = listOf(
-                            StyleTabItem.Best(selectedItem = bestTitle),
-                            StyleTabItem.Favorite(selectedItem = favoriteTitle)
-                        ),
-                        selectedIndex = state.selectedTab,
-                        onTabSelected = onTab,
-                        modifier = Modifier
-                            .fillMaxWidth(0.78f)
-                            .widthIn(max = 360.dp),
-                        enabled = enabled,
-                    )
-                    Spacer(Modifier.height(tabCardSpacing))
-                    key(state.page, state.selectedTab) {
-                        DraggableFlipCard(
-                            modifier = Modifier
-                                .width(cardWidth)
-                                .height(cardHeight)
-                                .shadow(18.dp, shape, clip = false)
-                                .clip(shape),
-                            front = {
-                                CardFrontLayout(
-                                    modifier = Modifier.fillMaxSize(),
-                                    cardShape = shape,
-                                    backgroundRes = preview.background,
-                                    iconRes = preview.icon,
-                                    title = title,
-                                    info = stringResource(styleCardInfo(preview.wire)),
-                                )
-                            },
-                            back = {
-                                CardBackLayout(
-                                    Modifier.fillMaxSize(),
-                                    cardShape = shape,
-                                    type = category,
-                                    title = title
-                                )
-                            },
-                        )
+    val back = { model.back(onBackClick) }
+    BackHandler(onBack = back)
+    val belt = velvetBelt(state.belt)
+    val motion by rememberBeltMotionEnabled()
+    val category = stringResource(listOf(R.string.profile_position, R.string.profile_technique,
+        R.string.profile_submission)[state.page])
+    Box(modifier.fillMaxSize().background(Color(0xFF140A22))) {
+        VelvetBackdrop(belt, motion)
+        // 배경은 양쪽으로 펼치되 조작 영역은 시스템 인셋 안의 연속된 한쪽 창에 배치한다.
+        FoldAwarePane(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(Modifier.widthIn(max = 600.dp).fillMaxSize().clipToBounds(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp)) {
+                        IconButton(onClick = back, enabled = !state.saving, modifier = Modifier.align(Alignment.CenterStart)) {
+                            Image(painterResource(kr.bjj_oss.ui.R.drawable.ic_gray_left_back_button),
+                                stringResource(R.string.profile_back), Modifier.size(36.dp))
+                        }
+                        Text(stringResource(R.string.profile_favorite_title, category), Modifier.align(Alignment.Center),
+                            color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                        if (type == "all") {
+                            val shape = RoundedCornerShape(50)
+                            Box(Modifier.align(Alignment.CenterEnd).clip(shape).background(Color(0x7314092A))
+                                .border(1.dp, Color.White.copy(alpha = .18f), shape)
+                                .clickable(enabled = !state.saving) {
+                                    Toast.makeText(context, R.string.profile_style_skip_message, Toast.LENGTH_SHORT).show()
+                                    onBackClick()
+                                }.heightIn(min = 32.dp).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                                Text(stringResource(R.string.public_profile_later), color = Color.White, fontSize = 13.sp)
+                            }
+                        }
                     }
-                    if (state.error) {
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            stringResource(R.string.profile_save_error),
-                            Modifier.padding(horizontal = 20.dp),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        if (!state.ready) TextButton(onClick = onRetry) { Text(stringResource(R.string.profile_retry)) }
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (state.ready) key(state.page) {
+                            val height = minOf(450.dp, maxWidth * 1.53f, (maxHeight - 175.dp).coerceAtLeast(270.dp))
+                            StylePicker(category, state.page, state.selected, belt, height, maxHeight,
+                                motion, !state.saving, model::select)
+                        } else if (state.error) {
+                            TextButton(onClick = { model.initialize(type) }) {
+                                Text(stringResource(R.string.profile_load_error) + " · " + stringResource(R.string.profile_retry), color = Color.White)
+                            }
+                        } else CircularProgressIndicator()
+                        if (state.ready && state.error) Text(stringResource(R.string.profile_style_save_failed),
+                            Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp)
+                                .background(Color(0xEE232323), RoundedCornerShape(12.dp)).padding(12.dp), color = Color.White)
                     }
-                }
-            }
-
-            // Original translucent header and centered category title.
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .background(WhiteOpacity40)
-                    .padding(horizontal = 16.dp)
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.CenterStart),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack, enabled = !state.saving) {
-                        Image(
-                            painterResource(kr.bjj_oss.ui.R.drawable.ic_gray_left_back_button),
-                            stringResource(R.string.profile_back), Modifier.size(36.dp)
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (showSkip) TintButton(
-                        text = stringResource(R.string.profile_skip),
-                        enabled = !state.saving,
-                        onClick = onBack
-                    )
-                }
-                Text(
-                    stringResource(titleRes),
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = if (showSkip) 96.dp else 48.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ColorComponents.Header.Header.Text,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (!state.ready || state.saving) LinearProgressIndicator(
-                Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-            )
-
-            // Keep the overlapping mini-card/gradient footer on normal font sizes.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .widthIn(max = 600.dp)
-                    .fillMaxWidth()
-                    .onSizeChanged { footerHeightPx = it.height }) {
-                if (fontScale <= 1.3f) {
-                    Box(Modifier
-                        .fillMaxWidth()
-                        .height(132.dp)) {
-                        CardIndicatorLayout(
-                            Modifier
-                                .align(Alignment.TopCenter)
-                                .fillMaxWidth()
-                                .height(94.dp),
-                            items = indicators, selectedIndex = selectedIndex, enabled = enabled,
-                            onTabSelected = { index -> onSelect(options[index].wire) },
-                        )
-                        StyleCompleteButton(
-                            Modifier.align(Alignment.BottomCenter),
-                            enabled,
-                            onComplete
-                        )
-                    }
-                } else {
-                    Column {
-                        CardIndicatorLayout(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(94.dp * fontScale),
-                            items = indicators, selectedIndex = selectedIndex, enabled = enabled,
-                            onTabSelected = { index -> onSelect(options[index].wire) })
-                        StyleCompleteButton(Modifier, enabled, onComplete)
-                    }
+                    PrimaryButton(stringResource(R.string.profile_style_done, category), onClick = model::completeSelection,
+                        enabled = state.ready && !state.saving, modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 20.dp).padding(bottom = 8.dp).heightIn(min = 51.dp))
                 }
             }
         }
@@ -327,35 +103,70 @@ private fun MyStyleEditorContent(
 }
 
 @Composable
-private fun StyleCompleteButton(modifier: Modifier, enabled: Boolean, onComplete: () -> Unit) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(CoolGray25.copy(alpha = 0f), CoolGray25)))
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 10.dp)
-    ) {
-        PrimaryButton(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp),
-            text = stringResource(R.string.profile_my_style_complete),
-            roundedCorner = 16.dp,
-            enabled = enabled,
-            onClick = onComplete,
-        )
+private fun StylePicker(category: String, page: Int, wire: String?, belt: VelvetBelt, height: Dp,
+    viewport: Dp, motion: Boolean, enabled: Boolean, onSelect: (String?) -> Unit) {
+    val options = remember(page) { VelvetStyle.entries.filter { it.page == page } }
+    val selected = options.find { it.name == wire }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val slots = remember { mutableMapOf<VelvetStyle?, Offset>() }
+    var center by remember { mutableStateOf(Offset.Zero) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val slotWidths = remember { mutableMapOf<VelvetStyle?, Dp>() }
+    var slotWidth by remember { mutableStateOf(55.dp) }
+    val choose: (VelvetStyle?) -> Unit = {
+        // 같은 루트 좌표계에서 탭 순간의 위치를 동결한다. 줄 스크롤과 접힘 이후에도 다시 측정된다.
+        origin = (slots[it] ?: center) - center
+        slotWidth = slotWidths[it] ?: 55.dp
+        onSelect(it?.name)
     }
-}
-
-private fun styleCardTitle(wire: String): Int =
-    if (wire == "ESCAPES") R.string.profile_style_escape_title else styleLabelRes(wire)
-
-private fun styleCardInfo(wire: String): Int = when (wire) {
-    "CHOKES" -> R.string.profile_style_choke_info
-    "ARM_LOCKS" -> R.string.profile_style_arm_info
-    "LEG_LOCKS" -> R.string.profile_style_leg_info
-    "SWEEPS" -> R.string.profile_style_sweep_info
-    "GUARD_PASSES" -> R.string.profile_style_pass_info
-    "ESCAPES" -> R.string.profile_style_escape_info
-    else -> R.string.profile_style_position_info
+    var pulse by remember(selected) { mutableIntStateOf(0) }
+    var highlighted by remember(selected) { mutableStateOf(false) }
+    val hint = stringResource(R.string.profile_style_pick_hint)
+    val view = LocalView.current
+    LaunchedEffect(pulse, selected) {
+        if (pulse > 0) {
+            highlighted = true
+            delay(1200)
+            highlighted = false
+        }
+    }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = viewport),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.fillMaxWidth().height(maxOf(height + 55.dp, viewport - 120.dp)).onGloballyPositioned {
+            center = it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f))
+        }, contentAlignment = Alignment.Center) {
+            VelvetStage(options, selected, category, belt, height, motion, enabled, origin, slotWidth, choose) {
+                pulse++
+                view.announceForAccessibility(hint)
+            }
+        }
+        val emphasis by animateFloatAsState(if (highlighted && motion) 1.08f else 1f,
+            tween(if (highlighted) 200 else 300), label = "line scale")
+        Row(Modifier.fillMaxWidth().heightIn(min = 120.dp).graphicsLayer { scaleX = emphasis; scaleY = emphasis }
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 36.dp).padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.Bottom) {
+            (listOf(null) + options).forEach { style ->
+                val active = style == selected
+                val fraction by animateFloatAsState(if (active) 1f else 0f, spring(.7f, 440f), label = "chip size")
+                val opacity by animateFloatAsState(if (active || highlighted) 1f else .3f, tween(200), label = "chip opacity")
+                val shape = RoundedCornerShape((14.4f + fraction * 4.89f).dp)
+                val label = stringResource(style?.shortTitle ?: R.string.profile_none)
+                val full = stringResource(style?.let { styleLabelRes(it.name) } ?: R.string.profile_none)
+                Box(Modifier.size((55 + 18.53f * fraction).dp, (65 + 23 * fraction).dp)
+                    .onGloballyPositioned {
+                        slots[style] = it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f))
+                        slotWidths[style] = with(density) { it.size.width.toDp() }
+                    }
+                    .alpha(opacity).clip(shape).background(if (style == null) Color(0xFF232323) else Color.White)
+                    .border(1.dp, Color.White.copy(alpha = .2f), shape)
+                    .selectable(active, enabled = enabled, onClick = { choose(style) }), contentAlignment = Alignment.TopCenter) {
+                    Text(label, color = if (style == null) Color.White else Color(0xFF111111),
+                        modifier = Modifier.padding(top = (14.7f + fraction * 5.3f).dp).semantics { contentDescription = full },
+                        fontSize = 16.sp, fontFamily = androidx.compose.ui.text.font.FontFamily(
+                            androidx.compose.ui.text.font.Font(kr.bjj_oss.ui.R.font.cookie_run_black)))
+                }
+            }
+        }
+    }
 }

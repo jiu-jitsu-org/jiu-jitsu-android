@@ -299,12 +299,13 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
 
     // (선택) 아이콘 밝기 정책: 예시로 배경이 밝은 홈탭에 어두운 아이콘, 컨텐츠가 어두운 상세에 밝은 아이콘
     val rootWebTint = webTints[dock.selected]?.takeIf { rootDestination && !activeWebFullscreen }
-    val statusIconsDark = !greetingVisible && if (rootWebTint != null) dock.selected != DockTab.Home && rootWebTint.luminance() > 0.45f else if (isProfile) profileDarkIcons else when (edge) {
+    val styleEditor = destination?.hasRoute(kr.bjj_oss.ui.routes.ModifyMyStyleScreen::class) == true
+    val statusIconsDark = !styleEditor && !greetingVisible && if (rootWebTint != null) dock.selected != DockTab.Home && rootWebTint.luminance() > 0.45f else if (isProfile) profileDarkIcons else when (edge) {
         EdgeBehavior.Extend -> false // 배경 어두움 가정
         EdgeBehavior.PadStatusOnly -> true  // 배경 밝음 가정
         EdgeBehavior.PadSystemBars -> true
     }
-    val navIconsDark = !greetingVisible && destination?.hasRoute(SplashScreen::class) != true
+    val navIconsDark = !styleEditor && !greetingVisible && destination?.hasRoute(SplashScreen::class) != true
     EdgeToEdgeChrome(
         darkIconsOnStatusBar = statusIconsDark,
         darkIconsOnNavBar = navIconsDark
@@ -427,6 +428,7 @@ private fun rememberEdgeBehavior(dest: NavDestination?): EdgeBehavior {
 
     return when {
         dest?.hasRoute(ProfileScreen::class) == true || dest?.hasRoute(ModifyProfileScreen::class) == true -> EdgeBehavior.Extend
+        dest?.hasRoute(kr.bjj_oss.ui.routes.ModifyMyStyleScreen::class) == true -> EdgeBehavior.PadSystemBars
         dest?.hasRoute(kr.bjj_oss.ui.routes.SettingScreen::class) == true -> EdgeBehavior.PadSystemBars
         dest?.hasRoute(PublicProfileDestination::class) == true -> EdgeBehavior.Extend
         isFullScreen -> EdgeBehavior.Extend        // 상세 화면: 뒤로 배경이 보여도 OK
