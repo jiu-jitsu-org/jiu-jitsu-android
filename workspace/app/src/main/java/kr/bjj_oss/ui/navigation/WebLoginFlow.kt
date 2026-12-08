@@ -3,10 +3,12 @@ package kr.bjj_oss.ui.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -16,20 +18,31 @@ import kr.bjj_oss.nickname.screen.NickNameScreen
 import kr.bjj_oss.ui.routes.LoginScreen as LoginDestination
 import kr.bjj_oss.ui.routes.NickNameScreen as NicknameDestination
 
+internal val LocalWebBeltLoginEntry = staticCompositionLocalOf<MutableState<NavBackStackEntry?>> {
+    error("Web login chrome requires an app host")
+}
+
 /** App composes the two native features while feature:web retains the requesting document. */
 @Composable
-internal fun WebLoginFlow(padding: PaddingValues, analyticsEntry: String = "web_modal", onFinished: (Boolean) -> Unit) {
+internal fun WebLoginFlow(padding: PaddingValues, analyticsEntry: String = "web_modal", showBeltCrowd: Boolean = true, onFinished: (Boolean) -> Unit) {
     val nav = rememberNavController()
-    NavHost(nav, startDestination = LoginDestination, modifier = Modifier.fillMaxSize().padding(padding)) {
-        composable<LoginDestination> {
+    NavHost(nav, startDestination = LoginDestination, modifier = Modifier.fillMaxSize()) {
+        composable<LoginDestination> { entry ->
+            if (showBeltCrowd) {
+                val visibleEntry = LocalWebBeltLoginEntry.current
+                DisposableEffect(entry, visibleEntry) {
+                    visibleEntry.value = entry
+                    onDispose { if (visibleEntry.value === entry) visibleEntry.value = null }
+                }
+            }
             BackHandler { onFinished(false) }
-            LoginScreen(Modifier.fillMaxSize(), analyticsEntry = analyticsEntry, serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(true) }, onSkip = { onFinished(false) }, goInputNickName = {
+            LoginScreen(Modifier.fillMaxSize(), showBeltCrowd = showBeltCrowd, analyticsEntry = analyticsEntry, serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(true) }, onSkip = { onFinished(false) }, goInputNickName = {
                 nav.navigate(NicknameDestination(it))
             })
         }
         composable<NicknameDestination> { entry ->
             NickNameScreen(
-                modifier = Modifier.fillMaxSize(), padding = PaddingValues(0.dp),
+                modifier = Modifier.fillMaxSize(), padding = padding,
                 analyticsEntry = analyticsEntry,
                 isMarketingAgree = entry.toRoute<NicknameDestination>().isMarketingAgreed,
                 onBackClick = { nav.popBackStack() },

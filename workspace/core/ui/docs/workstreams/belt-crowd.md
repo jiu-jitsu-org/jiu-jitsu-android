@@ -15,7 +15,7 @@
 | [`:core:ui`](../../src/main/java/kr/bjj_oss/ui/belt) | 공용 띠 장면과 별도의 프로필용 띠 아이콘을 제공한다. | 배치와 포즈를 계산하고 Compose Canvas에서 몸통·눈과 점 말풍선을 그린다. 글 말풍선은 Compose `Text`를 사용한다. 장면 진행은 화면 생명주기에 맞춰 갱신한다. |
 | [`LoginScreen`](../../../../feature/login/src/main/java/kr/bjj_oss/login/screen/LoginScreen.kt) | 스크롤 가능한 로그인 버튼 영역과 가입 약관 시트를 제공한다. | 장식 레이어를 네이티브 버튼 영역과 분리했다. 명세의 `260dp + 하단 여백`은 기준 화면 검산에 사용한다. 실제 가림 기준선은 버튼·인셋·글자 크기를 반영한 시트의 최종 높이에서 구한다. 기존 테스트용 카카오 버튼까지 포함하면 현재 버튼 영역은 이 기준 높이를 넘는다. |
 | [`AppNavHost`](../../../../app/src/main/java/kr/bjj_oss/ui/navigation/AppNavHost.kt)와 [`MainActivity`](../../../../app/src/main/java/kr/bjj_oss/MainActivity.kt) | 앱 시작 시 자동 로그인에 성공하면 현지 요일의 인사를 표시한다. 건너뛰기와 신규 가입 완료는 홈으로 이어진다. | 실제 홈을 먼저 구성한 뒤 홈의 위치와 상단 모서리를 애니메이션으로 바꿔 인사 장면을 덮는다. 모션 감소가 켜져 있으면 바로 홈을 표시한다. |
-| [`WebLoginFlow`](../../../../app/src/main/java/kr/bjj_oss/ui/navigation/WebLoginFlow.kt) | 같은 `LoginScreen`을 웹 컨테이너 안에 표시하고 결과를 원래 WebView에 돌려준다. | 첫 구현은 독립 로그인 장면에 적용한다. 웹 로그인에 확대할 때는 상위 패딩을 포함한 실제 제약과 성공·건너뛰기·뒤로가기 콜백을 따로 검증한다. |
+| [`WebLoginFlow`](../../../../app/src/main/java/kr/bjj_oss/ui/navigation/WebLoginFlow.kt) | 같은 `LoginScreen`을 웹 컨테이너 안에 표시하고 결과를 원래 WebView에 돌려준다. | 웹 로그인도 최초 진입과 같은 벨트 장면을 표시한다. 설정에서 여는 로그인은 버튼 중심 배치를 사용한다. 웹 로그인 장면과 복귀 동작의 실기기 검증은 대기 중이다. |
 
 ## 폴더블과 가변 창 대응 조건
 

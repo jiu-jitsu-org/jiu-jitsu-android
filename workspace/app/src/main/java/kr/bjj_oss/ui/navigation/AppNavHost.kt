@@ -246,7 +246,7 @@ private fun AppNavigationGraph(
                     .padding(padding))
         }
         dialog<SettingsLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
-            WebLoginFlow(PaddingValues(), analyticsEntry = "settings") { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
+            WebLoginFlow(PaddingValues(), analyticsEntry = "settings", showBeltCrowd = false) { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
         }
         composable<BlockedUsersDestination> { entry ->
             MemberSettingsDetail(account, onGuest = { if (nav.currentBackStackEntry === entry) nav.popBackStack() }) {
@@ -268,7 +268,7 @@ private fun AppNavigationGraph(
                 },
             ) {
                 LoginScreen(
-                    // 독립 로그인 진입점에서 사용한다. 웹 문서 위의 로그인은 기본 화면으로 구성한다.
+                    analyticsEntry = "launch",
                     showBeltCrowd = true,
                     serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) },
                     modifier = modifier,

@@ -90,7 +90,7 @@ fun LoginScreen(
     kr.bjj_oss.ui.ScreenExposure(
         when { policy != null -> "policy"; open -> "signup_terms"; else -> "login" },
         section, if (policy == null) "native" else "webview",
-        if (showBeltCrowd) "launch" else analyticsEntry,
+        analyticsEntry,
     ) { viewModel.recordScreen(it) }
 
     DisposableEffect(viewModel) {
@@ -160,7 +160,7 @@ fun LoginScreen(
                             if (active) CircularProgressIndicator(Modifier.size(22.dp), color = foreground, strokeWidth = 2.dp)
                             else Image(painterResource(icon), null, Modifier.size(22.dp))
                         },
-                        onClick = { viewModel.startSnsLogin(context, provider, if (showBeltCrowd) "launch" else analyticsEntry) },
+                        onClick = { viewModel.startSnsLogin(context, provider, analyticsEntry) },
                     )
                     if (recent) Surface(
                         modifier = Modifier.align(Alignment.TopEnd).offset(x = (-12).dp, y = (-11).dp).clearAndSetSemantics {},
@@ -184,7 +184,7 @@ fun LoginScreen(
                 disabledTextColor = skipColor,
                 enabled = !loading,
                 onClick = {
-                    if (showBeltCrowd) viewModel.recordGuestStart()
+                    if (analyticsEntry == "launch") viewModel.recordGuestStart()
                     onSkip()
                 }
             )
@@ -197,7 +197,7 @@ fun LoginScreen(
                 buttons(Modifier.fillMaxWidth(), 35.dp, 28.dp, bottomPadding)
             }
         } else {
-            // 웹 로그인은 기존 컨테이너에서 버튼의 최대 폭과 시스템 바 여백을 정한다.
+            // 벨트 장면을 생략하는 화면은 기존 컨테이너에서 버튼의 최대 폭과 시스템 바 여백을 정한다.
             kr.bjj_oss.ui.belt.FoldAwarePane(Modifier.matchParentSize()) {
                 buttons(
                     Modifier.fillMaxHeight()

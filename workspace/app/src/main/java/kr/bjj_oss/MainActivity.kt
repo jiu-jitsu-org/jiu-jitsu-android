@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -68,6 +69,7 @@ import kr.bjj_oss.ui.components.MainBottomNavigationBar
 import kr.bjj_oss.ui.components.DockTab
 import kr.bjj_oss.ui.components.DockScrollToTop
 import kr.bjj_oss.ui.navigation.TabDockController
+import kr.bjj_oss.ui.navigation.LocalWebBeltLoginEntry
 import kr.bjj_oss.ui.navigation.MainTabHost
 import kr.bjj_oss.ui.navigation.selectMainTab
 import kr.bjj_oss.competition.navigation.CompetitionDestination
@@ -329,13 +331,19 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val isProfile = destination?.hasRoute(ProfileScreen::class) == true || destination?.hasRoute(
         ModifyProfileScreen::class
     ) == true
+    val webBeltLoginEntry = remember { mutableStateOf<NavBackStackEntry?>(null) }
+    val webBeltLoginVisible = webBeltLoginEntry.value != null
     val destinationEdge = rememberEdgeBehavior(destination)
-    val edge = if (activeWebFullscreen) EdgeBehavior.PadSystemBars else destinationEdge
+    val edge = when {
+        webBeltLoginVisible -> EdgeBehavior.Extend
+        activeWebFullscreen -> EdgeBehavior.PadSystemBars
+        else -> destinationEdge
+    }
 
     // (선택) 아이콘 밝기 정책: 예시로 배경이 밝은 홈탭에 어두운 아이콘, 컨텐츠가 어두운 상세에 밝은 아이콘
     val rootWebTint = webTints[dock.selected]?.takeIf { rootDestination && !activeWebFullscreen }
     val styleEditor = destination?.hasRoute(kr.bjj_oss.ui.routes.ModifyMyStyleScreen::class) == true
-    val statusIconsDark = !styleEditor && !greetingVisible && if (rootWebTint != null) dock.selected != DockTab.Home && rootWebTint.luminance() > 0.45f else if (isProfile) profileDarkIcons else when (edge) {
+    val statusIconsDark = !webBeltLoginVisible && !styleEditor && !greetingVisible && if (rootWebTint != null) dock.selected != DockTab.Home && rootWebTint.luminance() > 0.45f else if (isProfile) profileDarkIcons else when (edge) {
         EdgeBehavior.Extend -> false // 배경 어두움 가정
         EdgeBehavior.PadStatusOnly -> true  // 배경 밝음 가정
         EdgeBehavior.PadSystemBars -> true
@@ -355,9 +363,9 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
 
     // 시스템 바는 app만 소유한다. 투명 상태바 뒤에 흰 배경을 그리되, 실제 상태바 높이는
     // 런타임 inset으로 계산한다. 이 배경은 padding을 추가하지 않으므로 Scaffold에서 전달한
-    // systemBars inset과 중복되지 않는다. 마지막 서브/로그인을 닫으면 기존 화면 색으로 복귀한다.
+    // systemBars inset과 중복되지 않는다. 벨트 로그인 중에는 장면 자체가 상태바 뒤에 그려진다.
     // 앱에서 관찰한 힌지를 시작·로그인·인사에 공유한다. 각 장면이 자신의 제약으로 안전 영역을 결정한다.
-    CompositionLocalProvider(LocalBeltFold provides fold, kr.bjj_oss.web.LocalContentCreated provides { kind, eligible ->
+    CompositionLocalProvider(LocalWebBeltLoginEntry provides webBeltLoginEntry, LocalBeltFold provides fold, kr.bjj_oss.web.LocalContentCreated provides { kind, eligible ->
         if (visiblePrompt == null && canPrompt() && eligible()) {
             val reason = when (kind) {
                 ContentCreatedKind.POST, ContentCreatedKind.COMMENT -> ContentPromptReason.Content
@@ -436,8 +444,8 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                         .padding(end = 12.dp, bottom = circleBottom),
                 )
             }
-            if (activeWebFullscreen && !greetingVisible) StatusBarBackground(color = Color.White)
-            if (rootDestination && dock.selected != DockTab.Home && !activeWebFullscreen && !greetingVisible) webTints[dock.selected]?.let { StatusBarBackground(color = it) }
+            if (activeWebFullscreen && !webBeltLoginVisible && !greetingVisible) StatusBarBackground(color = Color.White)
+            if (rootDestination && dock.selected != DockTab.Home && !activeWebFullscreen && !webBeltLoginVisible && !greetingVisible) webTints[dock.selected]?.let { StatusBarBackground(color = it) }
             if (greetingVisible) {
                 // 전환이 끝나기 전에 드러난 홈에 터치가 닿지 않도록 별도 입력 레이어에서 소비한다.
                 Box(Modifier

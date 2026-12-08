@@ -2,6 +2,8 @@
 
 앱 시작, 루트 NavHost, 탭 수명, 시스템 바와 푸시 진입을 조율한다. 화면 간 이동은 앱에서 연결하고 기능별 화면 상태는 담당 기능에 둔다.
 
+웹에서 벨트 로그인 화면을 열면 앱 루트가 최초 로그인과 같은 edge-to-edge 및 밝은 상태바 아이콘을 적용한다. 웹 서브뷰로 돌아가면 해당 화면의 상태바 배경을 복원한다.
+
 ## 설정 문서 경로
 
 `workspace/local.properties`에 웹 origin 기준 상대 경로를 지정한다. 공지사항은 `NOTICES_PATH`, 서비스 이용약관은 `SERVICE_TERMS_PATH`, 개인정보 처리방침은 `PRIVACY_POLICY`, 마케팅 정보 수신 동의는 `MARKETING_POLICY`, 커뮤니티 이용 규칙은 `COMMUNITY_GUIDELINES_PATH`를 사용한다. 디버그 빌드는 각 키에 대응하는 `DEV_` 값이 있으면 우선 사용한다.
