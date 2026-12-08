@@ -43,16 +43,19 @@ internal class PushRegistrationManager(
             return@withLock AppResult.Success(Unit)
         }
         try {
-            val token = try {
+            val sdkToken = try {
                 client.token().takeIf(String::isNotBlank)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 null
-            } ?: storage.cachedToken().orEmpty()
+            }
+            val token = sdkToken ?: storage.cachedToken().orEmpty()
             if (token.isBlank()) return@withLock retryableFailure()
-            storage.cacheToken(token)
-            if (registered == (session.revision to token)) return@withLock AppResult.Success(Unit)
+            if (registered == (session.revision to token)) {
+                return@withLock if (sdkToken == null) retryableFailure() else AppResult.Success(Unit)
+            }
+            if (sdkToken != null) storage.cacheToken(sdkToken)
             // SDK 대기 중 외부 세션 변경이나 OS 권한 변경이 일어날 수 있으므로 재확인한다.
             if (snapshot().revision != session.revision || !client.canDisplayNotifications()) {
                 return@withLock AppResult.Success(Unit)
@@ -61,7 +64,8 @@ internal class PushRegistrationManager(
             if (result is AppResult.Success && snapshot().revision == session.revision) {
                 registered = session.revision to token
             }
-            result
+            // 캐시 등록으로 기존 연결을 복구해도 SDK에서 교체된 토큰을 확인해야 한다.
+            if (sdkToken == null) retryableFailure() else result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

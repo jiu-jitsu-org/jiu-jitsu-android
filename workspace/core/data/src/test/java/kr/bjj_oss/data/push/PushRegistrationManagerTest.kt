@@ -73,6 +73,23 @@ class PushRegistrationManagerTest {
         assertEquals(2, f.registrations.size)
     }
 
+    @Test fun cachedRegistrationRetriesUntilSdkConfirmsLatestToken() = runBlocking {
+        val f = Fixture()
+        val manager = f.manager()
+        f.store.cached = "FAKE_TOKEN_A"
+        f.client.current = ""
+
+        repeat(2) {
+            val failure = manager.synchronize() as AppResult.Failure
+            assertTrue(failure.error.retryable)
+        }
+        assertEquals(listOf(1L to "FAKE_TOKEN_A"), f.registrations)
+
+        f.client.current = "FAKE_TOKEN_B"
+        assertTrue(manager.synchronize() is AppResult.Success)
+        assertEquals(listOf(1L to "FAKE_TOKEN_A", 1L to "FAKE_TOKEN_B"), f.registrations)
+    }
+
     @Test fun failedRegistrationCanRetryAndIsNotCachedAsSuccessful() = runBlocking {
         val f = Fixture(); val manager = f.manager()
         f.failRegistration = true

@@ -50,7 +50,8 @@ JSON은 `.gitignore` 대상이다. **이전에 이미 Git에 추적된 debug 파
 4. 영속 폐기 대기를 먼저 처리한다. 로그인 및 표시 가능 상태에서만 SDK 토큰을 얻고
    `POST api/user/appInfo`에 `fcmToken`, `deviceId`, `osType=ANDROID`, `osVersion`을 전달한다.
 5. 등록 성공은 HTTP 성공 + `success=true` + `data=true`다. 같은 프로세스의 같은 세션 세대/토큰은
-   성공 후 중복 등록하지 않는다. 프로세스 재시작은 서버 upsert로 복원한다.
+   성공 후 중복 등록하지 않는다. SDK 조회 실패 시 캐시 토큰으로 등록을 복구할 수 있지만,
+   캐시 등록 성공이나 중복 확인만으로 작업을 끝내지 않고 백오프로 최신 SDK 토큰을 다시 확인한다. 프로세스 재시작은 서버 upsert로 복원한다.
 6. 자격정보 전용 HTTP 클라이언트는 profiler/본문 로깅/리다이렉트/자동 재시도를 사용하지 않는다.
    만료는 기존 refresh gate로 한 번 갱신하고 같은 세션에서만 재시도한다.
 7. 웹/설정 로그아웃과 세션 만료는 `SessionRepository.clearSession()`으로 모인다. 계정 교체도 같은
