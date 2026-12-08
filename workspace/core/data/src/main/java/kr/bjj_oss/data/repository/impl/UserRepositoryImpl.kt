@@ -19,11 +19,15 @@ internal class UserRepositoryImpl @Inject constructor(
     private val loginService: kr.bjj_oss.data.api.LoginService,
     private val session: kr.bjj_oss.data.session.SessionLocalDataSource,
     private val changes: ProfileChanges,
+    private val accounts: kr.bjj_oss.data.repository.SessionRepository,
 ): UserRepository {
 
-    override suspend fun getUserProfileInfo(): AppResult<UserProfileInfo> =
-        safeApiCall { userService.reqUserProfile() }
-            .mapEnvelope { response -> response.toInfo() }
+    override suspend fun getUserProfileInfo(): AppResult<UserProfileInfo> {
+        val revision = session.revision.value
+        return safeApiCall { userService.reqUserProfile() }.mapEnvelope { it.toInfo() }.also {
+            if (it is AppResult.Success) accounts.applyProfileAnalytics(revision, it.data)
+        }
+    }
 
     override suspend fun updateUserProfileInfo(
         nickname: String,

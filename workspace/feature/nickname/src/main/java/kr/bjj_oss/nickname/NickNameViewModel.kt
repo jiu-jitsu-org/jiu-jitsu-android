@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface NickNameAction {
-    data class SignUp(val inputNickName: String, val isMarketingAgreed: Boolean) : NickNameAction
+    data class SignUp(val inputNickName: String, val isMarketingAgreed: Boolean, val from: String = "launch") : NickNameAction
     data class ValidateNickName(val inputNickName: String) : NickNameAction
     data object InitNickNameState : NickNameAction
 }
@@ -30,6 +30,8 @@ class NickNameViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val sessionRepository: SessionRepository,
 ) : ViewModel() {
+    internal fun recordScreen(parameters: Map<String, String>) = analytics.record("screen_view", parameters)
+
     private val mutableValidateNickNameState = MutableStateFlow<NickNameState>(NickNameState.Idle)
     val validateNickNameState = mutableValidateNickNameState.asStateFlow()
 
@@ -55,7 +57,7 @@ class NickNameViewModel @Inject constructor(
     fun onAction(action: NickNameAction) {
         if (mutableSubmitting.value) return
         when (action) {
-            is NickNameAction.SignUp -> signUp(action.inputNickName, action.isMarketingAgreed)
+            is NickNameAction.SignUp -> signUp(action.inputNickName, action.isMarketingAgreed, action.from)
             is NickNameAction.ValidateNickName -> validateNickname(action.inputNickName)
             NickNameAction.InitNickNameState -> {
                 checkGeneration++
@@ -79,7 +81,7 @@ class NickNameViewModel @Inject constructor(
         checkNickname(inputNickName)
     }
 
-    private fun signUp(inputNickName: String, isMarketingAgreed: Boolean) {
+    private fun signUp(inputNickName: String, isMarketingAgreed: Boolean, from: String) {
         if (mutableLoadingUiState.value || checkedNickname != inputNickName) return
         mutableSubmitting.value = true
         viewModelScope.launch {
@@ -101,10 +103,12 @@ class NickNameViewModel @Inject constructor(
                                 nickname = loginInfo.userInfo?.nickname ?: inputNickName,
                                 profileImageUrl = loginInfo.userInfo?.profileImageUrl,
                                 userId = loginInfo.userInfo?.userId,
+                                analyticsId = loginInfo.userInfo?.analyticsId,
+                                accountType = loginInfo.userInfo?.accountType,
                                 provider = loginInfo.userInfo?.snsProvider,
                             ),
                         )
-                        analytics.record("signUp", mapOf("marketing_agreed" to isMarketingAgreed.toString()))
+                        analytics.record("sign_up", mapOf("from" to from, "marketing" to isMarketingAgreed.toString(), "method" to loginInfo.userInfo?.snsProvider.orEmpty().lowercase()))
                         mutableValidateNickNameState.value = NickNameState.Succeed(loginInfo.userInfo?.nickname)
                     }
 

@@ -29,6 +29,8 @@ data class UserInfoResponseData(
     val nickname: String?,
     val profileImageUrl: String?,
     val snsProvider: String?,
+    val analyticsId: String? = null,
+    val accountType: String? = null,
     val deactivatedWithinGrace: Boolean? = null,
 )
 
@@ -49,4 +51,6 @@ private fun UserInfoResponseData.toInfo(): UserInfo = UserInfo(
     nickname = nickname,
     profileImageUrl = profileImageUrl,
     snsProvider = snsProvider,
+    analyticsId = analyticsId,
+    accountType = accountType,
 )

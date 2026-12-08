@@ -32,10 +32,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
-val LocalWebNotificationPermission = staticCompositionLocalOf<((Boolean) -> Unit) -> Unit> { { reply -> reply(false) } }
+val LocalWebNotificationPermission = staticCompositionLocalOf<(String, (Boolean) -> Unit) -> Unit> { { _, reply -> reply(false) } }
 
 /** Reusable container for the trusted frontend. App supplies its native login/signup composition. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -57,6 +58,8 @@ fun WebContentRoute(
     onPushConsumed: (String) -> Unit = {},
     // 유지된 비활성 탭은 WebView/DOM만 보존하고 입력·Back·모달 표시를 받지 않는다.
     active: Boolean = true,
+    screenObscured: Boolean = false,
+    selectedTab: Boolean? = null,
     dockReservedHeight: Dp = 0.dp,
     scrollToTopToken: Long = 0,
     refreshHeaderToken: Long = 0,
@@ -197,6 +200,41 @@ fun WebContentRoute(
                 }
             },
         )
+    }
+    val collectionEnabled by model.analyticsEnabled.collectAsState()
+    LaunchedEffect(host, collectionEnabled) {
+        if (!collectionEnabled) host.clearAnalytics()
+    }
+    val topPage = host.top
+    val screen = topPage?.let { host.screens[it] }
+    val visible = collectionEnabled && active && !screenObscured && pushRequest == null && !host.loginVisible && host.surface == null && host.fileRequest == null
+    var previousSelection by remember(host) { mutableStateOf(selectedTab) }
+    var enteredFromTab by remember(host) { mutableStateOf(false) }
+    SideEffect {
+        if (previousSelection != selectedTab) {
+            enteredFromTab = selectedTab == true
+            previousSelection = selectedTab
+        }
+    }
+    LaunchedEffect(host, topPage, screen, visible, lifecycleOwner) {
+        if (visible && screen != null) {
+            var resumed = false
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                kotlinx.coroutines.delay(500)
+                val source = when {
+                    resumed -> "resume"
+                    host.consumeBack(topPage) -> "back"
+                    enteredFromTab -> "tab_bar"
+                    else -> screen.parameters["from"]
+                }
+                val params = screen.parameters.toMutableMap()
+                params["screen_class"] = "webview"
+                source?.let { params["from"] = it }
+                model.recordWebEvent(screen.name, params, screen.integers)
+                enteredFromTab = false
+                resumed = true
+            }
+        }
     }
     SideEffect { controller = host; host.active = active }
     val consumePush by rememberUpdatedState(onPushConsumed)

@@ -24,30 +24,82 @@ class AppAnalytics @Inject constructor(@ApplicationContext context: Context) : A
 
     init { firebase.setAnalyticsCollectionEnabled(state.value) }
 
+    override fun setAccount(analyticsId: String?, accountType: String?, method: String?) {
+        firebase.setUserId(analyticsId?.takeIf { it.isNotBlank() })
+        setUserProperty("account_type", accountType?.lowercase()?.takeIf { it in setOf("member", "operator", "internal") })
+        setUserProperty("login_method", method?.lowercase()?.takeIf { it in setOf("google", "kakao", "apple") })
+    }
+
+    override fun updateAccount(analyticsId: String?, accountType: String?) {
+        analyticsId?.takeIf { it.isNotBlank() }?.let(firebase::setUserId)
+        val type = accountType?.lowercase()
+        if (type in setOf("member", "operator", "internal")) setUserProperty("account_type", type)
+    }
+
+    private val properties = mutableMapOf<String, String?>()
+
+    @Synchronized
+    override fun setUserProperty(name: String, value: String?) {
+        if (properties.containsKey(name) && properties[name] == value) return
+        firebase.setUserProperty(name, value)
+        properties[name] = value
+    }
+
+    @Synchronized
+    override fun resetAccountData() {
+        firebase.resetAnalyticsData()
+        properties.clear()
+    }
+
+    @Synchronized
     override fun setEnabled(value: Boolean) {
-        state.value = value
         firebase.setAnalyticsCollectionEnabled(value)
+        state.value = value
         preferences.edit().putBoolean(key, value).apply()
     }
 
     override fun recordWeb(name: String, strings: Map<String, String>, integers: Map<String, Long>) {
-        if (!enabled.value) return
-        firebase.logEvent(name, Bundle().apply {
-            strings.forEach { (key, value) -> putString(key, value) }
-            integers.forEach { (key, value) -> putLong(key, value) }
-            putString("surface", "webview")
-        })
+        record(name, strings + integers.mapValues { it.value.toString() }, "webview")
     }
 
+    private val eventNames = setOf(
+        "app_open", "session_restore", "guest_start", "login_start",
+        "login", "login_fail", "sign_up", "logout",
+        "account_delete", "push_permission_result", "push_settings_prompt", "app_update_prompt",
+        "push_open", "deeplink_open", "profile_view", "profile_edit",
+        "competition_record_start", "competition_record_save", "screen_load", "notification_setting_change",
+        "support_contact", "screen_view", "login_prompt_view", "select_content",
+        "list_load_more", "post_write_start", "photo_attach", "post_write_cancel",
+        "post_create", "post_edit", "post_delete", "comment_create",
+        "comment_delete", "comment_sort_change", "link_open", "competition_filter_apply",
+        "competition_view_change", "banner_view", "banner_click", "competition_interest",
+        "competition_link_click", "competition_story_more", "feed_competition_filter", "competition_info_report",
+        "notification_read_all", "content_alert_toggle", "share", "open_app_click",
+        "content_like", "content_save", "content_hide", "report_submit",
+        "user_block", "balance_vote", "belt_update", "belt_prompt",
+        "error_shown", "web_vital", "ui_click", "category_select",
+        "search", "feature_interest",
+    )
+    private val validName = Regex("[A-Za-z][A-Za-z0-9_]{0,39}")
+    private val reservedPrefixes = listOf("firebase_", "google_", "ga_")
+
+    private fun validKey(key: String) =
+        validName.matches(key) && reservedPrefixes.none(key::startsWith)
+
+    @Synchronized
     override fun record(name: String, parameters: Map<String, String>, surface: String) {
-        if (!enabled.value) return
-        firebase.logEvent(name, Bundle().apply {
-            parameters.forEach { (key, value) ->
-                if (key in setOf("load_ms", "metric_value") && value.toLongOrNull() != null) putLong(key, value.toLong())
-                else putString(key, value)
+        if (surface !in setOf("native", "webview") || !enabled.value || name !in eventNames || parameters.size > 24) return
+        val bundle = Bundle()
+        for ((key, value) in parameters) {
+            if (!validKey(key) || key in setOf("surface", "search_term", "user_id", "analytics_id") || value.codePointCount(0, value.length) > 100) return
+            if (key == "load_ms" || key == "metric_value") {
+                bundle.putLong(key, value.toLongOrNull() ?: return)
+            } else {
+                bundle.putString(key, value)
             }
-            putString("surface", surface)
-        })
+        }
+        bundle.putString("surface", surface)
+        firebase.logEvent(name, bundle)
     }
 }
 

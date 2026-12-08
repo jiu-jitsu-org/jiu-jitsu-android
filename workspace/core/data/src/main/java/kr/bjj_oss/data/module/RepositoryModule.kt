@@ -65,13 +65,15 @@ object RepositoryModule {
         userService: UserService, changes: ProfileChanges,
         loginService: LoginService,
         session: SessionLocalDataSource,
-    ): UserRepository = UserRepositoryImpl(userService, loginService, session, changes)
+        accounts: SessionRepository,
+    ): UserRepository = UserRepositoryImpl(userService, loginService, session, changes, accounts)
 
     @Provides
     @Singleton
     fun provideCommunityRepository(
         communityService: CommunityService, changes: ProfileChanges,
-    ): CommunityRepository = CommunityRepositoryImpl(communityService, changes)
+        analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
+    ): CommunityRepository = CommunityRepositoryImpl(communityService, changes, analytics)
 
     @Provides
     fun providePublicProfileRepository(service: CommunityService, changes: ProfileChanges): PublicProfileRepository =
@@ -96,7 +98,8 @@ object RepositoryModule {
         push: PushRegistrationCoordinator,
         notices: NoticeRepository,
         users: UserService,
-    ): SessionRepository = SessionRepositoryImpl(localDataSource, refreshCoordinator, communityRepository, push, notices, users)
+        analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
+    ): SessionRepository = SessionRepositoryImpl(localDataSource, refreshCoordinator, communityRepository, push, notices, users, analytics)
 
     @Provides
     @Singleton

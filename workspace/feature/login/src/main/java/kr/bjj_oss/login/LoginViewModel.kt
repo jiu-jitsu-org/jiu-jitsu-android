@@ -42,6 +42,8 @@ class LoginViewModel @Inject constructor(
     var loginType by mutableStateOf(LoginType.GOOGLE)
         private set
 
+    internal fun recordScreen(parameters: Map<String, String>) = analytics.record("screen_view", parameters)
+
     // Provider credentials are scoped to this ViewModel instance. They are neither saved in
     // Compose state nor attached to singleton provider objects, which limits accidental exposure.
     internal var restoredAccount = false
@@ -49,7 +51,10 @@ class LoginViewModel @Inject constructor(
     private var generation = 0
     private var signupOpen = false
 
-    fun leaveScreen() { generation++ }
+    private var loginEntry: String? = null
+    private var providerPending = false
+
+    fun leaveScreen() { generation++; providerPending = false }
 
     fun enterLogin(sheetOpen: Boolean) { if (!sheetOpen && loginUiState !is UiState.Success) signupOpen = false }
 
@@ -61,8 +66,9 @@ class LoginViewModel @Inject constructor(
     private fun accepts(attempt: Int) = attempt == generation && !signupOpen &&
         loginUiState !is UiState.Loading && loginUiState !is UiState.Success
 
-    private fun failed(stage: String = "sdk") {
-        analytics.record("loginFail", mapOf("stage" to stage))
+    private fun failed(reason: String = "sns_error") {
+        providerPending = false
+        analytics.record("login_fail", mapOf("method" to loginType.type.lowercase(), "reason" to reason))
         loginUiState = UiState.Error(message = "", retryable = true)
     }
 
@@ -89,11 +95,14 @@ class LoginViewModel @Inject constructor(
         if (BuildConfig.DEV && accepts(generation)) exchange(LoginType.KAKAO_ACCOUNT, "kakaoTest")
     }
 
-    fun recordGuestStart() = analytics.record("guestStart", emptyMap())
+    fun recordGuestStart() = analytics.record("guest_start", emptyMap())
 
-    fun startSnsLogin(context: Context, provider: LoginType) {
-        if (!accepts(generation)) return
-        analytics.record("loginStart", mapOf("provider" to provider.type))
+    fun startSnsLogin(context: Context, provider: LoginType, from: String) {
+        if (providerPending || !accepts(generation) || provider == LoginType.APPLE) return
+        providerPending = true
+        loginType = provider
+        loginEntry = from
+        analytics.record("login_start", mapOf("method" to provider.type.lowercase(), "from" to from))
         when (provider) {
             LoginType.KAKAO_ACCOUNT -> loginWithKakaoTalk(context, generation)
             LoginType.GOOGLE -> signInWithGoogle(context, generation)
@@ -133,6 +142,7 @@ class LoginViewModel @Inject constructor(
                     exchange(LoginType.GOOGLE, googleCredential.idToken)
                 } else failed()
             } catch (_: GetCredentialCancellationException) {
+                if (accepts(attempt)) cancelled()
                 return@launch
             } catch (_: GetCredentialException) {
                 if (accepts(attempt)) failed()
@@ -146,7 +156,7 @@ class LoginViewModel @Inject constructor(
         val accountCallback: (OAuthToken?, Throwable?) -> Unit = { token, error ->
             if (accepts(attempt)) {
                 if (token != null && error == null) exchange(LoginType.KAKAO_ACCOUNT, token.accessToken)
-                else if (error !is ClientError || error.reason != ClientErrorCause.Cancelled) failed()
+                else if (error is ClientError && error.reason == ClientErrorCause.Cancelled) cancelled() else failed()
             }
         }
 
@@ -157,7 +167,13 @@ class LoginViewModel @Inject constructor(
         }
     }
 
+    private fun cancelled() {
+        providerPending = false
+        analytics.record("login_fail", mapOf("method" to loginType.type.lowercase(), "reason" to "cancel"))
+    }
+
     private fun exchange(provider: LoginType, credential: String) {
+        providerPending = false
         generation++
         loginType = provider
         loginUiState = UiState.Loading
@@ -173,12 +189,12 @@ class LoginViewModel @Inject constructor(
                     if (loginInfo.isNewUser) {
                         // The temporary token authorizes sign-up only and intentionally remains
                         // memory-only until the backend returns a durable session.
-                        if (loginInfo.tempToken.isBlank()) { failed("server"); return@launch }
+                        if (loginInfo.tempToken.isBlank()) { failed("server_error"); return@launch }
                         signupOpen = true
                         sessionRepository.setTransientAccessToken(loginInfo.tempToken)
                         loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_UP)
                     } else {
-                        if (loginInfo.accessToken.isBlank() || loginInfo.refreshToken.isBlank()) { failed("server"); return@launch }
+                        if (loginInfo.accessToken.isBlank() || loginInfo.refreshToken.isBlank()) { failed("server_error"); return@launch }
                         sessionRepository.updateSession(
                             SessionUpdate(
                                 accessToken = loginInfo.accessToken,
@@ -186,17 +202,19 @@ class LoginViewModel @Inject constructor(
                                 nickname = loginInfo.userInfo?.nickname,
                                 profileImageUrl = loginInfo.userInfo?.profileImageUrl,
                                 userId = loginInfo.userInfo?.userId,
+                                analyticsId = loginInfo.userInfo?.analyticsId,
+                                accountType = loginInfo.userInfo?.accountType,
                                 provider = provider.type,
                             ),
                         )
-                        analytics.record("login", mapOf("provider" to provider.type))
+                        analytics.record("login", mapOf("method" to provider.type.lowercase(), "restored" to loginInfo.deactivatedWithinGrace.toString()) + listOfNotNull(loginEntry?.let { "from" to it }).toMap())
                         restoredAccount = loginInfo.deactivatedWithinGrace
                         loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_IN)
                     }
                 }
 
                 is AppResult.Failure -> {
-                    analytics.record("loginFail", mapOf("provider" to provider.type, "stage" to "server"))
+                    analytics.record("login_fail", mapOf("method" to provider.type.lowercase(), "reason" to "server_error"))
                     loginUiState = result.error.toUiError()
                 }
             }

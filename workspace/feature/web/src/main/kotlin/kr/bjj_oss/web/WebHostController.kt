@@ -39,13 +39,17 @@ internal class WebHostController(
     private val external: (String) -> Unit,
     private val share: (String, String?) -> Unit,
     private val openHome: (String) -> Unit,
-    private val notificationPermission: ((Boolean) -> Unit) -> Unit,
+    private val notificationPermission: (String, (Boolean) -> Unit) -> Unit,
     private val chooseFile: (FileRequest) -> Unit,
     private val openCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
     private val openProfile: (WebMessage.OpenUserProfile) -> Unit,
     private val closeInitialSubview: (() -> Unit)? = null,
 ) {
     val entries = mutableStateListOf<WebEntry>()
+    private val pendingLoads = mutableMapOf<WebViewPage, Long>()
+    var backDestination: WebViewPage? = null
+        private set
+    val screens = mutableStateMapOf<WebViewPage, WebMessage.Analytics>()
     val top get() = entries.lastOrNull()?.page
     var rootPath by mutableStateOf(rootUrl.removePrefix(policy.origin)); private set
     var preparing by mutableStateOf(true); private set
@@ -127,7 +131,7 @@ internal class WebHostController(
 
     private fun createEntry(url: String, style: String, initializeOnFinished: Boolean = false, detail: Boolean = entries.isNotEmpty()): WebEntry = WebEntry(
         WebViewPage(context, policy, url, model.debuggingEnabled, ::message, ::documentEnded, external, ::file,
-            initializeBridgeOnPageFinished = initializeOnFinished, detail = detail, home = !detail && rootUrl == policy.origin + "/"), style,
+            initializeBridgeOnPageFinished = initializeOnFinished, detail = detail, onLoadResult = ::loadResult, home = !detail && rootUrl == policy.origin + "/"), style,
     )
 
     private fun open(url: String, style: String = "push", initializeOnFinished: Boolean = false) {
@@ -216,6 +220,7 @@ internal class WebHostController(
         // CLOSE_SUBVIEW는 웹이 명시적으로 닫기를 결정한 메시지이므로 히스토리와 무관하다.
         // 최상단 자식만 해제하며, 부모는 재로드 없이 같은 인스턴스로 다시 표시된다.
         entries.removeAt(entries.lastIndex)
+        backDestination = top
         page.destroy()
     }
 
@@ -236,12 +241,17 @@ internal class WebHostController(
         when (message) {
             WebMessage.CompetitionAlertsEnabled -> {
                 model.competitionAlertsEnabled()
-                if (active && page == top) notificationPermission {}
+                if (active && page == top) notificationPermission("competition_alert") {}
             }
-            is WebMessage.ContentCreated -> if (active && page == top) notificationPermission {}
+            is WebMessage.ContentCreated -> if (active && page == top) notificationPermission("content_create") {}
             is WebMessage.Alerts -> {
                 if (!message.content) model.competitionAlertsEnabled()
-                notificationPermission { enabled -> target.send(NativeMessage.alerts(message.content, message.requestId, enabled)) }
+                val trigger = when {
+                    !message.content -> "competition_alert"
+                    Uri.parse(page.currentUrl).path.orEmpty().startsWith("/community/balance/") -> "balance_vote"
+                    else -> "content_create"
+                }
+                notificationPermission(trigger) { enabled -> target.send(NativeMessage.alerts(message.content, message.requestId, enabled)) }
             }
             is WebMessage.HomeFeed -> if (page.detail && canOpenProfile(target)) openHome(message.path)
             is WebMessage.HeaderTint, is WebMessage.TopGlass -> Unit
@@ -261,7 +271,15 @@ internal class WebHostController(
                     chooseFile(request)
                 }
             }
-            is WebMessage.Analytics -> if (active && page == top) model.recordWebEvent(message.name, message.parameters, message.integers)
+            is WebMessage.Analytics -> when {
+                !model.analyticsEnabled.value -> Unit
+                message.name == "screen_view" -> {
+                    screens[page] = message
+                    pendingLoads.remove(page)?.let { loadResult(page, it, "ok") }
+                }
+                message.name == "web_vital" || active && page == top -> model.recordWebEvent(message.name, message.parameters, message.integers)
+                else -> Unit
+            }
             WebMessage.PageReady -> Unit
             WebMessage.Ready -> if (target.key !in refreshing && target.key !in lastTokens) {
                 scope.launch {
@@ -436,7 +454,27 @@ internal class WebHostController(
         request.callback.onReceiveValue(uris?.takeIf { request.target.alive() })
     }
 
+    fun consumeBack(page: WebViewPage?): Boolean {
+        if (page == null || page !== backDestination) return false
+        backDestination = null
+        return true
+    }
+
+    fun clearAnalytics() {
+        pendingLoads.clear()
+        screens.clear()
+    }
+
+    private fun loadResult(page: WebViewPage, duration: Long, result: String) {
+        if (!model.analyticsEnabled.value) return
+        val screen = screens[page]?.parameters?.get("screen_name")
+        if (result == "ok" && screen == null) pendingLoads[page] = duration
+        else model.recordLoad(screen, duration, result)
+    }
+
     private fun documentEnded(page: WebViewPage) {
+        pendingLoads.remove(page)
+        screens.remove(page)
         if (surface?.target?.page == page) { surface = null; surfaceTimeout?.cancel() }
         if (fileRequest?.target?.page == page) finishFile(null)
         if (nativeLoginTarget?.page === page) nativeLoginTarget = null

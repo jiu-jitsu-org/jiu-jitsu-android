@@ -78,6 +78,10 @@ class SettingViewModelTest {
             override suspend fun getBootStrapInfo(): AppResult<BootStrapInfo> = error("Unused")
         },
         object : AnalyticsRepository {
+            override fun setAccount(analyticsId: String?, accountType: String?, method: String?) = Unit
+            override fun setUserProperty(name: String, value: String?) = Unit
+            override fun updateAccount(analyticsId: String?, accountType: String?) = Unit
+            override fun resetAccountData() = Unit
             override val enabled = MutableStateFlow(true)
             override fun setEnabled(value: Boolean) { enabled.value = value }
             override fun recordWeb(name: String, strings: Map<String, String>, integers: Map<String, Long>) = Unit
@@ -104,7 +108,8 @@ class SettingViewModelTest {
         var clearCalls = 0
         override suspend fun isLoggedIn() = !accessToken.value.isNullOrBlank()
         override suspend fun handleSessionExpirations() = Unit
-        override suspend fun clearSession() {
+        override suspend fun applyProfileAnalytics(revision: Long, profile: kr.bjj_oss.model.UserProfileInfo) = Unit
+        override suspend fun clearSession(userInitiated: Boolean) {
             clearCalls++
             if (failClear) error("Test persistence failure")
             accessToken.value = null

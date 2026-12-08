@@ -10,6 +10,8 @@ data class UserProfileInfo(
     val role: String?,
     val status: String?,
     val profileImageFileId: Long? = null,
+    val analyticsId: String? = null,
+    val accountType: String? = null,
     val ownerVerification: OwnerVerification = OwnerVerification(),
 )
 

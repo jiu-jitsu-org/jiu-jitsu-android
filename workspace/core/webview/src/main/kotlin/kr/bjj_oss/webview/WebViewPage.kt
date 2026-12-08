@@ -38,6 +38,7 @@ class WebViewPage(
     private val bridgeEnabled: Boolean = true,
     val detail: Boolean = true,
     private val home: Boolean = false,
+    private val onLoadResult: (WebViewPage, Long, String) -> Unit = { _, _, _ -> },
 ) {
     val document = WebDocument(UUID.randomUUID().toString())
     var loading by mutableStateOf(true); private set
@@ -68,6 +69,13 @@ class WebViewPage(
     private var disposed = false
     private var rendererGone = false
     private var pendingBack = false
+    private var loadStartedAt: Long? = null
+    private fun finishMeasurement(result: String) {
+        val start = loadStartedAt ?: return
+        loadStartedAt = null
+        onLoadResult(this, android.os.SystemClock.elapsedRealtime() - start, result)
+    }
+
     private var loaded = false
     private var resumed = true
     private var visible = true
@@ -194,6 +202,7 @@ class WebViewPage(
                     if (!startsReload && !followsRedirect) finishPull(false)
                     request.redirect = null
                 }
+                if (document.generation > 0) loadStartedAt = null
                 loadingFromPull = pullRequest != null
                 endDocument(keepHomeTint = home && loadingFromPull)
                 pullRequest?.generation = document.generation
@@ -216,6 +225,7 @@ class WebViewPage(
                 if (url == null || url != v.url || !policy.isTrustedDocument(url) || failed) return
                 val request = pullRequest
                 val generation = document.generation
+                handler.postDelayed({ if (document.matches(generation)) loadStartedAt = null }, 10_000)
                 if (request != null && request.generation == generation) {
                     // WebViewClient has no navigation handle. A late same-URL finish must also
                     // see a complete, replacement DOM, never the marked document being reloaded.
@@ -247,7 +257,7 @@ class WebViewPage(
                 if (policy.isTrustedDocument(url)) currentUrl = requireNotNull(url)
             }
             override fun onReceivedError(v: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame && relevantError(request.url.toString())) fail()
+                if (request.isForMainFrame && relevantError(request.url.toString())) fail(if (error.errorCode == WebViewClient.ERROR_TIMEOUT) "timeout" else "fail")
             }
             override fun onReceivedHttpError(v: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                 if (request.isForMainFrame && relevantError(request.url.toString())) fail()
@@ -257,6 +267,7 @@ class WebViewPage(
                 if (relevantError(error.url)) fail()
             }
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                finishMeasurement("fail")
                 endDocument()
                 finishPull(false)
                 rendererGone = true
@@ -315,6 +326,7 @@ class WebViewPage(
     fun load() {
         if (loaded || disposed) return
         loaded = true
+        loadStartedAt = android.os.SystemClock.elapsedRealtime()
         view.loadUrl(currentUrl)
     }
 
@@ -463,8 +475,9 @@ class WebViewPage(
         pendingBack = false
     }
 
-    private fun fail() {
+    private fun fail(result: String = "fail") {
         if (disposed || failed) return
+        finishMeasurement(result)
         finishPull(false)
         endDocument()
         failed = true
@@ -518,7 +531,7 @@ class WebViewPage(
         if (!isCurrent(generation) || failed) return
         val message = BridgeCodec.decode(raw) ?: return
         when (message) {
-            WebMessage.PageReady -> { loading = false; return }
+            WebMessage.PageReady -> { finishMeasurement("ok"); loading = false; return }
             WebMessage.Ready -> {
                 tryInitializeBridge(generation)
                 return

@@ -14,12 +14,13 @@ class PushNavigationViewModel @Inject constructor(private val state: SavedStateH
     val pending = state.getStateFlow<String?>("push_pending", null)
     private val parser = PushActionParser(BuildConfig.OSS_WEB_ORIGIN, BuildConfig.DEBUG)
 
-    fun accept(intent: Intent) {
+    fun accept(intent: Intent): String? {
         // FCM 자동 표시 알림과 앱 직접 표시 알림 모두 같은 문자열 extras 계약을 사용한다.
         val path = parser.path(intent.extras?.get("type") as? String, intent.extras?.get("data") as? String)
         intent.removeExtra("type")
         intent.removeExtra("data")
         if (path != null) state["push_pending"] = "${UUID.randomUUID()}|$path"
+        return path
     }
 
     fun consume(request: String) {

@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WebContractTest {
+    @Test fun rejectsMalformedAnalyticsParameters() {
+        for (params in listOf("[]", "null", """{"surface":"native"}""", """{"page":9007199254740992}""", """{"ga_value":1}""")) {
+            assertNull(params, BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"list_load_more","params":$params}}"""))
+        }
+        assertNotNull(BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"list_load_more","params":{"page":9007199254740991}}}"""))
+    }
+
+    @Test fun analyticsAcceptsQuotedEnvelopeAndEnforcesSearchContract() {
+        val search = """{"type":"ANALYTICS_EVENT","payload":{"name":"search","params":{"result_bucket":"1-5","from":"community_search"}}}"""
+        val expected = WebMessage.Analytics("search", mapOf("result_bucket" to "1-5", "from" to "community_search"), emptyMap())
+        assertEquals(expected, BridgeCodec.decode(search))
+        assertEquals(expected, BridgeCodec.decode(kotlinx.serialization.json.JsonPrimitive(search).toString()))
+        assertNull(BridgeCodec.decode(search.replace("result_bucket", "search_term")))
+        assertNull(BridgeCodec.decode(search.replace("community_search", "x".repeat(101))))
+        for (invalid in listOf("true", "1.5", "{}", "[]", "-9007199254740992")) {
+            assertNull(BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"list_load_more","params":{"page":$invalid}}}"""))
+        }
+    }
+
     @Test fun openUserProfileDecodesBothFields() {
         assertEquals(WebMessage.OpenUserProfile(5, false),
             BridgeCodec.decode("""{"type":"OPEN_USER_PROFILE","payload":{"userId":5,"isMe":false}}"""))

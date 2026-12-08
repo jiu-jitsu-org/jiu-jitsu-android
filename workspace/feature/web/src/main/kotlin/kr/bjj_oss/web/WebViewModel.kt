@@ -48,7 +48,24 @@ class WebViewModel @Inject constructor(
     suspend fun logout() = sessions.clearSession()
 
     fun competitionAlertsEnabled() = noticeRepository.invalidateSetting()
+    val analyticsEnabled get() = analytics.enabled
     fun recordWebEvent(name: String, params: Map<String, String>, integers: Map<String, Long>) = analytics.recordWeb(name, params, integers)
+
+    fun recordLoad(screen: String?, duration: Long, result: String) {
+        val bucket = when {
+            duration < 1000 -> "0-1s"
+            duration < 2000 -> "1-2s"
+            duration < 3000 -> "2-3s"
+            duration < 5000 -> "3-5s"
+            else -> "5s+"
+        }
+        analytics.record("screen_load", buildMap {
+            put("load_bucket", bucket)
+            put("load_ms", duration.toString())
+            put("result", result)
+            screen?.let { put("screen_name", it) }
+        })
+    }
 
     fun unreadNoticeCnt() {
         // Route의 복귀/스택 이벤트도 위 collectLatest 경로에 합쳐 동시 GET의 응답 역전을 줄인다.

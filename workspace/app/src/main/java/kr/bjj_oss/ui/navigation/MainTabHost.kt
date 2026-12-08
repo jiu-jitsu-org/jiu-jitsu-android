@@ -94,13 +94,15 @@ fun MainTabHost(
                                 useCommunityRoot = home,
                                 pullToRefreshEnabled = true,
                                 active = active,
+                                screenObscured = greetingVisible,
+                                selectedTab = dock.selected == tab,
                                 dockReservedHeight = reservedHeight,
                                 scrollToTopToken = if (home) homeScrollToken else competitionScrollToken,
                                 onRootScroll = { dock.scroll(tab, it) },
                                 onRootSheetOpen = { dock.sheet(tab, it) },
                                 onRootLoadFinished = { if (home) homeLoaded = true },
                                 onFullscreenChanged = { onWebFullscreenChanged(tab, it) },
-                                loginContent = { done -> WebLoginFlow(padding, done) },
+                                loginContent = { done -> WebLoginFlow(padding, onFinished = done) },
                                 onOpenCompetition = { if (nav.currentDestination?.hasRoute(destination) == true) nav.openCompetitionRecord(it) },
                                 onOpenProfile = { request ->
                                     if (nav.currentDestination?.hasRoute(destination) == true) {

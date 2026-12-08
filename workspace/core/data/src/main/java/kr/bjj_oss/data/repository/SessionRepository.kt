@@ -27,5 +27,6 @@ interface SessionRepository {
     suspend fun updateCachedProfile(nickname: String?, profileImageUrl: String?)
     fun setTransientAccessToken(accessToken: String?)
     suspend fun handleSessionExpirations()
-    suspend fun clearSession()
+    suspend fun applyProfileAnalytics(revision: Long, profile: kr.bjj_oss.model.UserProfileInfo)
+    suspend fun clearSession(userInitiated: Boolean = true)
 }

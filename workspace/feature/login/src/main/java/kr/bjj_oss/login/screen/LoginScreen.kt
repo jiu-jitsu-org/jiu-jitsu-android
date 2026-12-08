@@ -74,6 +74,7 @@ fun LoginScreen(
     serviceTermsContent: @Composable (type: AgreementPolicyType, onClose: () -> Unit) -> Unit,
     onSkip: () -> Unit = goHome,
     showBeltCrowd: Boolean = false,
+    analyticsEntry: String = "web_modal",
 ) {
     val context = LocalContext.current
     val viewModel = hiltViewModel<LoginViewModel>()
@@ -83,6 +84,14 @@ fun LoginScreen(
     // 시트 열림 여부와 열어 본 약관 종류를 저장해 화면 재생성 시 표시 상태를 복원한다.
     // 약관을 읽을 때는 시트를 composition에 유지해 동의 선택이 그대로 남게 한다.
     var serviceTermsType by rememberSaveable { mutableStateOf<AgreementPolicyType?>(null) }
+
+    val policy = serviceTermsType
+    val section = if (policy == AgreementPolicyType.Service) "terms" else policy?.name?.lowercase()
+    kr.bjj_oss.ui.ScreenExposure(
+        when { policy != null -> "policy"; open -> "signup_terms"; else -> "login" },
+        section, if (policy == null) "native" else "webview",
+        if (showBeltCrowd) "launch" else analyticsEntry,
+    ) { viewModel.recordScreen(it) }
 
     DisposableEffect(viewModel) {
         viewModel.enterLogin(open)
@@ -151,7 +160,7 @@ fun LoginScreen(
                             if (active) CircularProgressIndicator(Modifier.size(22.dp), color = foreground, strokeWidth = 2.dp)
                             else Image(painterResource(icon), null, Modifier.size(22.dp))
                         },
-                        onClick = { viewModel.startSnsLogin(context, provider) },
+                        onClick = { viewModel.startSnsLogin(context, provider, if (showBeltCrowd) "launch" else analyticsEntry) },
                     )
                     if (recent) Surface(
                         modifier = Modifier.align(Alignment.TopEnd).offset(x = (-12).dp, y = (-11).dp).clearAndSetSemantics {},

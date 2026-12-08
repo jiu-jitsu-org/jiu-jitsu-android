@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 재생성에서는 SavedStateHandle의 미소비 클릭을 복원한다. 원래 Intent를 다시 읽으면
         // 이미 방문한 상세를 회전/프로세스 복원 때 중복으로 열 수 있다.
-        if (savedInstanceState == null) pushNavigation.accept(intent)
+        if (savedInstanceState == null) acceptEntry(intent)
         enableEdgeToEdge()
         setContent {
             JiuJitsuPjtTheme {
@@ -107,10 +107,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun acceptEntry(intent: Intent) {
+        val push = pushNavigation.accept(intent)
+        val uri = intent.data
+        val policy = runCatching { kr.bjj_oss.webview.WebUrlPolicy(BuildConfig.OSS_WEB_ORIGIN, BuildConfig.DEBUG) }.getOrNull()
+        val path = push ?: uri?.takeIf { policy?.isTrustedDocument(it.toString()) == true }?.path ?: return
+        val content = when {
+            Regex("/community/[1-9][0-9]*").matches(path) -> "post"
+            Regex("/community/balance/[1-9][0-9]*").matches(path) -> "balance_game"
+            Regex("/competition/[1-9][0-9]*").matches(path) -> "competition"
+            else -> return
+        }
+        val source = when {
+            push != null -> "push"
+            uri?.getQueryParameter("utm_medium") == "share" -> "share_link"
+            else -> "deeplink"
+        }
+        (application as App).noteEntry(source, content)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pushNavigation.accept(intent)
+        acceptEntry(intent)
     }
 
     override fun onStart() {
@@ -171,20 +190,31 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val notifications = context.getSystemService(android.app.NotificationManager::class.java)
     var permissionPending by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
+    val analytics = (context.applicationContext as App).analytics
+    var permissionTrigger by rememberSaveable { mutableStateOf<String?>(null) }
+    fun finishSettingsPrompt(action: String) {
+        permissionTrigger?.let { analytics.record("push_settings_prompt", mapOf("action" to action, "trigger" to it)) }
+        showNotificationSettings = false
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permissionPending = false
         PushSyncWorker.enqueue(context)
         val enabled = notifications.areNotificationsEnabled()
+        analytics.setUserProperty("push_enabled", enabled.toString())
+        permissionTrigger?.let {
+            analytics.record("push_permission_result", mapOf("result" to if (enabled) "granted" else "denied", "trigger" to it))
+        }
         val replies = permissionReplies.toList()
         permissionReplies.clear()
         replies.forEach { reply -> reply(enabled) }
         if (!enabled && replies.isNotEmpty()) showNotificationSettings = true
     }
-    fun requestNotifications(reply: ((Boolean) -> Unit)?) {
+    fun requestNotifications(reply: ((Boolean) -> Unit)?, trigger: String? = null) {
         if (permissionPending) {
             reply?.let(permissionReplies::add)
             return
         }
+        permissionTrigger = trigger
         val enabled = notifications.areNotificationsEnabled()
         if (enabled || Build.VERSION.SDK_INT < 33 || history.getBoolean("requested", false)) {
             reply?.invoke(enabled)
@@ -198,14 +228,14 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     }
     LaunchedEffect(homeReady) { if (homeReady) requestNotifications(null) }
     if (showNotificationSettings) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { showNotificationSettings = false },
+        onDismissRequest = { finishSettingsPrompt("later") },
         text = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.bridge_notifications_disabled)) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = {
-            showNotificationSettings = false
+            finishSettingsPrompt("open_settings")
             context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
         }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.bridge_notification_settings)) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { showNotificationSettings = false }) {
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { finishSettingsPrompt("later") }) {
             androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(android.R.string.cancel))
         } },
     )
@@ -291,7 +321,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     // 런타임 inset으로 계산한다. 이 배경은 padding을 추가하지 않으므로 Scaffold에서 전달한
     // systemBars inset과 중복되지 않는다. 마지막 서브/로그인을 닫으면 기존 화면 색으로 복귀한다.
     // 앱에서 관찰한 힌지를 시작·로그인·인사에 공유한다. 각 장면이 자신의 제약으로 안전 영역을 결정한다.
-    CompositionLocalProvider(LocalBeltFold provides fold, kr.bjj_oss.web.LocalWebNotificationPermission provides { reply -> requestNotifications(reply) }) {
+    CompositionLocalProvider(LocalBeltFold provides fold, kr.bjj_oss.web.LocalWebNotificationPermission provides { trigger, reply -> requestNotifications(reply, trigger) }) {
         Box(Modifier.fillMaxSize()) {
             if (greetingVisible && greetingTime != null) {
                 BeltGreetingScene(beltGreeting(greetingIndex), greetingTime, Modifier.fillMaxSize())
@@ -328,6 +358,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                         )
                         AppNavHost(
                             nav = navController,
+                            analyticsObscured = greetingVisible || profileObscured && isProfile,
                             settingsFeedbackPadding = if (rootDestination) PaddingValues(bottom = reservedHeight) else innerPadding,
                             modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
                             padding = innerPadding,

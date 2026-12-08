@@ -276,7 +276,7 @@ class ProfileViewModel @Inject constructor(
                             if (verification) user.copy(ownerVerification = OwnerVerification(VerificationStatus.PENDING, image.imageUrl, requestedAt = java.time.Instant.now().toString()))
                             else user.copy(profileImageUrl = image.imageUrl, profileImageFileId = image.id)
                         }) }
-                        if (verification && method != null) analytics.record("profile_edit", mapOf("field" to "ownerCert", "action" to "add", "method" to method))
+                        if (verification && method != null) analytics.record("profile_edit", mapOf("section" to "owner_cert", "action" to "add", "method" to method))
                         if (!verification) sessionRepository.updateCachedProfile(state.value.nickname, image.imageUrl)
                         messages.send(if (verification) R.string.profile_verification_sent else R.string.profile_image_updated)
                     }

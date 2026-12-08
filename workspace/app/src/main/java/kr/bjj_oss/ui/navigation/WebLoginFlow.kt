@@ -18,18 +18,19 @@ import kr.bjj_oss.ui.routes.NickNameScreen as NicknameDestination
 
 /** App composes the two native features while feature:web retains the requesting document. */
 @Composable
-internal fun WebLoginFlow(padding: PaddingValues, onFinished: (Boolean) -> Unit) {
+internal fun WebLoginFlow(padding: PaddingValues, analyticsEntry: String = "web_modal", onFinished: (Boolean) -> Unit) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = LoginDestination, modifier = Modifier.fillMaxSize().padding(padding)) {
         composable<LoginDestination> {
             BackHandler { onFinished(false) }
-            LoginScreen(Modifier.fillMaxSize(), serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(true) }, onSkip = { onFinished(false) }, goInputNickName = {
+            LoginScreen(Modifier.fillMaxSize(), analyticsEntry = analyticsEntry, serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(true) }, onSkip = { onFinished(false) }, goInputNickName = {
                 nav.navigate(NicknameDestination(it))
             })
         }
         composable<NicknameDestination> { entry ->
             NickNameScreen(
                 modifier = Modifier.fillMaxSize(), padding = PaddingValues(0.dp),
+                analyticsEntry = analyticsEntry,
                 isMarketingAgree = entry.toRoute<NicknameDestination>().isMarketingAgreed,
                 onBackClick = { nav.popBackStack() },
                 goHome = { onFinished(true) },

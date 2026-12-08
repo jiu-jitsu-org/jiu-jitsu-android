@@ -66,9 +66,59 @@ fun AppNavHost(
     onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
     pendingPush: String? = null,
     onPushConsumed: (String) -> Unit = {},
+    analyticsObscured: Boolean = false,
     settingsFeedbackPadding: PaddingValues = padding,
 ) {
     val context = LocalContext.current
+    val analytics = (context.applicationContext as kr.bjj_oss.App).analytics
+    val entry by nav.currentBackStackEntryAsState()
+    val destination = entry?.destination
+    val screen = when {
+        destination == null -> null
+        destination.hasRoute(SettingScreen::class) -> "settings"
+        destination.hasRoute(AnalyticsDestination::class) -> "settings"
+        destination.hasRoute(NotificationDestination::class) -> "notification_settings"
+        destination.hasRoute(PublicProfileDestination::class) -> "user_profile"
+        destination.hasRoute(ProfileScreen::class) -> "my_profile"
+        destination.hasRoute(ModifyProfileScreen::class) -> "my_profile_edit"
+        destination.hasRoute(EditNicknameDestination::class) -> "my_profile_edit"
+        destination.hasRoute(ModifyAcademyScreen::class) -> "my_profile_edit"
+        destination.hasRoute(ModifyMyStyleScreen::class) -> "my_profile_edit"
+        destination.hasRoute(CompetitionEditorDestination::class) -> "competition_record_add"
+        destination.hasRoute(DocumentDestination::class) -> "policy"
+        else -> null
+    }
+    val document = if (screen == "policy") entry?.toRoute<DocumentDestination>()?.document else null
+    val section = when {
+        document != null -> document.name.lowercase()
+        destination?.hasRoute(EditNicknameDestination::class) == true -> "nickname"
+        destination?.hasRoute(ModifyAcademyScreen::class) == true -> "academy"
+        destination?.hasRoute(ModifyMyStyleScreen::class) == true -> entry?.toRoute<ModifyMyStyleScreen>()?.styleType
+        else -> null
+    }
+    kr.bjj_oss.ui.ScreenExposure(screen.takeUnless { analyticsObscured }, section, if (document == null) "native" else "webview",
+        identity = if (screen == "settings") screen else entry,
+    ) {
+        val current = entry
+        val seen = current?.savedStateHandle?.get<Boolean>("analyticsScreenSeen") == true
+        val parameters = if (seen && "from" !in it) it + ("from" to "back") else it
+        analytics.record("screen_view", parameters)
+        if (!seen && current != null) {
+            current.savedStateHandle["analyticsScreenSeen"] = true
+            if (screen == "user_profile") analytics.record("profile_view", emptyMap())
+            if (screen == "competition_record_add") {
+                val args = current.toRoute<CompetitionEditorDestination>()
+                if (args.originalIndex < 0) analytics.record("competition_record_start", buildMap {
+                    put("from", when {
+                        args.webId != null || args.webName != null -> "record"
+                        args.groupKey != null -> "division_add"
+                        else -> "my_profile"
+                    })
+                    args.webId?.let { id -> put("competition_id", "comp_$id") }
+                })
+            }
+        }
+    }
     val account: SettingViewModel = hiltViewModel()
     val notifications: NotificationViewModel = hiltViewModel()
     SettingsHost(account, notifications, settingsFeedbackPadding, onGuestHome = {
@@ -189,12 +239,12 @@ private fun AppNavigationGraph(
                     .padding(padding))
         }
         dialog<SettingsLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
-            WebLoginFlow(PaddingValues()) { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
+            WebLoginFlow(PaddingValues(), analyticsEntry = "settings") { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
         }
         composable<BlockedUsersDestination> { entry ->
             MemberSettingsDetail(account, onGuest = { if (nav.currentBackStackEntry === entry) nav.popBackStack() }) {
                 WebContentRoute(padding = padding, initialPath = "/community/blocked-users", onFullscreenChanged = {},
-                loginContent = { done -> WebLoginFlow(padding, done) },
+                loginContent = { done -> WebLoginFlow(padding, onFinished = done) },
                 active = nav.currentBackStackEntryAsState().value === entry,
                 onOpenHomeFeed = nav::openHomeFeed,
                 onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
@@ -277,7 +327,7 @@ private fun AppNavigationGraph(
         composable<ProfileCommunityDestination> { entry ->
             val current = nav.currentBackStackEntryAsState().value
             WebContentRoute(padding = padding, modifier = Modifier.fillMaxSize(), initialPath = "/community/me",
-                onFullscreenChanged = {}, loginContent = { done -> WebLoginFlow(padding, done) },
+                onFullscreenChanged = {}, loginContent = { done -> WebLoginFlow(padding, onFinished = done) },
                 active = current === entry,
                 onOpenHomeFeed = nav::openHomeFeed,
                 onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },

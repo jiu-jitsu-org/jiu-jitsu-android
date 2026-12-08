@@ -78,6 +78,7 @@ dependencies {
     implementation(projects.feature.web)
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     // Activity 창의 접힘 방향과 가림 영역을 관찰해 Belt Crowd에 전달한다.

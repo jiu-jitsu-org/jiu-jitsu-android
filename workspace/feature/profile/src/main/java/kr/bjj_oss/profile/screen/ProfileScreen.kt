@@ -197,9 +197,9 @@ fun ProfileScreen(
             }
         }
 
-    LaunchedEffect(active, sheet) {
-        if (active && verification && sheet in listOf("image", "verification"))
-            model.analytics.record("screen_view", mapOf("screen_name" to "ownerCert"))
+    val ownerCertVisible = active && verification && sheet in listOf("image", "verification")
+    kr.bjj_oss.ui.ScreenExposure("my_profile_edit".takeIf { ownerCertVisible }, "owner_cert") {
+        model.analytics.record("screen_view", it)
     }
     if (active && cameraDenied) AlertDialog(
         onDismissRequest = { cameraDenied = false },
@@ -321,7 +321,7 @@ fun ProfileScreen(
                     onClose = { afterSheet { certPhoto = null } },
                     onContact = { address -> afterSheet {
                         val result = openVerificationMail(context, address)
-                        model.analytics.record("support_contact", mapOf("from" to "ownerCert", "result" to result))
+                        model.analytics.record("support_contact", mapOf("from" to "owner_cert", "result" to result))
                     } },
                 )
 

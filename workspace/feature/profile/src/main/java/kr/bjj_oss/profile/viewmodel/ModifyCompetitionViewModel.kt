@@ -34,6 +34,7 @@ data class CompetitionEditorState(
 class ModifyCompetitionViewModel @Inject constructor(
     private val repository: CommunityRepository,
     private val changes: kr.bjj_oss.data.repository.ProfileChanges,
+    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
     private val saved: SavedStateHandle
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(CompetitionEditorState())
@@ -44,8 +45,15 @@ class ModifyCompetitionViewModel @Inject constructor(
     private var touched = mutableSetOf<String>()
     private var search: Job? = null
     private var webCompetitionId: Int? = null
+    private var analyticsEntry = "my_profile"
+
     suspend fun initialize(index: Int, key: String?, webName: String?, webYear: Int?, webId: Int?) {
         if (initialized) return
+        analyticsEntry = when {
+            webId != null || webName != null -> "record"
+            key != null -> "division_add"
+            else -> "my_profile"
+        }
         webCompetitionId = webId
         initialized = true; originalIndex = index
         if (repository.communityProfile.value == null) {
@@ -284,6 +292,12 @@ class ModifyCompetitionViewModel @Inject constructor(
                         update { it.copy(saving = false, error = R.string.profile_division_removed) }
                         return@launch
                     }
+                    analytics.record("competition_record_save", buildMap {
+                        put("from", analyticsEntry)
+                        put("method", if (entry.competitionId == null) "typed" else "autocomplete")
+                        entry.competitionRank?.let { put("medal", it.name.lowercase()) }
+                        entry.competitionId?.let { put("competition_id", "comp_$it") }
+                    })
                     webCompetitionId?.let { changes.competitionSaved(it) }
                     if (entry.weightBound != null) {
                         saved["recentWeight"] = entry.weightLimit

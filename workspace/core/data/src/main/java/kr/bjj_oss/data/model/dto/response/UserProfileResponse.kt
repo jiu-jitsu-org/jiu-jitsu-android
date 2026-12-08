@@ -18,6 +18,8 @@ data class UserProfileResponseData(
     val nickname: String? = null,
     val profileImageUrl: String? = null,
     val profileImage: UserProfileImageResponse? = null,
+    val analyticsId: String? = null,
+    val accountType: String? = null,
     val snsProvider: String? = null,
     val ownerRequested: Boolean? = null,
     val ownerRequestImage: UserProfileImageResponse? = null,
@@ -47,6 +49,8 @@ internal fun UserProfileResponseData.toInfo(): UserProfileInfo {
         id = userId ?: 0, email = email, nickname = nickname, profileImageUrl = url,
         snsProvider = snsProvider, role = role?.takeIf { it in listOf("USER", "OWNER", "ADMIN") } ?: "USER",
         status = status,
+        analyticsId = analyticsId,
+        accountType = accountType,
         profileImageFileId = profileImage?.id?.takeIf { it > 0 && url != null },
         ownerVerification = OwnerVerification(
             status = VerificationStatus.entries.firstOrNull { it.name == ownerVerification?.status } ?: VerificationStatus.NONE,

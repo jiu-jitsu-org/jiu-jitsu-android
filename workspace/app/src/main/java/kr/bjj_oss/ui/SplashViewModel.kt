@@ -20,6 +20,7 @@ import javax.inject.Inject
 class SplashViewModel @Inject constructor(
     private val bootStrapRepository: BootStrapRepository,
     private val sessionRepository: SessionRepository,
+    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
     private val userRepository: UserRepository,
 ) : ViewModel() {
 
@@ -39,10 +40,15 @@ class SplashViewModel @Inject constructor(
         splashUiState = UiState.Loading
         when (val result = bootStrapRepository.getBootStrapInfo()) {
             is AppResult.Success -> {
+                val loggedIn = sessionRepository.isLoggedIn()
+                if (!loggedIn) {
+                    analytics.setAccount(null, null, null)
+                    analytics.record("session_restore", mapOf("result" to "guest"))
+                }
                 splashUiState = UiState.Success(
                     SplashModel(
                         bootStrapInfo = result.data,
-                        autoLogin = sessionRepository.isLoggedIn(),
+                        autoLogin = loggedIn,
                     ),
                 )
             }
@@ -62,11 +68,13 @@ class SplashViewModel @Inject constructor(
                     nickname = profile.nickname,
                     profileImageUrl = profile.profileImageUrl,
                 )
+                analytics.record("session_restore", mapOf("result" to "ok"))
                 autoLoginState = UiState.Success(profile)
             }
 
             is AppResult.Failure -> {
                 val error = result.error
+                analytics.record("session_restore", mapOf("result" to if (error.httpCode == 408) "timeout" else "fail"))
                 // Only an explicit authentication failure invalidates the local session. Network,
                 // server, and parsing failures remain retryable and must not silently log users out.
                 if (
@@ -74,7 +82,7 @@ class SplashViewModel @Inject constructor(
                     error.serverCode == LOGIN_REQUIRED_CODE ||
                     error.serverCode == USER_NOT_FOUND_CODE
                 ) {
-                    sessionRepository.clearSession()
+                    sessionRepository.clearSession(userInitiated = false)
                 }
                 autoLoginState = error.toUiError()
             }

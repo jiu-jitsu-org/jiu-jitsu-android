@@ -24,6 +24,7 @@ internal class SessionRepositoryImpl @Inject constructor(
     private val push: PushRegistrationCoordinator,
     private val notices: NoticeRepository,
     private val users: UserService,
+    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
 ) : SessionRepository {
     private val accountLock = Mutex()
     override val userId = localDataSource.userId
@@ -46,6 +47,8 @@ internal class SessionRepositoryImpl @Inject constructor(
         push.changeSession(discard = { localDataSource.isLoggedIn() }) {
             communityRepository.clearCachedProfile()
             localDataSource.updateSession(update)
+            clearProfileProperties()
+            analytics.setAccount(update.analyticsId, update.accountType, update.provider)
             notices.clearUnread()
         }
     }
@@ -63,7 +66,7 @@ internal class SessionRepositoryImpl @Inject constructor(
         val result = safeApiCall { users.withdraw() }.mapEnvelope(requireSuccessCode = false) { it }
         if ((result is AppResult.Success && result.data) ||
             (result is AppResult.Failure && result.error.serverCode == "U0004")) {
-            clearAccount(logoutOnServer = false)
+            clearAccount(logoutOnServer = false, withdrawn = true)
             AppResult.Success(true)
         } else result
     }
@@ -77,13 +80,32 @@ internal class SessionRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun clearSession() = accountLock.withLock { clearAccount() }
+    private fun clearProfileProperties() {
+        for (key in listOf("belt", "stripes", "has_comp_record", "has_gym", "coach_role")) {
+            analytics.setUserProperty(key, null)
+        }
+    }
 
-    private suspend fun clearAccount(logoutOnServer: Boolean = true, keepProvider: Boolean = logoutOnServer) {
+    override suspend fun applyProfileAnalytics(revision: Long, profile: kr.bjj_oss.model.UserProfileInfo) = accountLock.withLock {
+        if (revision == localDataSource.revision.value && isLoggedIn()) {
+            analytics.updateAccount(profile.analyticsId, profile.accountType)
+            profile.snsProvider?.lowercase()?.takeIf { it in setOf("google", "kakao", "apple") }?.let { analytics.setUserProperty("login_method", it) }
+            analytics.setUserProperty("coach_role", (profile.role == "OWNER").toString())
+        }
+    }
+
+    override suspend fun clearSession(userInitiated: Boolean) = accountLock.withLock { clearAccount(recordLogout = userInitiated) }
+
+    private suspend fun clearAccount(logoutOnServer: Boolean = true, keepProvider: Boolean = logoutOnServer, withdrawn: Boolean = false, recordLogout: Boolean = false) {
         // 웹/설정/자동 로그인 만료 모두 이 경계를 지나므로 별도 UI별 SDK 정리가 필요 없다.
         push.changeSession(discard = { true }, logoutOnServer = logoutOnServer) {
             localDataSource.clear(keepProvider = keepProvider)
+            if (withdrawn) analytics.record("account_delete", emptyMap())
+            else if (recordLogout) analytics.record("logout", emptyMap())
             communityRepository.clearCachedProfile()
+            clearProfileProperties()
+            analytics.setAccount(null, null, null)
+            if (withdrawn) analytics.resetAccountData()
             notices.clearUnread()
         }
     }

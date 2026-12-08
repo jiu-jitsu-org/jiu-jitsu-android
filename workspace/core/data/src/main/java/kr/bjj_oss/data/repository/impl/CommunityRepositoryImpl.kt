@@ -19,6 +19,7 @@ import javax.inject.Inject
 internal class CommunityRepositoryImpl @Inject constructor(
     private val communityService: CommunityService,
     private val changes: ProfileChanges,
+    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
 ) : CommunityRepository {
     private val mutableCommunityProfile = MutableStateFlow<CommunityProfileInfo?>(null)
     override val communityProfile = mutableCommunityProfile.asStateFlow()
@@ -101,6 +102,13 @@ internal class CommunityRepositoryImpl @Inject constructor(
     }
 
     private fun cache(result: AppResult<CommunityProfileInfo>, revision: Long) = synchronized(cacheLock) {
-        if (revision == generation && result is AppResult.Success) mutableCommunityProfile.value = result.data
+        if (revision == generation && result is AppResult.Success) {
+            val profile = result.data
+            mutableCommunityProfile.value = profile
+            analytics.setUserProperty("belt", profile.beltRank?.name?.lowercase() ?: "none")
+            analytics.setUserProperty("stripes", profile.beltStripe?.name?.substringAfter("STRIPE_")?.takeIf { profile.beltRank != null })
+            analytics.setUserProperty("has_comp_record", (!profile.competitions.isNullOrEmpty()).toString())
+            analytics.setUserProperty("has_gym", (!profile.academyName.isNullOrBlank()).toString())
+        }
     }
 }

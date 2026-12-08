@@ -22,6 +22,8 @@ data class UserInfo(
     val nickname: String?,
     val profileImageUrl: String?,
     val snsProvider: String?,
+    val analyticsId: String? = null,
+    val accountType: String? = null,
 )
 
 /**
@@ -37,4 +39,6 @@ data class SessionUpdate(
     val profileImageUrl: String? = null,
     val provider: String? = null,
     val userId: Int? = null,
+    val analyticsId: String? = null,
+    val accountType: String? = null,
 )

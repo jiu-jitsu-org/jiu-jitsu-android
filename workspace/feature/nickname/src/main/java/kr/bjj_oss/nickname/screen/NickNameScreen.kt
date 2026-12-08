@@ -55,16 +55,16 @@ import kr.bjj_oss.nickname.model.NickNameState
 fun NickNameScreen(
     modifier: Modifier, padding: PaddingValues, isMarketingAgree: Boolean,
     isShowBackArrowIcon: Boolean = true, goHome: () -> Unit,
-    initialNickname: String? = null, onBackClick: () -> Unit = {},
+    initialNickname: String? = null, onBackClick: () -> Unit = {}, analyticsEntry: String = "launch",
 ) {
     Box(modifier.fillMaxSize().background(Color.White).padding(padding).consumeWindowInsets(padding).safeDrawingPadding()) {
-        NicknameContent(isMarketingAgree, isShowBackArrowIcon, goHome, initialNickname, onBackClick)
+        NicknameContent(isMarketingAgree, isShowBackArrowIcon, goHome, initialNickname, onBackClick, analyticsEntry)
     }
 }
 
 @Composable
 private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Boolean, goHome: () -> Unit,
-    initialNickname: String?, onBackClick: () -> Unit) {
+    initialNickname: String?, onBackClick: () -> Unit, analyticsEntry: String) {
     val modifier = Modifier.fillMaxSize()
     val padding = PaddingValues(0.dp)
     if (initialNickname != null) {
@@ -107,6 +107,7 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
             if (success != null) completedName = success.nickname ?: fallback
         }
         val name = completedName ?: success?.nickname ?: fallback.takeIf { success != null }
+        kr.bjj_oss.ui.ScreenExposure(if (name == null) "signup_nickname" else "signup_complete", onVisible = model::recordScreen)
         if (name != null) {
             FoldAwarePane(modifier) { SignupComplete(modifier, padding, name, goHome) }
             return
@@ -158,7 +159,7 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
             onSubmit = {
                 model.onAction(
                     if (state == NickNameState.ValidationSuccess)
-                        NickNameAction.SignUp(value, isMarketingAgree)
+                        NickNameAction.SignUp(value, isMarketingAgree, analyticsEntry)
                     else NickNameAction.ValidateNickName(value)
                 )
             },
