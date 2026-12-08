@@ -6,6 +6,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -111,37 +112,35 @@ fun WebContentRoute(
     val notificationPermission by rememberUpdatedState(LocalWebNotificationPermission.current)
     val contentCreated by rememberUpdatedState(LocalContentCreated.current)
     var launchedFile by remember { mutableStateOf<FileRequest?>(null) }
-    val fileLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val request = launchedFile
-            launchedFile = null
-            if (request != null) scope.launch {
-                val uris = withContext(Dispatchers.IO) {
-                    if (result.resultCode != android.app.Activity.RESULT_OK) null else runCatching {
-                        val data = result.data
-                        val candidates = data?.clipData?.let { clip ->
-                            (0 until clip.itemCount).map {
-                                clip.getItemAt(it).uri
-                            }
-                        }
-                            ?: listOfNotNull(data?.data)
-                        candidates.distinct().take(request.limit).filter { uri ->
-                            uri.scheme == "content" &&
-                                    context.packageManager.resolveContentProvider(
-                                        uri.authority.orEmpty(),
-                                        0
-                                    )?.packageName != context.packageName &&
-                                    uri.authority != "${context.packageName}.fileprovider" &&
-                                    context.contentResolver.getType(uri)
-                                        ?.startsWith("image/") == true &&
-                                    context.contentResolver.openAssetFileDescriptor(uri, "r")
-                                        ?.use { true } == true
-                        }.takeIf { it.isNotEmpty() }?.toTypedArray()
-                    }.getOrNull()
-                }
-                controller?.finishFile(uris, request)
+    fun finishPhotoSelection(candidates: List<Uri>) {
+        val request = launchedFile ?: return
+        launchedFile = null
+        scope.launch {
+            val uris = withContext(Dispatchers.IO) {
+                runCatching {
+                    candidates.distinct().take(request.limit).filter { uri ->
+                        uri.scheme == "content" &&
+                                context.packageManager.resolveContentProvider(
+                                    uri.authority.orEmpty(),
+                                    0
+                                )?.packageName != context.packageName &&
+                                uri.authority != "${context.packageName}.fileprovider" &&
+                                context.contentResolver.getType(uri)
+                                    ?.startsWith("image/") == true &&
+                                context.contentResolver.openAssetFileDescriptor(uri, "r")
+                                    ?.use { true } == true
+                    }.takeIf { it.isNotEmpty() }?.toTypedArray()
+                }.getOrNull()
             }
+            controller?.finishFile(uris, request)
         }
+    }
+    val singlePhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        finishPhotoSelection(listOfNotNull(it))
+    }
+    val multiplePhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) {
+        finishPhotoSelection(it)
+    }
     val initialUrl = remember(policy, initialPath) {
         (policy.origin + initialPath).also {
             require(
@@ -192,11 +191,12 @@ fun WebContentRoute(
                 else {
                     launchedFile = request
                     try {
-                        fileLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
-                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, request.multiple)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        })
+                        val images = ActivityResultContracts.PickVisualMedia.ImageOnly
+                        if (request.multiple) {
+                            multiplePhotos.launch(PickVisualMediaRequest(mediaType = images, maxItems = request.limit))
+                        } else {
+                            singlePhoto.launch(PickVisualMediaRequest(images))
+                        }
                     } catch (_: ActivityNotFoundException) {
                         launchedFile = null; controller?.finishFile(null, request)
                     }

@@ -6,6 +6,8 @@
 - Deliver every asynchronous result only to its originating document. Request app chrome changes through callbacks.
 - Preserve parent WebViews and clean them up when permanently removed. Do not claim that drafts are restored after rotation.
 
+WebView 이미지 입력과 `PICK_PHOTOS`는 AndroidX Photo Picker로 사진을 선택한다. 다중 선택은 요청 매수로 제한하며, 문서 선택기로 대체되는 기기에서도 결과를 전달하기 전에 같은 제한을 적용한다.
+
 ## OPEN_SUBVIEW Extension — Implemented, Awaiting User Verification
 
 - Read the [top-bar and parent-preservation direction](workstreams/web-subview-native-chrome.md). Implementation was authorized in the follow-up request on 2026-09-07. The user will perform testing and work review for this change.
