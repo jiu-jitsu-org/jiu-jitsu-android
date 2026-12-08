@@ -98,21 +98,22 @@ internal fun MyProfileHeader(
                 .padding(top = 12.dp, end = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (!state.isGuest && state.sessionReady) {
-                var expanded by remember { mutableStateOf(false) }
-                Box {
-                    HeaderIcon(R.drawable.profile_icon_menu, R.string.profile_more, 16.dp, foreground, !state.busy) {
-                        expanded = true
-                    }
-                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.profile_verification)) },
-                            onClick = { expanded = false; onVerification() },
-                            enabled = state.user != null,
-                        )
-                    }
-                }
-            }
+            // TODO 관장 사범 인증 막음 (261208 오픈 전 정책 변경 사항)
+//            if (!state.isGuest && state.sessionReady) {
+//                var expanded by remember { mutableStateOf(false) }
+//                Box {
+//                    HeaderIcon(R.drawable.profile_icon_menu, R.string.profile_more, 16.dp, foreground, !state.busy) {
+//                        expanded = true
+//                    }
+//                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+//                        DropdownMenuItem(
+//                            text = { Text(stringResource(R.string.profile_verification)) },
+//                            onClick = { expanded = false; onVerification() },
+//                            enabled = state.user != null,
+//                        )
+//                    }
+//                }
+//            }
             if (showSettings) HeaderIcon(R.drawable.settings_my_gear, R.string.profile_settings, 22.dp, foreground, true, onSettings)
         }
     }

@@ -143,12 +143,14 @@ fun MyProfileContent(
                     Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(-overlap),
                 ) {
+                    // Header
                     MyProfileHeader(
                         state, motion, headerInsets, foreground, showSettings = onBack == null,
                         onSettings = onSettings, onVerification = onVerification, onImage = onImage,
                         onAvatarDisplayed = onAvatarDisplayed, onNickname = onNickname,
                         onAcademy = onAcademy, onPattern = onPickPattern,
                     )
+                    // Belt Card
                     Column(
                         Modifier
                             .widthIn(max = 680.dp)
@@ -203,6 +205,7 @@ fun MyProfileContent(
                             }
                             Spacer(Modifier.height(16.dp))
                         }
+                        // Favorite Style
                         when {
                             !state.sessionReady || (profile == null && state.refreshing && !state.loadFailed) ->
                                 FavoriteStylePlaceholder()
