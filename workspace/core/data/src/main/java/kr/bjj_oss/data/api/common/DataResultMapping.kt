@@ -61,6 +61,10 @@ internal fun ApiError.toAppError(): AppError = when (this) {
         message = body?.message ?: body?.error ?: message,
         httpCode = code,
         serverCode = body?.code,
+        accountSuspension = if (body?.code == "U0017") {
+            val until = (body.data as? Map<*, *>)?.get("suspendedUntil") as? String
+            kr.bjj_oss.model.AccountSuspension(kr.bjj_oss.model.ServerDateTimeParser.parse(until))
+        } else null,
         retryable = code in 500..599,
     )
 

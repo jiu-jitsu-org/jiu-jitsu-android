@@ -28,7 +28,10 @@ data class AppError(
     val httpCode: Int? = null,
     val serverCode: String? = null,
     val retryable: Boolean = false,
+    val accountSuspension: AccountSuspension? = null,
 )
+
+data class AccountSuspension(val until: java.time.Instant?)
 
 /** Coarse categories used by presentation code to choose user-facing recovery behavior. */
 enum class AppErrorKind {

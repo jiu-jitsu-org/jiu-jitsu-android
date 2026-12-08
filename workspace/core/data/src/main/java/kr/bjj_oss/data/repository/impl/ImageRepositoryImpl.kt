@@ -80,7 +80,7 @@ internal class ImageRepositoryImpl @Inject constructor(
                 else userService.updateUserProfileImage(image.id).requiredData()
             }.toAppResult { image }
             if (linked is AppResult.Success && !verification) changes.publish(ProfileChange.Updated)
-            if (linked is AppResult.Failure) linked.copy(error = linked.error.copy(serverCode = "IMAGE_LINK")) else linked
+            if (linked is AppResult.Failure && (verification || linked.error.accountSuspension == null)) linked.copy(error = linked.error.copy(serverCode = "IMAGE_LINK")) else linked
         }
 
     private fun jpeg(uri: Uri, limit: Int): ByteArray {

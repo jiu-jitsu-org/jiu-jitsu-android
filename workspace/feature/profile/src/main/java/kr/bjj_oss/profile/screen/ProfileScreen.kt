@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
+import kr.bjj_oss.ui.showProfileSuspensionToast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -119,6 +120,7 @@ fun ProfileScreen(
     }
 
     LaunchedEffect(model) {
+        launch { model.suspensionEvents.collect { context.showProfileSuspensionToast(it) } }
         model.events.collect { message ->
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }

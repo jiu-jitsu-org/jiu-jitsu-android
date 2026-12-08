@@ -159,3 +159,5 @@ The full lifetime, current Android differences, and pending server agreements ar
 - Authenticated notice GET/POST require the four original booleans. Only an explicitly edited competition preference travels on POST. Its missing/null response value defaults to false. A serialized writer above the settings navigation entries keeps the draft scoped to its session revision.
 - Login saves provider and user ID with the encrypted session. Logout retains the recent provider hint. Successful withdrawal (including U0004) clears it. A rejected or failed withdrawal keeps the session.
 - The device-local analytics preference is independent of sign-in. The app applies it to Firebase on startup and filters both native and bridged events in one analytics repository.
+
+HTTP 오류 코드 U0017은 계정 이용 제한을 뜻한다. 선택 필드 `data.suspendedUntil`을 읽을 수 없으면 종료 시각 없이 전달한다.

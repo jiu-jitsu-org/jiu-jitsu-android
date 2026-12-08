@@ -75,3 +75,5 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 
 - [EditNicknameViewModel](../src/main/java/kr/bjj_oss/nickname/EditNicknameViewModel.kt)
 - [NickNameViewModel](../src/main/java/kr/bjj_oss/nickname/NickNameViewModel.kt)
+
+MY 닉네임 편집에서 U0017을 받으면 기존 닉네임을 유지하고 화면을 닫은 뒤 계정 제한 토스트를 표시한다.

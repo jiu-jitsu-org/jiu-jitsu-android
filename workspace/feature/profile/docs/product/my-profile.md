@@ -198,3 +198,5 @@ Pretendard uses the existing Android type family. CookieRun Black and the belt t
 The app debug build passed. All 104 drawable files match the supplied references, including the
 12 existing decoration files. The architecture scan still reports the pre-existing data DTO
 import in SettingViewModel. Device interaction, perspective and visual comparisons await user review.
+
+사진 변경이나 삭제가 U0017로 거절되면 기존 사진을 다시 표시한다. 닉네임과 사진은 같은 제한 안내를 쓰며, 종료 시각이 있으면 서울 시각으로 분까지 표시한다. 정각에는 분을 생략한다.

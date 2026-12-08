@@ -29,18 +29,8 @@ import kr.bjj_oss.profile.model.ProfileUiState
 import kr.bjj_oss.ui.theme.*
 
 private fun submissionDay(raw: String?): String? {
-    val value = raw?.trim()?.replace(' ', 'T') ?: return null
-    val seoul = ZoneId.of("Asia/Seoul")
-    val day = try {
-        OffsetDateTime.parse(value).atZoneSameInstant(seoul).toLocalDate()
-    } catch (_: DateTimeException) {
-        try {
-            LocalDateTime.parse(value).toLocalDate()
-        } catch (_: DateTimeException) {
-            runCatching { LocalDate.parse(value) }.getOrNull()
-        }
-    }
-    return day?.format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
+    return ServerDateTimeParser.parse(raw)?.atZone(ServerDateTimeParser.seoul)
+        ?.format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
 }
 
 internal fun openVerificationMail(context: Context, address: String): String {

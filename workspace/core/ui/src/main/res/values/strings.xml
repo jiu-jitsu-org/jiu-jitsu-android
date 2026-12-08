@@ -23,4 +23,6 @@
     <string name="dock_competition">대회</string>
     <string name="dock_my">MY</string>
     <string name="dock_scroll_to_top">맨 위로</string>
+    <string name="profile_change_suspended">이용이 제한된 계정이라 프로필을 바꿀 수 없어요.</string>
+    <string name="profile_change_suspended_until">이용이 제한된 계정이에요. %1$s까지 프로필을 바꿀 수 없어요.</string>
 </resources>

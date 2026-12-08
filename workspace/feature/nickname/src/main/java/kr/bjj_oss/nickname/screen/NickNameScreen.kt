@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import kr.bjj_oss.ui.showProfileSuspensionToast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -74,10 +75,13 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
         val context = LocalContext.current
         val complete by rememberUpdatedState(goHome)
         LaunchedEffect(model) {
-            model.events.collect { changed ->
-                if (changed) Toast.makeText(context, R.string.nickname_updated, Toast.LENGTH_SHORT)
-                    .show()
+            model.events.collect { result ->
                 complete()
+                when (result) {
+                    EditNicknameResult.Updated -> Toast.makeText(context, R.string.nickname_updated, Toast.LENGTH_SHORT).show()
+                    is EditNicknameResult.Suspended -> context.showProfileSuspensionToast(result.suspension)
+                    EditNicknameResult.Unchanged -> Unit
+                }
             }
         }
         val invalid = state.error == R.string.nickname_title_duplicate_error ||

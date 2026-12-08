@@ -33,6 +33,9 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch { profileHints.recordFavoritesOpened() }
     }
 
+    private val suspensions = Channel<AccountSuspension>(Channel.BUFFERED)
+    val suspensionEvents = suspensions.receiveAsFlow()
+
     private val messages = Channel<Int>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
     private var refresh: Job? = null
@@ -280,9 +283,18 @@ class ProfileViewModel @Inject constructor(
                         if (!verification) sessionRepository.updateCachedProfile(state.value.nickname, image.imageUrl)
                         messages.send(if (verification) R.string.profile_verification_sent else R.string.profile_image_updated)
                     }
-                    else -> messages.send(if (result is AppResult.Failure && result.error.serverCode == "IMAGE_LINK") {
-                        if (verification) R.string.profile_verification_error else R.string.profile_image_save_error
-                    } else if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error)
+                    is AppResult.Failure -> {
+                        val suspension = result.error.accountSuspension
+                        if (!verification && suspension != null) {
+                            suspensions.send(suspension)
+                        } else {
+                            val message = if (result.error.serverCode == "IMAGE_LINK") {
+                                if (verification) R.string.profile_verification_error else R.string.profile_image_save_error
+                            } else if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error
+                            messages.send(message)
+                        }
+                    }
+                    null -> messages.send(if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error)
                 }
             } finally {
                 if (generation == sessionGeneration) mutableState.update { it.copy(
@@ -310,7 +322,11 @@ class ProfileViewModel @Inject constructor(
                         sessionRepository.updateCachedProfile(state.value.nickname, null)
                         messages.send(R.string.profile_image_deleted)
                     }
-                    is AppResult.Failure -> messages.send(R.string.profile_image_save_error)
+                    is AppResult.Failure -> {
+                        val suspension = result.error.accountSuspension
+                        if (suspension == null) messages.send(R.string.profile_image_save_error)
+                        else suspensions.send(suspension)
+                    }
                 }
             } finally {
                 if (generation == sessionGeneration) mutableState.update { it.copy(imageOperation = null) }
