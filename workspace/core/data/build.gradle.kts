@@ -1,19 +1,8 @@
-import java.util.Properties
+import kr.bjj_oss.buildlogic.LocalBuildFields
 
 plugins {
     alias(libs.plugins.jjs.android.library)
     alias(libs.plugins.jjs.hilt)
-}
-
-val properties = Properties()
-properties.load(project.rootProject.file("local.properties").inputStream())
-
-// Public frontend origins; local/CI overrides never derive from backend API URLs.
-fun webOriginField(key: String, fallback: String): String {
-    val value = providers.gradleProperty(key).orNull ?: properties.getProperty(key) ?: fallback
-    val origin = value.trim().removeSurrounding("\"").trimEnd('/')
-    require(origin.none { it == '\n' || it == '\r' || it == '\\' || it == '"' })
-    return "\"$origin\""
 }
 
 android {
@@ -28,30 +17,22 @@ android {
         buildConfig = true
     }
 
+    val localFields = LocalBuildFields(project)
     buildTypes {
+        configureEach {
+            with(localFields) {
+                webOrigin()
+                stringField("BASE_URL", "OSS_BASE_URL", shared = false)
+            }
+        }
+
         getByName("release") {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-
-            // 개발여부설정 : false
-            buildConfigField ("boolean", "DEV", "false")
-            buildConfigField("String", "OSS_BASE_URL", properties.getProperty("BASE_URL"))
-            buildConfigField("String", "OSS_WEB_ORIGIN", webOriginField("WEB_ORIGIN", ""))
-//            buildConfigField("String", "NAVER_MAP_BASE_URL", properties.getProperty("NAVER_MAP_URL"))
-//            buildConfigField("String", "GOOGLE_CLOUD_CLIENT_ID", properties.getProperty("GOOGLE_CLOUD_CLIENT_ID"))
         }
-        getByName("debug") {
-            // 개발여부설정 : true
-            buildConfigField("boolean", "DEV", "true")
-            buildConfigField("String", "OSS_BASE_URL", properties.getProperty("DEV_BASE_URL"))
-            buildConfigField("String", "OSS_WEB_ORIGIN", webOriginField("DEV_WEB_ORIGIN", ""))
-//            buildConfigField("String", "NAVER_MAP_BASE_URL", properties.getProperty("NAVER_MAP_URL"))
-//            buildConfigField("String", "GOOGLE_CLOUD_CLIENT_ID", properties.getProperty("GOOGLE_CLOUD_CLIENT_ID"))
-        }
-
     }
 }
 

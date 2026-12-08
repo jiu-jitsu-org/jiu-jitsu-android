@@ -1,23 +1,11 @@
-import java.util.Properties
+import kr.bjj_oss.buildlogic.LocalBuildFields
 
 plugins {
     alias(libs.plugins.jjs.android.application)
     alias(libs.plugins.jjs.android.compose.application)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.secrets)
     // 플러그인은 debug/release 소스셋의 google-services.json을 자동 선택한다.
     alias(libs.plugins.gms)
-}
-
-val properties = Properties()
-properties.load(project.rootProject.file("local.properties").inputStream())
-
-// Public frontend origins; local/CI overrides never derive from backend API URLs.
-fun webOriginField(key: String, fallback: String): String {
-    val value = providers.gradleProperty(key).orNull ?: properties.getProperty(key) ?: fallback
-    val origin = value.trim().removeSurrounding("\"").trimEnd('/')
-    require(origin.none { it == '\n' || it == '\r' || it == '\\' || it == '"' })
-    return "\"$origin\""
 }
 
 android {
@@ -25,8 +13,6 @@ android {
 
     defaultConfig {
         applicationId = "kr.bjj_oss"
-        buildConfigField("String", "SETTINGS_SUPPORT_EMAIL", webOriginField("SETTINGS_SUPPORT_EMAIL", "jiujitsulab.team@gmail.com"))
-        buildConfigField("String", "SETTINGS_STORE_URL", webOriginField("SETTINGS_STORE_URL", "https://play.google.com/store/apps/details?id=kr.bjj_oss"))
         versionCode = 1
         versionName = "1.0"
 
@@ -37,28 +23,26 @@ android {
         buildConfig = true
     }
 
+    val localFields = LocalBuildFields(project)
     buildTypes {
+        configureEach {
+            with(localFields) {
+                webOrigin()
+                manifestPlaceholders["KAKAO_NATIVE_APP_KEY"] = stringField("KAKAO_NATIVE_APP_KEY")
+                stringField("PRIVACY_POLICY")
+                stringField("MARKETING_POLICY")
+                stringField("SETTINGS_SUPPORT_EMAIL", fallback = "jiujitsulab.team@gmail.com", allowGradleOverride = true)
+                stringField("SETTINGS_STORE_URL", fallback = "https://play.google.com/store/apps/details?id=kr.bjj_oss", allowGradleOverride = true)
+            }
+        }
+
         getByName("release") {
             isMinifyEnabled = false
-//            val kakaoKey = properties.getProperty("KAKAO_NATIVE_APP_KEY") ?: ""
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-
-            buildConfigField ("boolean", "DEV", "false")
-            buildConfigField("String", "OSS_BASE_URL", properties.getProperty("BASE_URL"))
-            buildConfigField("String", "OSS_WEB_ORIGIN", webOriginField("WEB_ORIGIN", ""))
-            buildConfigField("String", "COMPETITION_PATH", properties.getProperty("COMPETITION_PATH"))
-        }
-
-        getByName("debug") {
-
-            buildConfigField("boolean", "DEV", "true")
-            buildConfigField("String", "OSS_BASE_URL", properties.getProperty("DEV_BASE_URL"))
-            buildConfigField("String", "OSS_WEB_ORIGIN", webOriginField("DEV_WEB_ORIGIN", ""))
-            buildConfigField("String", "COMPETITION_PATH", properties.getProperty("COMPETITION_PATH"))
         }
     }
 }

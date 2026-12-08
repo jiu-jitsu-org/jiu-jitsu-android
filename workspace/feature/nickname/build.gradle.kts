@@ -1,15 +1,8 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.jjs.android.feature)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.secrets)
     alias(libs.plugins.compose.screenshot)
 }
-
-val properties = Properties()
-properties.load(project.rootProject.file("local.properties").inputStream())
-
 
 android {
     namespace = "kr.bjj_oss.nickname"
@@ -21,10 +14,6 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
-    buildFeatures {
-        buildConfig = true
-    }
-
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
@@ -32,15 +21,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-
-            // 개발여부설정 : false
-            buildConfigField ("boolean", "DEV", "false")
         }
-        getByName("debug") {
-            // 개발여부설정 : true
-            buildConfigField("boolean", "DEV", "true")
-        }
-
     }
 
     testOptions {

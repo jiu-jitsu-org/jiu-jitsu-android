@@ -1,13 +1,9 @@
-import java.util.Properties
+import kr.bjj_oss.buildlogic.LocalBuildFields
 
 plugins {
     alias(libs.plugins.jjs.android.feature)
-    alias(libs.plugins.secrets)
     alias(libs.plugins.compose.screenshot)
 }
-
-val properties = Properties()
-properties.load(project.rootProject.file("local.properties").inputStream())
 
 android {
     namespace = "kr.bjj_oss.login"
@@ -23,22 +19,21 @@ android {
         buildConfig = true
     }
 
+    val localFields = LocalBuildFields(project)
     buildTypes {
+        configureEach {
+            with(localFields) {
+                stringField("GOOGLE_OAUTH_WEB_CLIENT_ID")
+            }
+        }
+
         getByName("release") {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-
-            // 개발여부설정 : false
-            buildConfigField ("boolean", "DEV", "false")
         }
-        getByName("debug") {
-            // 개발여부설정 : true
-            buildConfigField("boolean", "DEV", "true")
-        }
-
     }
 
     testOptions {

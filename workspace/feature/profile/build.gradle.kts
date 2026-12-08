@@ -1,17 +1,10 @@
-import java.util.Properties
+import kr.bjj_oss.buildlogic.LocalBuildFields
 
 plugins {
     alias(libs.plugins.jjs.android.feature)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.secrets)
     alias(libs.plugins.compose.screenshot)
 }
-
-val properties = Properties()
-properties.load(project.rootProject.file("local.properties").inputStream())
-
-fun String.asBuildConfigString(): String =
-    "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 android {
     namespace = "kr.bjj_oss.profile"
@@ -21,18 +14,20 @@ android {
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
-        buildConfigField(
-            "String",
-            "IMAGE_PUBLIC_KEY",
-            properties.getProperty("IMAGE_PUBLIC_KEY", "").asBuildConfigString(),
-        )
     }
 
     buildFeatures {
         buildConfig = true
     }
 
+    val localFields = LocalBuildFields(project)
     buildTypes {
+        configureEach {
+            with(localFields) {
+                stringField("IMAGE_PUBLIC_KEY", fallback = "")
+            }
+        }
+
         release {
             isMinifyEnabled = false
             proguardFiles(

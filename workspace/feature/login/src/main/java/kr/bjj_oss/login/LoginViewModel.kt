@@ -92,7 +92,7 @@ class LoginViewModel @Inject constructor(
 
     /** Development helper retained for the existing test server flow. */
     fun startKakaoTestLogin() {
-        if (BuildConfig.DEV && accepts(generation)) exchange(LoginType.KAKAO_ACCOUNT, "kakaoTest")
+        if (BuildConfig.DEBUG && accepts(generation)) exchange(LoginType.KAKAO_ACCOUNT, "kakaoTest")
     }
 
     fun recordGuestStart() = analytics.record("guest_start", emptyMap())

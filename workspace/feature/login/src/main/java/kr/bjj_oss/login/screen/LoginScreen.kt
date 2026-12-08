@@ -210,7 +210,7 @@ fun LoginScreen(
             }
         }
 
-        if (kr.bjj_oss.login.BuildConfig.DEV) {
+        if (kr.bjj_oss.login.BuildConfig.DEBUG) {
             androidx.compose.material3.TextButton(
                 modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.systemBars),
                 enabled = !loading, onClick = viewModel::startKakaoTestLogin
