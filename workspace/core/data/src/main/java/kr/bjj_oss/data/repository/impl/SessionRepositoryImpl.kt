@@ -31,7 +31,7 @@ internal class SessionRepositoryImpl @Inject constructor(
     override val recentProvider = localDataSource.recentProvider
     override val provider = localDataSource.provider
     override val revision: Flow<Long> = localDataSource.revision
-    override suspend fun refreshAccessToken(expiredAccessToken: String?) = refreshCoordinator.refresh(expiredAccessToken)
+    override suspend fun refreshAccessToken(expiredAccessToken: String?) = refreshCoordinator.refresh(expiredAccessToken, webDelegated = true)
 
     override val accessToken: Flow<String?> = localDataSource.accessToken
     override val nickname: Flow<String?> = localDataSource.nickname

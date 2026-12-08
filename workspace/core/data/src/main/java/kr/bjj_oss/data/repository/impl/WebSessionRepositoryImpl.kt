@@ -1,6 +1,6 @@
 package kr.bjj_oss.data.repository.impl
 
-import android.util.Base64
+import kr.bjj_oss.data.session.jwtExpirySeconds
 import android.webkit.CookieManager
 import kr.bjj_oss.data.BuildConfig
 import kr.bjj_oss.data.repository.WebSessionRepository
@@ -107,11 +107,10 @@ internal class WebSessionRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun knownExpired(token: String): Boolean = runCatching {
-        val payload = String(Base64.decode(token.split('.')[1], Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
-        val expiry = adapter.fromJson(payload)?.get("exp") as? Number ?: return false
-        expiry.toLong() <= System.currentTimeMillis() / 1000 + 30
-    }.getOrDefault(false) // Opaque tokens are checked by protected backend calls, never by BFF GET.
+    private fun knownExpired(token: String): Boolean {
+        val expiry = jwtExpirySeconds(token, adapter) ?: return false
+        return expiry <= System.currentTimeMillis() / 1000 + 30
+    }
 
     private fun failure() = AppResult.Failure(AppError(AppErrorKind.SERVER, retryable = true))
 }

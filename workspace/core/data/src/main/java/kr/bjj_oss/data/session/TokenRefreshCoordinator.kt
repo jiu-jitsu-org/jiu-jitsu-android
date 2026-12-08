@@ -44,19 +44,25 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
     internal val expirations = invalidSessions.receiveAsFlow()
     private val rotations = MutableSharedFlow<Long>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     internal val tokenRotations = rotations.asSharedFlow()
-    private val gate = RefreshGate(store::tokenSnapshot, ::fetch) { before, access, refresh ->
+    private val jwtAdapter = moshi.adapter(Map::class.java)
+    private val gate = RefreshGate(store::tokenSnapshot, ::fetch, { before, access, refresh ->
         store.updateTokensIfCurrent(before, access, refresh).also { updated ->
             if (updated) rotations.tryEmit(before.revision)
         }
-    }
+    }, android.os.SystemClock::elapsedRealtime)
 
     val revision get() = store.revision.value
-    suspend fun refresh(expiredAccessToken: String?, expectedRevision: Long = revision): AppResult<String> {
-        val result = gate.refresh(expiredAccessToken, expectedRevision)
+    suspend fun refresh(expiredAccessToken: String?, expectedRevision: Long = revision, webDelegated: Boolean = false): AppResult<String> {
+        val result = gate.refresh(expiredAccessToken, expectedRevision, if (webDelegated) ::isUnexpired else null)
         if (result is AppResult.Failure && result.error.serverCode in setOf("A0002", "A0003", "A0009", "U0002")) {
             invalidSessions.trySend(Expiration(expectedRevision, keepProvider = true))
         }
         return result
+    }
+
+    private fun isUnexpired(token: String): Boolean {
+        val expiry = jwtExpirySeconds(token, jwtAdapter) ?: return false
+        return expiry > System.currentTimeMillis() / 1000
     }
 
     private suspend fun fetch(refreshToken: String): AppResult<Pair<String, String>> = withContext(Dispatchers.IO) {

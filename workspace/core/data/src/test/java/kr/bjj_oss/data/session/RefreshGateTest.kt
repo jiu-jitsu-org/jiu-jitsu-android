@@ -8,6 +8,31 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class RefreshGateTest {
+    @Test fun webDelegationReusesCommittedRotationUntilThirtySeconds() = runBlocking {
+        var state = TokenSnapshot(0, "FAKE_OLD", "FAKE_REFRESH")
+        var now = 0L
+        var calls = 0
+        val gate = RefreshGate(
+            snapshot = { state },
+            fetch = {
+                calls++
+                AppResult.Success("FAKE_ACCESS_$calls" to "FAKE_REFRESH_$calls")
+            },
+            commit = { before, access, refresh ->
+                state = TokenSnapshot(before.revision, access, refresh)
+                true
+            },
+            elapsedMillis = { now },
+        )
+        gate.refresh(state.accessToken)
+        now = 29_999
+        assertEquals(AppResult.Success("FAKE_ACCESS_1"), gate.refresh(state.accessToken, reusableWebToken = { true }))
+        now = 30_000
+        assertEquals(AppResult.Success("FAKE_ACCESS_2"), gate.refresh(state.accessToken, reusableWebToken = { true }))
+        assertEquals(AppResult.Success("FAKE_ACCESS_3"), gate.refresh(state.accessToken, reusableWebToken = { false }))
+        assertEquals(AppResult.Success("FAKE_ACCESS_4"), gate.refresh(state.accessToken))
+    }
+
     @Test fun simultaneousRestAndWebRequestsRotateOnlyOnce() = runBlocking {
         val state = AtomicReference(TokenSnapshot(0, "FAKE_OLD", "FAKE_REFRESH"))
         val calls = AtomicInteger()

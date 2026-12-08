@@ -11,13 +11,21 @@ internal class RefreshGate(
     private val snapshot: suspend () -> TokenSnapshot,
     private val fetch: suspend (String) -> AppResult<Pair<String, String>>,
     private val commit: suspend (TokenSnapshot, String, String) -> Boolean,
+    private val elapsedMillis: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    private class RecentRefresh(val access: String, val revision: Long, val completedAt: Long)
+    private var recent: RecentRefresh? = null
     private val lock = Mutex()
     @Volatile private var completion = 0L
     private var lastResult: AppResult<String>? = null
     private var lastRevision = -1L
     private var lastToken: String? = null
-    suspend fun refresh(expiredToken: String?, expectedRevision: Long? = null): AppResult<String> {
+
+    suspend fun refresh(
+        expiredToken: String?,
+        expectedRevision: Long? = null,
+        reusableWebToken: ((String) -> Boolean)? = null,
+    ): AppResult<String> {
         val enteredAt = completion
         return lock.withLock {
             val before = snapshot()
@@ -28,13 +36,20 @@ internal class RefreshGate(
             if (completion > enteredAt && lastRevision == before.revision && lastToken == access) {
                 lastResult?.let { return@withLock it }
             }
+            val previous = recent
+            if (reusableWebToken != null && previous != null && previous.revision == before.revision &&
+                previous.access == access && elapsedMillis() - previous.completedAt < 30_000 && reusableWebToken(access)
+            ) return@withLock AppResult.Success(access)
             val refresh = before.refreshToken?.takeIf { it.isNotBlank() } ?: return@withLock expired()
             val outcome = when (val result = fetch(refresh)) {
                 is AppResult.Failure -> result
                 is AppResult.Success -> {
                     val (newAccess, newRefresh) = result.data
                     if (newAccess.isBlank() || newRefresh.isBlank() || !commit(before, newAccess, newRefresh)) expired()
-                    else AppResult.Success(newAccess)
+                    else {
+                        recent = RecentRefresh(newAccess, before.revision, elapsedMillis())
+                        AppResult.Success(newAccess)
+                    }
                 }
             }
             lastResult = outcome
