@@ -49,6 +49,8 @@ internal fun FavoriteStyleDeck(
         if (owner != null) isOpen = false
         owner = currentOwner
     }
+    // 펼치는 중에는 이동 전 위치의 연속 탭이 다른 분류를 열지 않게 한다.
+    var openedAt by remember(currentOwner) { mutableStateOf<Long?>(null) }
     val allEmpty = slots.all { it.selection == null }
     val showsOpen = isOpen || allEmpty
     val motionEnabled by rememberBeltMotionEnabled()
@@ -75,17 +77,19 @@ internal fun FavoriteStyleDeck(
                     })
                     val label = if (showsOpen) stringResource(
                         R.string.profile_favorite_card_front, card.category,
-                        slots[index].selection?.let { stringResource(styleLabelRes(it)) } ?: stringResource(R.string.profile_none)
+                        slots[index].selection?.let { stringResource(styleLabelRes(it)) } ?: card.title
                     ) else stringResource(R.string.profile_favorite_card_back, card.category)
-                    // 연속 탭은 플립 애니메이션이 끝나기 전에도 처리하므로 탭 순간의 열림 상태로 동작을 결정한다.
+                    // 탭 시점은 시스템 시각 변경의 영향을 받지 않는 경과 시간으로 비교한다.
                     val input = if (!clickable) Modifier else Modifier.clickable(
                         interactionSource = null, indication = null, role = Role.Button, onClickLabel = hint,
                     ) {
                         when {
                             !(isOpen || allEmpty) -> {
                                 isOpen = true
+                                openedAt = android.os.SystemClock.elapsedRealtime()
                                 onFirstOpen()
                             }
+                            openedAt?.let { android.os.SystemClock.elapsedRealtime() - it < 600L } == true -> Unit
                             onEdit != null -> {
                                 isOpen = true
                                 onEdit(slots[index].route)

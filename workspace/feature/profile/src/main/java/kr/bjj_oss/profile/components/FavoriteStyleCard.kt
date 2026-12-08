@@ -16,8 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -38,7 +44,8 @@ internal data class FavoriteFace(
     val category: String,
     val title: String,
     val pose: Int?,
-    val colors: BeltCardColors,
+    val edge: Color,
+    val editable: Boolean,
     val categoryStyle: TextStyle,
     val titleStyle: TextStyle,
     val minimumHeightPx: Int,
@@ -49,43 +56,38 @@ internal data class FavoriteFace(
 internal fun favoriteFace(
     wire: String?, category: String, belt: BELT_RANK?, editable: Boolean, widthPx: Int,
 ): FavoriteFace {
-    val empty = wire == null
-    val title = stringResource(when (wire) {
-        null -> if (editable) R.string.profile_unspecified else R.string.profile_favorite_unselected
-        "ESCAPES" -> R.string.profile_style_escape_title
-        else -> styleLabelRes(wire)
-    })
-    val typography = MaterialTheme.typography
-    val categoryStyle = if (empty) typography.bodySmall else typography.labelSmall.copy(fontSize = 11.sp)
-    val nameStyle = if (empty) typography.headlineMedium else TextStyle(
-        fontFamily = CookieRunBlack, fontWeight = FontWeight.Black, fontSize = 15.sp, textAlign = TextAlign.Center,
-    )
+    val title = stringResource(wire?.let(::styleLabelRes)
+        ?: if (editable) R.string.profile_favorite_select else R.string.profile_none)
+    val categoryStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)
+    val nameStyle = TextStyle(fontFamily = CookieRunBlack, fontWeight = FontWeight.Black, fontSize = 15.sp)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(wire, category, title, belt, widthPx, nameStyle, categoryStyle, density, measurer) {
+    return remember(wire, category, title, belt, editable, widthPx, nameStyle, categoryStyle, density, measurer) {
         with(density) {
-            val padding = if (empty) 12.dp else 6.dp
-            val available = Constraints(maxWidth = (widthPx - 2 * padding.roundToPx()).coerceAtLeast(1))
-            // 이름이 두 줄을 넘으면 기본 크기의 70%까지 줄인다. 그래도 넘치면 남은 줄까지 최소 높이에 반영한다.
+            // 그림과 이름 사이 여백은 세 장이 공유한다. 좁은 창에서는 긴 이름만 먼저 축소한다.
+            val available = Constraints(maxWidth = (widthPx - 28.dp.roundToPx()).coerceAtLeast(1))
             var style = nameStyle
-            while (!empty && style.fontSize > 10.5.sp &&
-                measurer.measure(title, style, maxLines = 2, constraints = available).hasVisualOverflow) {
+            while (style.fontSize > 7.5.sp &&
+                measurer.measure(title, style, maxLines = 1, constraints = available).hasVisualOverflow) {
                 style = style.copy(fontSize = (style.fontSize.value - 0.5f).sp)
             }
-            val nameHeight = measurer.measure(title, style, constraints = available).size.height
-            val labelHeight = measurer.measure(category, categoryStyle, constraints = available).size.height
-            val fixedHeight = if (empty) {
-                2 * 12.dp.roundToPx() + 36.dp.roundToPx() + 12.dp.roundToPx() + 2.dp.roundToPx()
-            } else {
-                6.dp.roundToPx() + 10.dp.roundToPx() + 32.dp.roundToPx()
+            val labels = measurer.measure(title, style, constraints = available).size.height +
+                measurer.measure(category, categoryStyle).size.height
+            val edge = when (belt) {
+                is BELT_RANK.BLUE -> Color(0xFF2F6BFF)
+                is BELT_RANK.PURPLE -> Color(0xFF8A4DFF)
+                is BELT_RANK.BROWN -> Color(0xFFA5602F)
+                is BELT_RANK.BLACK -> Color(0xFFD7192E)
+                else -> Color(0xFFE4E6EE)
             }
-            FavoriteFace(category, title, wire?.let { favoritePose(it, belt) }, StyleCardColors.forBelt(belt),
-                categoryStyle, style, fixedHeight + labelHeight + nameHeight)
+            FavoriteFace(category, title, wire?.let { favoritePose(it, belt) }, edge, editable,
+                categoryStyle, style, 51.dp.roundToPx() + maxOf(36.dp.roundToPx(), labels))
         }
     }
 }
 
-private val cardShape = RoundedCornerShape(24.dp)
+private val cardShape = RoundedCornerShape(18.dp)
+private val artShape = RoundedCornerShape(14.dp)
 
 @Composable
 internal fun FavoriteStyleCard(
@@ -93,36 +95,79 @@ internal fun FavoriteStyleCard(
     angle: Animatable<Float, AnimationVector1D>,
     modifier: Modifier = Modifier,
 ) {
-    // 목표 각도 대신 현재 프레임의 각도로 면을 고른다. 90도와 270도 경계에서는 앞면을 그린다.
     val showBack by remember(angle) { derivedStateOf {
         val degrees = (angle.value % 360f + 360f) % 360f
         degrees > 90f && degrees < 270f
     } }
-    Box(modifier.graphicsLayer {
-        rotationY = angle.value
-        cameraDistance = (2.5f * size.width).coerceAtLeast(1f)
-    }) {
-        if (showBack) CardBack(face.category)
-        else if (face.pose == null) {
-            Column(Modifier.fillMaxSize().background(White, cardShape).clip(cardShape).padding(12.dp)) {
-                Spacer(Modifier.size(36.dp).background(CoolGray50, RoundedCornerShape(12.dp)))
-                Spacer(Modifier.height(12.dp))
-                Text(face.category, style = face.categoryStyle, color = CoolGray300)
-                Spacer(Modifier.height(2.dp))
-                Text(face.title, style = face.titleStyle, color = CoolGray900)
-            }
-        } else {
-            Column(
-                Modifier.fillMaxSize().background(face.colors.background, cardShape).clip(cardShape)
-                    .padding(start = 6.dp, top = 6.dp, end = 6.dp, bottom = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Image(painterResource(face.pose), null, Modifier.fillMaxWidth().weight(1f), contentScale = ContentScale.Fit)
-                Text(face.category, style = face.categoryStyle, color = face.colors.category)
-                Text(face.title, style = face.titleStyle, color = face.colors.title)
-            }
+    Box(modifier) {
+        // 깊이 방향의 오프셋을 화면 X축에 투영한다. 정면에서 사라지고 옆으로 설 때 띠 색 두께가 남는다.
+        // 둥근 단면을 앞뒤 깊이에 겹쳐 90도 양쪽에서도 회전하는 외곽선을 따라 두께가 보이게 한다.
+        for (depthFraction in listOf(-0.5f, 0f, 0.5f)) {
+            Spacer(Modifier.matchParentSize().graphicsLayer {
+                rotationY = angle.value
+                cameraDistance = (4.4f * size.width).coerceAtLeast(1f)
+                val depth = maxOf(1.5.dp.toPx(), size.width * 4.6f / 250f)
+                translationX = sin(Math.toRadians(angle.value.toDouble())).toFloat() * depth * depthFraction
+            }.clip(cardShape).drawBehind { drawRect(edgeColor(face.edge, angle.value)) })
+        }
+        Canvas(Modifier.matchParentSize()) {
+            val depth = maxOf(1.5.dp.toPx(), size.width * 4.6f / 250f)
+            val projected = kotlin.math.abs(sin(Math.toRadians(angle.value.toDouble())).toFloat()) * depth
+            drawRect(edgeColor(face.edge, angle.value), Offset(center.x - projected / 2, 0f), Size(projected, size.height))
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            rotationY = angle.value
+            cameraDistance = (4.4f * size.width).coerceAtLeast(1f)
+            val depth = maxOf(1.5.dp.toPx(), size.width * 4.6f / 250f)
+            translationX = sin(Math.toRadians(angle.value.toDouble())).toFloat() * depth *
+                (if (showBack) -0.5f else 0.5f)
+        }) {
+            if (showBack) CardBack(face.category) else FavoriteFront(face)
         }
     }
+}
+
+// iOS의 고정 광원과 현재 보이는 옆면 법선으로 띠 색의 밝기와 반사광을 구한다.
+private fun edgeColor(base: Color, angle: Float): Color {
+    val radians = Math.toRadians(angle.toDouble())
+    val sine = sin(radians)
+    val x = if (sine < 0) cos(radians) else -cos(radians)
+    val z = abs(sine)
+    val light = maxOf(0.0, -0.55 * x + 0.76 * z)
+    val shine = maxOf(0.0, -0.293 * x + 0.938 * z).pow(14) * minOf(1.0, z * 2)
+    return lerp(lerp(base, Color.Black, ((1 - light) * 0.375).toFloat()),
+        Color.White, (shine * 0.45).toFloat())
+}
+
+@Composable
+internal fun FavoriteFront(face: FavoriteFace, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().clip(cardShape).background(Color.White)
+        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().weight(1f).clip(artShape).background(CoolGray50),
+            contentAlignment = Alignment.Center) {
+            if (face.pose != null) {
+                Image(painterResource(face.pose), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else if (face.editable) {
+                Text("+", fontFamily = CookieRunBlack, fontSize = 56.sp, color = Color.Black.copy(alpha = 0.12f))
+            } else {
+                Logo(Color.Black.copy(alpha = 0.12f))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(Modifier.heightIn(min = 36.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center) {
+            Text(face.category, style = face.categoryStyle, color = Color(0xFF8D8D8D))
+            Text(face.title, Modifier.padding(horizontal = 10.dp), style = face.titleStyle,
+                textAlign = TextAlign.Center, color = Color(0xFF111111))
+        }
+    }
+}
+
+@Composable
+private fun Logo(color: Color) {
+    Image(painterResource(R.drawable.my_style_logo), null, Modifier.width(40.dp).aspectRatio(271f / 98f),
+        colorFilter = ColorFilter.tint(color))
 }
 
 /** 뒷면을 미리 180도 회전해 덱이 닫혔을 때 로고와 분류명이 정방향으로 읽히게 한다. */
@@ -130,22 +175,13 @@ internal fun FavoriteStyleCard(
 private fun CardBack(category: String) {
     Box(
         Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.clip(cardShape)
-            .background(StyleCardColors.back).border(1.dp, StyleCardColors.outline, cardShape),
+            .background(Color(0xFF232323)),
         contentAlignment = Alignment.Center,
     ) {
-        val letter = painterResource(R.drawable.my_style_back_letter)
-        Canvas(Modifier.fillMaxSize()) {
-            // S 무늬의 확대율은 원본 827×972 카드 대비 가로·세로 배율 중 큰 값으로 계산한다.
-            val scale = maxOf(size.width / 827f, size.height / 972f) * 10.49f * 0.62f
-            val letterSize = Size(85.94f * scale, 97.18f * scale)
-            rotate(-30.3f, center) {
-                val topLeft = center - Offset(letterSize.width / 2f, letterSize.height / 2f)
-                translate(topLeft.x, topLeft.y) { with(letter) { draw(letterSize) } }
-            }
-        }
+        Spacer(Modifier.matchParentSize().padding(5.dp).border(1.dp, Color.White.copy(alpha = 0.17f), artShape))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Image(painterResource(R.drawable.my_style_logo), null, Modifier.width(40.dp).aspectRatio(271f / 98f))
-            Text(category, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = WhiteOpacity80)
+            Logo(Color(0xFFA8A8A8))
+            Text(category, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = Color.White)
         }
     }
 }

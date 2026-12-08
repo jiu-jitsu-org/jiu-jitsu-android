@@ -208,6 +208,7 @@ fun MyProfileContent(
                                 FavoriteStylePlaceholder()
                             emptyStyleScreen -> EmptyFavoriteStyles(
                                 showRegister = !state.isGuest,
+                                belt = profile?.beltRank,
                                 enabled = !state.busy && !state.loading,
                                 onRegister = { onStyle("all") },
                             )

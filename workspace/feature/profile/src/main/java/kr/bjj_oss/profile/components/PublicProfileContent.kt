@@ -26,7 +26,9 @@ import kr.bjj_oss.ui.theme.White
 import kr.bjj_oss.ui.theme.CoolGray900
 
 @Composable
-internal fun PublicProfileContent(author: PublicProfile, contentTop: Dp) {
+internal fun PublicProfileContent(
+    author: PublicProfile, contentTop: Dp, hasOpenedFavorites: Boolean, onFirstOpen: () -> Unit,
+) {
     val profile = author.profile
     val belt = profile.beltRank
     val background = avatarHeaderColor(belt)
@@ -83,7 +85,7 @@ internal fun PublicProfileContent(author: PublicProfile, contentTop: Dp) {
         Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 36.dp),
             verticalArrangement = Arrangement.spacedBy(36.dp)) {
             PublicCompetitions(profile)
-            FavoriteStyleDeck(profile, author.userId, hasOpenedBefore = true, onFirstOpen = {}, onEdit = null)
+            FavoriteStyleDeck(profile, author.userId, hasOpenedBefore = hasOpenedFavorites, onFirstOpen = onFirstOpen, onEdit = null)
         }
     }
 }

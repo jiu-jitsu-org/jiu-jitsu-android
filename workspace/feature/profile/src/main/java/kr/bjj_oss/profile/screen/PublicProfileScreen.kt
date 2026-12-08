@@ -30,6 +30,7 @@ data class PublicProfileDestination(val userId: Int)
 fun PublicProfileScreen(
     onBack: () -> Unit, model: PublicProfileViewModel = hiltViewModel(),
 ) {
+    val hasOpenedFavorites by model.hasOpenedFavorites.collectAsStateWithLifecycle()
     val state by model.state.collectAsStateWithLifecycle()
     val author = state.author
     val context = LocalContext.current
@@ -45,7 +46,7 @@ fun PublicProfileScreen(
             val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val topRowHeight = 48.dp
             val contentTop = statusBarHeight + topRowHeight
-            if (author != null) PublicProfileContent(author, contentTop)
+            if (author != null) PublicProfileContent(author, contentTop, hasOpenedFavorites, model::recordFavoritesOpened)
             else Box(Modifier.fillMaxSize().padding(top = contentTop), contentAlignment = Alignment.Center) {
                 if (state.failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.public_profile_failed))

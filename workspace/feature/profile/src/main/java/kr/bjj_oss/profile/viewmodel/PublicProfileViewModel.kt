@@ -35,6 +35,13 @@ class PublicProfileViewModel @Inject constructor(
     private val sessions: SessionRepository,
     private val hints: ProfileHintRepository,
 ) : ViewModel() {
+    val hasOpenedFavorites = hints.hasOpenedFavorites
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun recordFavoritesOpened() {
+        viewModelScope.launch { hints.recordFavoritesOpened() }
+    }
+
     private val id = requireNotNull(saved.get<Int>("userId"))
     private val attempt = MutableStateFlow(0)
     private val mutableState = MutableStateFlow(PublicProfileState())

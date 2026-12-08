@@ -3,7 +3,10 @@ package kr.bjj_oss.profile.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import kr.bjj_oss.model.BELT_RANK
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,8 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -24,21 +26,19 @@ import androidx.compose.ui.unit.dp
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.ui.theme.*
 
-/** x는 스테이지 중앙에서 이미지 왼쪽 변까지, y는 스테이지 상단에서 이미지 위쪽 변까지의 회전 전 거리다. */
 private data class Decoration(
-    val image: Int, val width: Float, val height: Float, val x: Float, val y: Float, val rotation: Float,
+    val wire: String, val category: Int, val belt: BELT_RANK, val x: Int, val y: Int, val rotation: Float,
 )
 
 private val decorations = listOf(
-    Decoration(R.drawable.profile_card_style_top_position, 142f, 110.51f, -152.36f, 59f, -16.18f),
-    Decoration(R.drawable.profile_card_style_escape_defense, 132.43f, 103.09f, -109.64f, 163.46f, 5.83f),
-    Decoration(R.drawable.profile_card_style_arm_lock, 153.67f, 119.60f, -33.49f, 110f, -11.04f),
-    Decoration(R.drawable.profile_card_style_guard_position, 151.09f, 117.58f, -2.49f, 26f, 16.33f),
+    Decoration("TOP", R.string.profile_position, BELT_RANK.BLUE(), -96, 100, -14f),
+    Decoration("ESCAPES", R.string.profile_technique, BELT_RANK.BLACK(), 96, 96, 12f),
+    Decoration("ARM_LOCKS", R.string.profile_submission, BELT_RANK.PURPLE(), 4, 168, -4f),
 )
 
 /** 최애와 대회 기록이 모두 비었을 때 표시한다. 게스트는 등록 버튼과 버튼 위 간격을 함께 생략한다. */
 @Composable
-internal fun EmptyFavoriteStyles(showRegister: Boolean, enabled: Boolean, onRegister: () -> Unit) {
+internal fun EmptyFavoriteStyles(showRegister: Boolean, belt: BELT_RANK?, enabled: Boolean, onRegister: () -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.profile_style_empty_title), style = MaterialTheme.typography.titleSmall,
             color = CoolGray900, textAlign = TextAlign.Center)
@@ -60,14 +60,25 @@ internal fun EmptyFavoriteStyles(showRegister: Boolean, enabled: Boolean, onRegi
         }
         Spacer(Modifier.height(16.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // 회전한 장식 네 장이 좁은 창에서도 들어가도록 이미지 크기, 위치, 스테이지 높이에 같은 배율을 적용한다.
-            val unit = minOf(1.dp, maxWidth / 330f)
-            Box(Modifier.fillMaxWidth().height(unit * 282)) {
+            // 회전한 장식의 전체 폭(340dp)을 기준으로 커버 화면에서만 크기와 중심 좌표를 함께 줄인다.
+            val unit = minOf(1.dp, maxWidth / 340f)
+            val width = unit * 118
+            val height = width * (972f / 827f)
+            val widthPx = with(LocalDensity.current) { 118.dp.roundToPx() }
+            Box(Modifier.fillMaxWidth().height(unit * 282).clearAndSetSemantics { }) {
                 for (card in decorations) {
-                    Image(painterResource(card.image), null,
-                        Modifier.align(Alignment.TopCenter)
-                            .absoluteOffset(x = unit * (card.x + card.width / 2f), y = unit * card.y)
-                            .size(unit * card.width, unit * card.height).rotate(card.rotation))
+                    val face = favoriteFace(card.wire, stringResource(card.category), belt ?: card.belt, false, widthPx)
+                    // 기준 크기로 그린 뒤 글자와 여백까지 같이 축소한다.
+                    Box(Modifier.align(Alignment.TopCenter)
+                        .absoluteOffset(x = unit * card.x, y = unit * card.y - height / 2)
+                        .size(width, height), contentAlignment = Alignment.Center) {
+                        FavoriteFront(face, Modifier.requiredSize(118.dp, 118.dp * (972f / 827f))
+                            .graphicsLayer {
+                                scaleX = unit.value
+                                scaleY = unit.value
+                                rotationZ = card.rotation
+                            }.shadow(2.dp, RoundedCornerShape(18.dp)))
+                    }
                 }
             }
         }
