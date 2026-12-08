@@ -3,6 +3,7 @@ package kr.bjj_oss.profile.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -27,124 +31,63 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.ui.R as UiR
-import kr.bjj_oss.ui.components.button.PrimaryButton
 import kr.bjj_oss.ui.theme.ColorComponents
-import kr.bjj_oss.ui.theme.CoolGray25
-import kr.bjj_oss.ui.theme.CoolGray500
-import kr.bjj_oss.ui.theme.CoolGray900
-import kr.bjj_oss.ui.theme.White
+import kr.bjj_oss.ui.theme.ColorSemantic
 
 @Composable
-fun ProfileImageBottomSheet(
+internal fun ProfileImageBottomSheet(
+    title: String,
+    enabled: Boolean,
+    canDelete: Boolean,
     onCameraClick: () -> Unit,
     onGalleryClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onCancelClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .wrapContentHeight()
-            .background(color = White)
-            .padding(horizontal = 23.dp)
-            .padding(bottom = 23.dp),
-    ) {
-        Spacer(modifier = Modifier.height(17.dp))
-        Text(
-            text = stringResource(R.string.profile_image_edit_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = CoolGray900,
-        )
-        Spacer(modifier = Modifier.height(29.dp))
-        ProfileImageActionRow(
-            text = stringResource(R.string.profile_image_take_photo),
-            isHighlighted = true,
-            onClick = onCameraClick,
-        )
-        Spacer(modifier = Modifier.height(7.dp))
-        ProfileImageActionRow(
-            text = stringResource(R.string.profile_image_find_album),
-            onClick = onGalleryClick,
-        )
-        Spacer(modifier = Modifier.height(7.dp))
-        ProfileImageDeleteRow(
-            text = stringResource(R.string.profile_image_delete),
-            onClick = onDeleteClick,
-        )
-        Spacer(modifier = Modifier.height(31.dp))
-        PrimaryButton(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(45.dp),
-            text = stringResource(R.string.profile_image_cancel),
-            onClick = onCancelClick,
-            roundedCorner = 13.dp,
-        )
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        .padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = ColorComponents.SectionHeader.Title)
+        }
+        Spacer(Modifier.height(36.dp))
+        ProfileImageActionRow(stringResource(R.string.profile_image_take_photo), enabled, true, onCameraClick)
+        Spacer(Modifier.height(8.dp))
+        ProfileImageActionRow(stringResource(R.string.profile_image_find_album), enabled, true, onGalleryClick)
+        if (canDelete) {
+            Spacer(Modifier.height(8.dp))
+            ProfileImageActionRow(stringResource(R.string.profile_delete), enabled, false, onDeleteClick)
+        }
+        Spacer(Modifier.height(28.dp))
+        val interaction = remember { MutableInteractionSource() }
+        val neutral = ColorComponents.Button.Neutral
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 51.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (interaction.collectIsPressedAsState().value) neutral.PressedBg else neutral.DefaultBg)
+                .clickable(interaction, indication = null, role = Role.Button, onClick = onCancelClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.profile_cancel), style = MaterialTheme.typography.headlineMedium,
+                color = neutral.DefaultText)
+        }
     }
 }
 
 @Composable
-private fun ProfileImageActionRow(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isHighlighted: Boolean = false,
-) {
+private fun ProfileImageActionRow(text: String, enabled: Boolean, chevron: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(color = if (isHighlighted) CoolGray25 else White)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true),
-                role = Role.Button,
-                onClick = onClick,
-            )
+        Modifier.fillMaxWidth().heightIn(min = 51.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (interaction.collectIsPressedAsState().value) ColorSemantic.Surface.SurfaceSecondary else Color.Transparent)
+            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            modifier = Modifier.weight(1f),
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = CoolGray500,
-        )
-        Icon(
-            modifier = Modifier.size(24.dp),
-            painter = painterResource(UiR.drawable.ic_arow_right),
-            contentDescription = null,
-            tint = ColorComponents.BottomSheet.UnSelected.ListItem.FollowingIcon,
-        )
-    }
-}
-
-@Composable
-private fun ProfileImageDeleteRow(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = CoolGray500,
-        )
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = ColorComponents.BottomSheet.UnSelected.ListItem.Label)
+        if (chevron) Icon(painterResource(UiR.drawable.ic_arow_right), null, Modifier.size(24.dp),
+            tint = ColorComponents.BottomSheet.Selected.ListItem.FollowingIcon)
     }
 }

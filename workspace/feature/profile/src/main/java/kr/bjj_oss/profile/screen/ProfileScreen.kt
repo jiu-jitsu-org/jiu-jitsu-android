@@ -264,12 +264,12 @@ fun ProfileScreen(
             onDismissRequest = { sheet = null; verification = false; certPhoto = null; method = null },
             sheetState = sheetState,
             sheetMaxWidth = 600.dp,
-            containerColor = if (beltSheet || sheet == "verification") ColorSemantic.Surface.SurfaceContainer else BottomSheetDefaults.ContainerColor,
+            containerColor = if (beltSheet || sheet == "verification" || sheet == "image") ColorSemantic.Surface.SurfaceContainer else BottomSheetDefaults.ContainerColor,
             contentWindowInsets = {
                 if (beltSheet) WindowInsets.safeDrawing else BottomSheetDefaults.windowInsets
             },
             dragHandle = {
-                if (beltSheet || sheet == "verification" || sheet == "competition") {
+                if (beltSheet || sheet == "verification" || sheet == "competition" || sheet == "image") {
                     Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
                         Spacer(Modifier.size(48.dp, 4.dp).background(CoolGray200, RoundedCornerShape(50)))
                     }
@@ -282,38 +282,23 @@ fun ProfileScreen(
                     state.community?.beltStripe
                 ) { rank, stripe -> afterSheet { model.changeBelt(rank, stripe) } }
 
-                "image" -> Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        stringResource(if (verification) R.string.profile_image_options else R.string.profile_image_edit_title),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    ProfileSubmit(stringResource(R.string.profile_image_take_photo), !state.busy && !closingSheet && pickedUri == null) {
+                "image" -> ProfileImageBottomSheet(
+                    title = stringResource(if (verification) R.string.profile_image_options else R.string.profile_image_edit_title),
+                    enabled = !state.busy && !closingSheet && pickedUri == null,
+                    canDelete = !verification && state.avatarUrl != null,
+                    onCameraClick = {
                         if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) cameraUnavailable()
                         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                             launchCamera()
                         else permission.launch(Manifest.permission.CAMERA)
-                    }
-                    ProfileSubmit(stringResource(R.string.profile_image_find_album), !state.busy && !closingSheet && pickedUri == null) {
+                    },
+                    onGalleryClick = {
                         method = "album"
                         gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }
-                    if (!verification && state.avatarUrl != null)
-                        TextButton(
-                            onClick = { afterSheet { model.deleteImage() } },
-                            enabled = !state.busy
-                        ) { Text(stringResource(R.string.profile_image_delete)) }
-                    TextButton(onClick = { afterSheet { verification = false } }) {
-                        Text(
-                            stringResource(R.string.profile_cancel)
-                        )
-                    }
-                }
+                    },
+                    onDeleteClick = { afterSheet { model.deleteImage() } },
+                    onCancelClick = { afterSheet { verification = false } },
+                )
 
                 "verification" -> VerificationSheet(state, certPhoto,
                     onPick = { afterSheet { certPhoto = null; sheet = "image" } },
