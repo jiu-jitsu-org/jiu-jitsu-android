@@ -14,3 +14,5 @@
 ## 관련 문서
 
 - [Project Documentation](index.md)
+
+글·댓글 작성과 밸런스 투표 후 알림 권한 안내는 앱 루트가 관리한다. 지연 시간과 재노출 정책은 [FCM 지침](development/fcm.md)을 따른다.

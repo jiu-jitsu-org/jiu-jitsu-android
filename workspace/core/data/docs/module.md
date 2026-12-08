@@ -134,3 +134,5 @@ by missing local configuration without revealing its values.
 ## 관련 문서
 
 - [API and Storage Contracts](architecture/contracts.md)
+
+세션 저장소는 계정 정리가 진행되는 동안 `isClearingSession`을 노출해 권한 안내가 이전 세션에 표시되는 것을 막는다.

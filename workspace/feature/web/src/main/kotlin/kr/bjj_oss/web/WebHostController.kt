@@ -40,6 +40,7 @@ internal class WebHostController(
     private val share: (String, String?) -> Unit,
     private val openHome: (String) -> Unit,
     private val notificationPermission: (String, (Boolean) -> Unit) -> Unit,
+    private val contentCreated: (ContentCreatedKind, () -> Boolean) -> Unit,
     private val chooseFile: (FileRequest) -> Unit,
     private val openCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
     private val openProfile: (WebMessage.OpenUserProfile) -> Unit,
@@ -243,7 +244,13 @@ internal class WebHostController(
                 model.competitionAlertsEnabled()
                 if (active && page == top) notificationPermission("competition_alert") {}
             }
-            is WebMessage.ContentCreated -> if (active && page == top) notificationPermission("content_create") {}
+            is WebMessage.ContentCreated -> if (active && page == top && !token.isNullOrBlank()) {
+                val revision = preparedRevision
+                contentCreated(message.kind) {
+                    active && !disposed && !token.isNullOrBlank() && preparedRevision == revision &&
+                        !loginVisible && surface == null
+                }
+            }
             is WebMessage.Alerts -> {
                 if (!message.content) model.competitionAlertsEnabled()
                 val trigger = when {

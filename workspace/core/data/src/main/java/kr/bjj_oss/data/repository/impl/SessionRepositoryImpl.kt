@@ -26,6 +26,8 @@ internal class SessionRepositoryImpl @Inject constructor(
     private val users: UserService,
     private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
 ) : SessionRepository {
+    private val clearingSession = kotlinx.coroutines.flow.MutableStateFlow(false)
+    override val isClearingSession: kotlinx.coroutines.flow.StateFlow<Boolean> = clearingSession
     private val accountLock = Mutex()
     override val userId = localDataSource.userId
     override val recentProvider = localDataSource.recentProvider
@@ -98,15 +100,20 @@ internal class SessionRepositoryImpl @Inject constructor(
 
     private suspend fun clearAccount(logoutOnServer: Boolean = true, keepProvider: Boolean = logoutOnServer, keepRecentProvider: Boolean = true, withdrawn: Boolean = false, recordLogout: Boolean = false) {
         // 웹/설정/자동 로그인 만료 모두 이 경계를 지나므로 별도 UI별 SDK 정리가 필요 없다.
-        push.changeSession(discard = { true }, logoutOnServer = logoutOnServer) {
-            localDataSource.clear(keepProvider = keepProvider, keepRecentProvider = keepRecentProvider)
-            if (withdrawn) analytics.record("account_delete", emptyMap())
-            else if (recordLogout) analytics.record("logout", emptyMap())
-            communityRepository.clearCachedProfile()
-            clearProfileProperties()
-            analytics.setAccount(null, null, null)
-            if (withdrawn) analytics.resetAccountData()
-            notices.clearUnread()
+        clearingSession.value = true
+        try {
+            push.changeSession(discard = { true }, logoutOnServer = logoutOnServer) {
+                localDataSource.clear(keepProvider = keepProvider, keepRecentProvider = keepRecentProvider)
+                if (withdrawn) analytics.record("account_delete", emptyMap())
+                else if (recordLogout) analytics.record("logout", emptyMap())
+                communityRepository.clearCachedProfile()
+                clearProfileProperties()
+                analytics.setAccount(null, null, null)
+                if (withdrawn) analytics.resetAccountData()
+                notices.clearUnread()
+            }
+        } finally {
+            clearingSession.value = false
         }
     }
 }

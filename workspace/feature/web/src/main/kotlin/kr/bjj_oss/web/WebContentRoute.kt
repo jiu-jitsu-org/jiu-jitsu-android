@@ -36,6 +36,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
+val LocalContentCreated = staticCompositionLocalOf<(ContentCreatedKind, () -> Boolean) -> Unit> { { _, _ -> } }
 val LocalWebNotificationPermission = staticCompositionLocalOf<(String, (Boolean) -> Unit) -> Unit> { { _, reply -> reply(false) } }
 
 /** Reusable container for the trusted frontend. App supplies its native login/signup composition. */
@@ -107,7 +108,8 @@ fun WebContentRoute(
         return
     }
     var controller by remember { mutableStateOf<WebHostController?>(null) }
-    val notificationPermission = LocalWebNotificationPermission.current
+    val notificationPermission by rememberUpdatedState(LocalWebNotificationPermission.current)
+    val contentCreated by rememberUpdatedState(LocalContentCreated.current)
     var launchedFile by remember { mutableStateOf<FileRequest?>(null) }
     val fileLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -183,7 +185,8 @@ fun WebContentRoute(
             openCompetition = { openCompetition(it) },
             openProfile = { request -> openProfile(request) },
             closeInitialSubview = onCloseInitialSubview,
-            notificationPermission = notificationPermission,
+            notificationPermission = { trigger, reply -> notificationPermission(trigger, reply) },
+            contentCreated = { kind, eligible -> contentCreated(kind, eligible) },
             chooseFile = { request ->
                 if (launchedFile != null) controller?.finishFile(null, request)
                 else {

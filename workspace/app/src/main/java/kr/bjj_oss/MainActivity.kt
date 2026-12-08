@@ -1,5 +1,7 @@
 package kr.bjj_oss
 
+import kr.bjj_oss.webview.ContentCreatedKind
+import kotlinx.coroutines.delay
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -188,10 +190,26 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     val permissionReplies = remember { mutableListOf<(Boolean) -> Unit>() }
     val history = remember(context) { context.getSharedPreferences("push_permission", Context.MODE_PRIVATE) }
     val notifications = context.getSystemService(android.app.NotificationManager::class.java)
-    var permissionPending by remember { mutableStateOf(false) }
+    var permissionPending by rememberSaveable { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
     val analytics = (context.applicationContext as App).analytics
     var permissionTrigger by rememberSaveable { mutableStateOf<String?>(null) }
+    val sessions = (context.applicationContext as App).sessions
+    val clearingSession by sessions.isClearingSession.collectAsState()
+    val revision by sessions.revision.collectAsState(initial = null)
+    var scheduled by remember(destination, revision, clearingSession) { mutableStateOf<ContentPrompt?>(null) }
+    var visiblePrompt by remember(destination, revision, clearingSession) { mutableStateOf<ContentPrompt?>(null) }
+    fun canPrompt() = Build.VERSION.SDK_INT >= 33 && !sessions.isClearingSession.value &&
+        !permissionPending && !showNotificationSettings && !history.getBoolean("requested", false) &&
+        !notifications.areNotificationsEnabled() && history.getInt("later_count", 0) < 3 &&
+        System.currentTimeMillis() >= history.getLong("prompt_after", 0L)
+
+    LaunchedEffect(scheduled) {
+        val prompt = scheduled ?: return@LaunchedEffect
+        delay(prompt.reason.delayMillis)
+        if (canPrompt() && prompt.eligible()) visiblePrompt = prompt
+        scheduled = null
+    }
     fun finishSettingsPrompt(action: String) {
         permissionTrigger?.let { analytics.record("push_settings_prompt", mapOf("action" to action, "trigger" to it)) }
         showNotificationSettings = false
@@ -210,6 +228,8 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
         if (!enabled && replies.isNotEmpty()) showNotificationSettings = true
     }
     fun requestNotifications(reply: ((Boolean) -> Unit)?, trigger: String? = null) {
+        scheduled = null
+        visiblePrompt = null
         if (permissionPending) {
             reply?.let(permissionReplies::add)
             return
@@ -226,7 +246,22 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
         permissionPending = true
         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    LaunchedEffect(homeReady) { if (homeReady) requestNotifications(null) }
+    LaunchedEffect(homeReady) {
+        if (homeReady && Build.VERSION.SDK_INT >= 33 && !notifications.areNotificationsEnabled() &&
+            !history.getBoolean("requested", false)) {
+            requestNotifications(null)
+        }
+    }
+    visiblePrompt?.takeIf { it.eligible() && !clearingSession }?.let { prompt ->
+        ContentNotificationSheet(prompt.reason, onAllow = {
+            requestNotifications(null, prompt.reason.trigger)
+        }, onLater = {
+            visiblePrompt = null
+            history.edit().putInt("later_count", history.getInt("later_count", 0) + 1)
+                .putLong("prompt_after", System.currentTimeMillis() + java.util.concurrent.TimeUnit.DAYS.toMillis(7))
+                .apply()
+        })
+    }
     if (showNotificationSettings) androidx.compose.material3.AlertDialog(
         onDismissRequest = { finishSettingsPrompt("later") },
         text = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.bridge_notifications_disabled)) },
@@ -322,7 +357,15 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     // 런타임 inset으로 계산한다. 이 배경은 padding을 추가하지 않으므로 Scaffold에서 전달한
     // systemBars inset과 중복되지 않는다. 마지막 서브/로그인을 닫으면 기존 화면 색으로 복귀한다.
     // 앱에서 관찰한 힌지를 시작·로그인·인사에 공유한다. 각 장면이 자신의 제약으로 안전 영역을 결정한다.
-    CompositionLocalProvider(LocalBeltFold provides fold, kr.bjj_oss.web.LocalWebNotificationPermission provides { trigger, reply -> requestNotifications(reply, trigger) }) {
+    CompositionLocalProvider(LocalBeltFold provides fold, kr.bjj_oss.web.LocalContentCreated provides { kind, eligible ->
+        if (visiblePrompt == null && canPrompt() && eligible()) {
+            val reason = when (kind) {
+                ContentCreatedKind.POST, ContentCreatedKind.COMMENT -> ContentPromptReason.Content
+                ContentCreatedKind.VOTE -> ContentPromptReason.Vote
+            }
+            scheduled = ContentPrompt(reason, eligible)
+        }
+    }, kr.bjj_oss.web.LocalWebNotificationPermission provides { trigger, reply -> requestNotifications(reply, trigger) }) {
         Box(Modifier.fillMaxSize()) {
             if (greetingVisible && greetingTime != null) {
                 BeltGreetingScene(beltGreeting(greetingIndex), greetingTime, Modifier.fillMaxSize())

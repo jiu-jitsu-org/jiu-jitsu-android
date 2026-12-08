@@ -3,13 +3,15 @@ package kr.bjj_oss.webview
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
+enum class ContentCreatedKind { POST, COMMENT, VOTE }
+
 sealed interface WebMessage {
     data object PageReady : WebMessage
     data object Ready : WebMessage
     data class Login(val prompt: Boolean, val reason: String?) : WebMessage
     data object CompetitionAlertsEnabled : WebMessage
     data class Alerts(val content: Boolean, val requestId: String) : WebMessage
-    data class ContentCreated(val kind: String) : WebMessage
+    data class ContentCreated(val kind: ContentCreatedKind) : WebMessage
     data class Photos(val requestId: String, val limit: Int) : WebMessage
     data class HomeFeed(val path: String) : WebMessage
     data class TopGlass(val active: Boolean) : WebMessage
@@ -103,7 +105,7 @@ object BridgeCodec {
             "COMPETITION_ALERTS_ENABLED" -> p.optionalString("requestId")?.takeIf { it.isNotEmpty() }
                 ?.let { WebMessage.Alerts(false, it) } ?: WebMessage.CompetitionAlertsEnabled
             "CONTENT_ALERTS_ENABLED" -> WebMessage.Alerts(true, p.requiredString("requestId"))
-            "CONTENT_CREATED" -> WebMessage.ContentCreated(p.requiredString("kind").also { require(it in setOf("POST", "COMMENT")) })
+            "CONTENT_CREATED" -> WebMessage.ContentCreated(ContentCreatedKind.valueOf(p.requiredString("kind")))
             "PICK_PHOTOS" -> WebMessage.Photos(p.requiredString("requestId"), p.requiredInt("limit"))
             "OPEN_HOME_FEED" -> {
                 val competition = (p["competitionId"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }

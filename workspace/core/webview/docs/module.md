@@ -17,3 +17,5 @@
 
 - [공통 WebView 개발 지침](development/webview.md)
 - [공통 WebView 도입: 분석과 작업 계획](workstreams/shared-webview.md)
+
+웹 브리지의 `CONTENT_CREATED.kind`는 `POST`, `COMMENT`, `VOTE`를 지원한다.

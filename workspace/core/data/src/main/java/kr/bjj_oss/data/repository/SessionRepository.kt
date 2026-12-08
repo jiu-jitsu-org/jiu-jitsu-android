@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
  * keeps encrypted persistence and request-header synchronization inside `core:data`.
  */
 interface SessionRepository {
+    val isClearingSession: kotlinx.coroutines.flow.StateFlow<Boolean>
     val revision: Flow<Long>
     suspend fun refreshAccessToken(expiredAccessToken: String?): AppResult<String>
 

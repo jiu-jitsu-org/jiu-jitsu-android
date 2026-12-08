@@ -21,3 +21,5 @@
 ## 관련 문서
 
 - [OPEN_SUBVIEW 네이티브 상단 바와 부모 WebView 보존](workstreams/web-subview-native-chrome.md)
+
+활성 웹 화면은 `CONTENT_CREATED` 사유를 앱에 전달한다. 알림 종·관심 대회의 직접 권한 요청은 작성 후 안내와 독립적으로 처리한다.

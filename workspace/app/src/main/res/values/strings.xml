@@ -4,4 +4,10 @@
     <string name="push_channel_description">게시글, 밸런스 게임, 대회 등 서비스 활동 알림</string>
     <string name="bridge_notifications_disabled">기기 알림이 꺼져 있어요. 설정에서 알림을 허용할 수 있어요.</string>
     <string name="bridge_notification_settings">알림 설정 열기</string>
+    <string name="content_prompt_title">댓글이나 좋아요가 달리면 알려 드릴까요?</string>
+    <string name="content_prompt_message">내 글 · 댓글에 댓글 · 답글 · 좋아요가 달리면\n알림으로 알려 드려요.</string>
+    <string name="vote_prompt_title">내일 낮에 결과를 알려 드릴까요?</string>
+    <string name="vote_prompt_message">투표한 판이 끝나면 결과를\n알림으로 알려 드려요.</string>
+    <string name="push_prompt_allow">알림 받기</string>
+    <string name="push_prompt_later">나중에</string>
 </resources>
