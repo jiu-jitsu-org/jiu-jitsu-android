@@ -4,4 +4,4 @@
 앱의 `MainTabHost`가 공통 `WebContentRoute`로 `/competition`을 열고 탭 이동 중에도 목록을 보존한다.
 대회 전용 네이티브 상단 바는 후속 작업이다.
 
-[공통 WebView 개발 지침](../../docs/development/webview.md)
+[공통 WebView 개발 지침](../../core/webview/docs/development/webview.md)

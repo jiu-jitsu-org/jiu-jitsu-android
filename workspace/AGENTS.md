@@ -1,24 +1,25 @@
 # AGENTS GUIDE
 
-This file is the project-wide rulebook for coding agents and contributors. Keep it short and operational. Durable product, architecture, decision, contract, development, and operations knowledge belongs in [`docs/`](docs/index.md).
+This file is the project-wide rulebook for coding agents and contributors. Keep it short and operational. Durable product, architecture, decision, contract, development, and operations knowledge belongs in [`docs/`](app/docs/index.md).
 
 ## Start Here
 
 Before changing code:
 
 1. Run `git status --short --branch`.
-2. Read [the documentation map](docs/index.md).
+2. Read [the documentation map](app/docs/index.md).
 3. Read the documents relevant to the task:
-   - [Product](docs/product/index.md)
-   - [Architecture](docs/architecture/index.md)
-   - [Module boundaries](docs/architecture/module-boundaries.md)
-   - [Development](docs/development/index.md)
-   - [Adaptive Compose UI](docs/development/adaptive-ui.md) for UI work
-   - [Definition of done](docs/development/definition-of-done.md)
-   - [Active workstreams](docs/workstreams/index.md)
-4. Inspect the implementation and tests that own the behavior.
+   - [Product](app/docs/product/index.md)
+   - [Architecture](app/docs/architecture/index.md)
+   - [Module boundaries](app/docs/architecture/module-boundaries.md)
+   - [Development](app/docs/development/index.md)
+   - [Adaptive Compose UI](core/ui/docs/development/adaptive-ui.md) for UI work
+   - [Definition of done](app/docs/development/definition-of-done.md)
+   - [Active workstreams](app/docs/workstreams/index.md)
+4. For shared changes, follow the [coordination and handoff guide](app/docs/development/collaboration.md). Read each affected module’s AGENTS.md.
+5. Inspect the implementation and tests that own the behavior.
 
-The actual Gradle root is this `workspace/` directory. Current modules are `:app`, `:core:model`, `:core:ui`, `:core:data`, `:core:domain`, `:core:webview`, `:feature:web`, `:feature:login`, `:feature:nickname`, and `:feature:profile`; `build-logic` is an included build.
+The actual Gradle root is this `workspace/` directory. Use [the Gradle settings](settings.gradle.kts) for the module list and included build.
 
 ## Non-Negotiable Working Rules
 
@@ -44,7 +45,7 @@ The actual Gradle root is this `workspace/` directory. Current modules are `:app
 
 ## Architecture Guardrails
 
-The accepted target is a Now in Android-style architecture, not strict Clean Architecture. See [ADR 0001](docs/architecture/decisions/0001-adopt-nia-style-architecture.md).
+Maintain NIA Architecture (Now in Android) for future features and refactoring. See [ADR 0001](app/docs/architecture/decisions/0001-adopt-nia-style-architecture.md).
 
 - `:core:domain -> :core:data` is allowed.
 - Repository contracts remain the public API of `:core:data`.
@@ -69,11 +70,11 @@ kr.bjj_oss.data.repository.impl.*
 kr.bjj_oss.data.model.singleton.*
 ```
 
-Detailed responsibilities and exceptions are defined in [Module boundaries](docs/architecture/module-boundaries.md) and the active [NIA migration](docs/workstreams/nia-architecture-migration.md).
+Detailed responsibilities and exceptions are defined in [Module boundaries](app/docs/architecture/module-boundaries.md) and the active [NIA migration](app/docs/workstreams/nia-architecture-migration.md).
 
 ## Documentation Rules
 
-Update `docs/` in the same change when product behavior, architecture, dependencies, API/storage contracts, verification, release procedures, or workstream status changes.
+Update the owning module’s `docs/` in the same change when product behavior, architecture, dependencies, API/storage contracts, verification, release procedures, or workstream status changes.
 
 - Add a new ADR for a new durable architecture decision.
 - Do not rewrite accepted ADR history; supersede it with a later ADR.
@@ -82,7 +83,7 @@ Update `docs/` in the same change when product behavior, architecture, dependenc
 
 ## Completion
 
-Use [the project definition of done](docs/development/definition-of-done.md). At minimum:
+Use [the project definition of done](app/docs/development/definition-of-done.md). At minimum:
 
 - The requested behavior is complete.
 - Relevant code compiles and focused tests pass.
@@ -94,10 +95,10 @@ Run `bash scripts/check-architecture.sh` whenever module imports or Gradle depen
 
 ## Shared WebView
 
-Modules also include `:core:webview` and `:feature:web`. Read [WebView development](docs/development/webview.md) for web work. Keep runtime independent of data and feature implementations.
+Modules also include `:core:webview` and `:feature:web`. Read [WebView development](core/webview/docs/development/webview.md) for web work. Keep runtime independent of data and feature implementations.
 
 For `OPEN_SUBVIEW` and native top-bar work, also read the
-[subview implementation direction](docs/workstreams/web-subview-native-chrome.md).
+[subview implementation direction](feature/web/docs/workstreams/web-subview-native-chrome.md).
 The user authorized implementation on 2026-09-07 and explicitly reserved tests and work review
 for themselves for this change. Preserve the existing parent WebView stack and runtime reuse;
 native subview chrome belongs to `:feature:web`, system-bar appearance to `:app`.

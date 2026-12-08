@@ -26,21 +26,22 @@ workspace/
 │   ├── domain/          # 재사용 검증/비즈니스 변환
 │   ├── ui/              # 공통 Compose UI/디자인 시스템
 │   └── webview/         # 공통 WebView 런타임, URL 정책, 브리지/문서 수명
-├── feature/
-│   ├── login/           # 소셜 로그인
-│   ├── nickname/        # 닉네임/가입
-│   ├── profile/         # 프로필
-│   └── web/             # 웹 화면 스택, 인증 조합, dialog/sheet/chooser/share
-└── docs/                # 구조, 계약, 개발 지침, 작업 계획
+└── feature/
+    ├── login/           # 소셜 로그인
+    ├── nickname/        # 닉네임/가입
+    ├── profile/         # 프로필
+    ├── setting/         # 설정 및 알림
+    ├── competition/     # 대회 탭 목적지
+    └── web/             # 웹 화면 스택, 인증 조합, dialog/sheet/chooser/share
 ```
 
 현재 구조는 **Now in Android 방식**을 따른다. Repository 계약은 `:core:data`에 있고,
 상위 계층은 안정된 앱 모델과 Repository API를 사용한다. 단순 읽기/쓰기에 pass-through
 UseCase를 추가하지 않는다. `:core:ui`와 `:core:webview`는 data에 의존하지 않는다.
 
-정본은 [문서 지도](workspace/docs/index.md), [모듈 경계](workspace/docs/architecture/module-boundaries.md),
-[공통 웹뷰 분석·계획](workspace/docs/workstreams/shared-webview.md),
-[웹뷰 개발 지침](workspace/docs/development/webview.md)이다.
+정본은 [문서 지도](workspace/app/docs/index.md), [모듈 경계](workspace/app/docs/architecture/module-boundaries.md),
+[공통 웹뷰 분석·계획](workspace/core/webview/docs/workstreams/shared-webview.md),
+[웹뷰 개발 지침](workspace/core/webview/docs/development/webview.md)이다.
 
 ## 주요 기술
 
@@ -60,7 +61,7 @@ cd workspace
 ```
 
 앱 빌드에는 Firebase 설정이 필요하다. `app/google-services.json` 또는 variant별 파일을 사용한다.
-웹뷰 검증 명령과 현재 결과는 [웹뷰 작업 계획](workspace/docs/workstreams/shared-webview.md)에 기록한다.
+웹뷰 검증 명령과 현재 결과는 [웹뷰 작업 계획](workspace/core/webview/docs/workstreams/shared-webview.md)에 기록한다.
 
 ```bash
 cd workspace
@@ -68,7 +69,7 @@ cd workspace
 bash scripts/check-architecture.sh
 ```
 
-미완료 제품 기능과 웹 공동 검수 조건은 [제품 문서](workspace/docs/product/index.md)를 참조한다.
+미완료 제품 기능과 웹 공동 검수 조건은 [제품 문서](workspace/app/docs/product/index.md)를 참조한다.
 
 ## 브랜치 전략
 
@@ -77,7 +78,7 @@ GitHub Flow를 기본으로 사용합니다.
 ```text
 main
 ├── develop
-├── feature/*
+└── feature/*
 ├── hotfix/*
 └── release/*
 ```

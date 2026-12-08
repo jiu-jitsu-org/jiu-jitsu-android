@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Fast, dependency-free guardrail for the module boundaries documented in docs/architecture.
+# Fast, dependency-free guardrail for the module boundaries documented in app/docs/architecture.
 # This is intentionally a source scan rather than a replacement for compilation or unit tests.
 set -euo pipefail
 
