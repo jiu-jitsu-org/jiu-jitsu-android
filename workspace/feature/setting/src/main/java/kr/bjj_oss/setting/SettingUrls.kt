@@ -3,9 +3,8 @@ package kr.bjj_oss.setting
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class SettingDocument(val path: String) {
-    Notices("/notices"), Terms("/policies/terms-of-service"),
-    Privacy("/policies/privacy-policy"), Marketing("/policies/marketing-consent")
+enum class SettingDocument {
+    Notices, Terms, Privacy, Marketing, CommunityGuidelines
 }
 
 @Serializable data object AnalyticsDestination

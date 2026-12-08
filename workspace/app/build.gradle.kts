@@ -29,6 +29,9 @@ android {
             with(localFields) {
                 webOrigin()
                 manifestPlaceholders["KAKAO_NATIVE_APP_KEY"] = stringField("KAKAO_NATIVE_APP_KEY")
+                stringField("NOTICES_PATH")
+                stringField("SERVICE_TERMS_PATH")
+                stringField("COMMUNITY_GUIDELINES_PATH")
                 stringField("PRIVACY_POLICY")
                 stringField("MARKETING_POLICY")
                 stringField("SETTINGS_SUPPORT_EMAIL", fallback = "jiujitsulab.team@gmail.com", allowGradleOverride = true)

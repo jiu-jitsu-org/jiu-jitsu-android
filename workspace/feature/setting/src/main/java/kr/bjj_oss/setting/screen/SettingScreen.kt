@@ -30,6 +30,7 @@ internal fun SettingScreen(
             SettingItem(stringResource(R.string.settings_terms), R.drawable.settings_file_text, { onDocument(SettingDocument.Terms) })
             SettingItem(stringResource(R.string.settings_privacy), R.drawable.settings_shield_check, { onDocument(SettingDocument.Privacy) })
             SettingItem(stringResource(R.string.settings_marketing_consent), R.drawable.settings_mail_check, { onDocument(SettingDocument.Marketing) })
+            SettingItem(stringResource(R.string.settings_community_guidelines), R.drawable.settings_file_text, { onDocument(SettingDocument.CommunityGuidelines) })
             SettingItem(stringResource(R.string.settings_analytics), R.drawable.settings_chart_pie, onAnalytics)
         }
         if (onInquiry != null) SettingCard { SettingItem(stringResource(R.string.settings_inquiry), R.drawable.settings_headset, onInquiry) }

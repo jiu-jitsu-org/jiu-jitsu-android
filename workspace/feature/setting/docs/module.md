@@ -27,6 +27,7 @@ Settings opens from MY. It owns the settings list, notification preferences, uti
 
 - The app owns the root NavHost, main Scaffold, bottom navigation, and system-bar appearance.
 - The Settings detail lives within HomeGraph. Its subpages keep Settings below them and hide bottom tabs. AppNavHost hosts the account and notification ViewModels above the entries for post-exit completion.
+- Community Guidelines is available to guests and members between marketing consent and utilization statistics. The app resolves the selected document using its configured path and opens the public document viewer.
 - Keep authentication and public-document navigation separate. Cross-feature coordination uses callbacks.
 
 ## State and Data Boundaries

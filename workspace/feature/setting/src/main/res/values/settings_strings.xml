@@ -8,6 +8,7 @@
     <string name="settings_terms">서비스 이용 약관</string>
     <string name="settings_privacy">개인정보 처리 방침</string>
     <string name="settings_marketing_consent">마케팅 정보 수신 동의</string>
+    <string name="settings_community_guidelines">커뮤니티 이용 규칙</string>
     <string name="settings_analytics">이용 통계</string>
     <string name="settings_inquiry">문의하기</string>
     <string name="settings_version">버전 정보</string>

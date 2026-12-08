@@ -232,7 +232,14 @@ private fun AppNavigationGraph(
         }
         composable<DocumentDestination> { entry ->
             val document = entry.toRoute<DocumentDestination>().document
-            PublicDocumentContent(origin + document.path, BuildConfig.DEBUG,
+            val path = when (document) {
+                SettingDocument.Notices -> BuildConfig.NOTICES_PATH
+                SettingDocument.Terms -> BuildConfig.SERVICE_TERMS_PATH
+                SettingDocument.Privacy -> BuildConfig.PRIVACY_POLICY
+                SettingDocument.Marketing -> BuildConfig.MARKETING_POLICY
+                SettingDocument.CommunityGuidelines -> BuildConfig.COMMUNITY_GUIDELINES_PATH
+            }
+            PublicDocumentContent(path.takeIf { it.isNotBlank() }?.let { origin + "/" + it.trimStart('/') }, BuildConfig.DEBUG,
                 onClose = { if (nav.currentBackStackEntry === entry) nav.popBackStack() },
                 modifier = Modifier
                     .fillMaxSize()

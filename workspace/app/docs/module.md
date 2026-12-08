@@ -2,6 +2,10 @@
 
 앱 시작, 루트 NavHost, 탭 수명, 시스템 바와 푸시 진입을 조율한다. 화면 간 이동은 앱에서 연결하고 기능별 화면 상태는 담당 기능에 둔다.
 
+## 설정 문서 경로
+
+`workspace/local.properties`에 웹 origin 기준 상대 경로를 지정한다. 공지사항은 `NOTICES_PATH`, 서비스 이용약관은 `SERVICE_TERMS_PATH`, 개인정보 처리방침은 `PRIVACY_POLICY`, 마케팅 정보 수신 동의는 `MARKETING_POLICY`, 커뮤니티 이용 규칙은 `COMMUNITY_GUIDELINES_PATH`를 사용한다. 디버그 빌드는 각 키에 대응하는 `DEV_` 값이 있으면 우선 사용한다.
+
 ## ViewModel 구현
 
 - [PushNavigationViewModel](../src/main/java/kr/bjj_oss/push/PushNavigationViewModel.kt)
