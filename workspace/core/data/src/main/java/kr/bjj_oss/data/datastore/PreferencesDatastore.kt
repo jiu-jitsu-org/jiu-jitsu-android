@@ -31,12 +31,12 @@ class SecurePreferences @Inject constructor (
     @ApplicationContext private val context: Context
 ) {
 
-    suspend fun clear(keepProvider: Boolean) {
+    suspend fun clear(keepProvider: Boolean, keepRecentProvider: Boolean = true) {
         context.appPrefs.edit { prefs ->
             val provider = prefs[PrefKeys.PROVIDER]
             val lastProvider = prefs[PrefKeys.LAST_LOGIN_PROVIDER] ?: provider
             prefs.clear()
-            if (lastProvider != null) prefs[PrefKeys.LAST_LOGIN_PROVIDER] = lastProvider
+            if (keepRecentProvider && lastProvider != null) prefs[PrefKeys.LAST_LOGIN_PROVIDER] = lastProvider
             if (keepProvider && provider != null) prefs[PrefKeys.PROVIDER] = provider
         }
     }

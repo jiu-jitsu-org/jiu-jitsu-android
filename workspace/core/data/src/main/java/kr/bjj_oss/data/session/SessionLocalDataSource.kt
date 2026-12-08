@@ -103,9 +103,9 @@ class SessionLocalDataSource @Inject constructor(
         signupToken = accessToken
     }
 
-    suspend fun clear(keepProvider: Boolean) = mutationLock.withLock {
+    suspend fun clear(keepProvider: Boolean, keepRecentProvider: Boolean = true) = mutationLock.withLock {
         signupToken = null
-        securePreferences.clear(keepProvider)
+        securePreferences.clear(keepProvider, keepRecentProvider)
         accessTokenProvider.update(null, revision.value + 1)
         revision.value++
     }

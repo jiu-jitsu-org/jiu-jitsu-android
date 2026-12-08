@@ -75,13 +75,11 @@ class SplashViewModel @Inject constructor(
             is AppResult.Failure -> {
                 val error = result.error
                 analytics.record("session_restore", mapOf("result" to if (error.httpCode == 408) "timeout" else "fail"))
-                // Only an explicit authentication failure invalidates the local session. Network,
-                // server, and parsing failures remain retryable and must not silently log users out.
-                if (
-                    error.httpCode == 401 ||
+                // The profile interceptor already expires the requesting session on HTTP 403.
+                val requiresLogout = error.httpCode == 401 ||
                     error.serverCode == LOGIN_REQUIRED_CODE ||
                     error.serverCode == USER_NOT_FOUND_CODE
-                ) {
+                if (error.httpCode != 403 && requiresLogout) {
                     sessionRepository.clearSession(userInitiated = false)
                 }
                 autoLoginState = error.toUiError()

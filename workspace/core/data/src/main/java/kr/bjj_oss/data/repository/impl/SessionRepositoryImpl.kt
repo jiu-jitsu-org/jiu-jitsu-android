@@ -72,10 +72,10 @@ internal class SessionRepositoryImpl @Inject constructor(
     }
 
     override suspend fun handleSessionExpirations() {
-        refreshCoordinator.expirations.collect { expiredRevision ->
+        refreshCoordinator.expirations.collect { expiration ->
             accountLock.withLock {
-                if (expiredRevision == localDataSource.revision.value && isLoggedIn())
-                    clearAccount(logoutOnServer = false, keepProvider = true)
+                if (expiration.revision == localDataSource.revision.value && isLoggedIn())
+                    clearAccount(logoutOnServer = false, keepProvider = expiration.keepProvider, keepRecentProvider = expiration.keepProvider)
             }
         }
     }
@@ -96,10 +96,10 @@ internal class SessionRepositoryImpl @Inject constructor(
 
     override suspend fun clearSession(userInitiated: Boolean) = accountLock.withLock { clearAccount(recordLogout = userInitiated) }
 
-    private suspend fun clearAccount(logoutOnServer: Boolean = true, keepProvider: Boolean = logoutOnServer, withdrawn: Boolean = false, recordLogout: Boolean = false) {
+    private suspend fun clearAccount(logoutOnServer: Boolean = true, keepProvider: Boolean = logoutOnServer, keepRecentProvider: Boolean = true, withdrawn: Boolean = false, recordLogout: Boolean = false) {
         // 웹/설정/자동 로그인 만료 모두 이 경계를 지나므로 별도 UI별 SDK 정리가 필요 없다.
         push.changeSession(discard = { true }, logoutOnServer = logoutOnServer) {
-            localDataSource.clear(keepProvider = keepProvider)
+            localDataSource.clear(keepProvider = keepProvider, keepRecentProvider = keepRecentProvider)
             if (withdrawn) analytics.record("account_delete", emptyMap())
             else if (recordLogout) analytics.record("logout", emptyMap())
             communityRepository.clearCachedProfile()

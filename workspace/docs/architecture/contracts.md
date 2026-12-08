@@ -44,7 +44,8 @@ Authentication assignments above describe the Retrofit client currently provided
 
 - Authenticated requests add an `Authorization: Bearer <token>` header.
 - An empty credential is omitted rather than sent as `Authorization: Bearer `.
-- Server code `A0003` is treated as token expiration.
+- HTTP 403 on `GET /api/user/profile` expires the requesting session and clears the saved login provider.
+- On other endpoints, server code `A0003` is treated as token expiration.
 - `TokenRefreshCoordinator` serializes REST/WebView refresh attempts, reuses a token refreshed by another request, and commits only to the same session revision. `TokenRefreshInterceptor` retries each original REST request at most once.
 - `SessionRepository` is the public session boundary used by app and feature ViewModels.
 - Starting or clearing a session also clears repository-owned user profile memory so one account's profile cannot flash for the next account.

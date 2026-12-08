@@ -34,7 +34,13 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
     private val responseAdapter = moshi.adapter(SnsLoginResponse::class.java)
     private val url = BuildConfig.OSS_BASE_URL.toHttpUrl().newBuilder()
         .addPathSegments(NetworkConfig.Authentication.REFRESH).build()
-    private val invalidSessions = Channel<Long>(Channel.CONFLATED)
+    private val invalidSessions = Channel<Expiration>(Channel.UNLIMITED)
+    internal data class Expiration(val revision: Long, val keepProvider: Boolean)
+
+    internal fun rejectProfile(revision: Long) {
+        invalidSessions.trySend(Expiration(revision, keepProvider = false))
+    }
+
     internal val expirations = invalidSessions.receiveAsFlow()
     private val rotations = MutableSharedFlow<Long>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     internal val tokenRotations = rotations.asSharedFlow()
@@ -48,7 +54,7 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
     suspend fun refresh(expiredAccessToken: String?, expectedRevision: Long = revision): AppResult<String> {
         val result = gate.refresh(expiredAccessToken, expectedRevision)
         if (result is AppResult.Failure && result.error.serverCode in setOf("A0002", "A0003", "A0009", "U0002")) {
-            invalidSessions.trySend(expectedRevision)
+            invalidSessions.trySend(Expiration(expectedRevision, keepProvider = true))
         }
         return result
     }

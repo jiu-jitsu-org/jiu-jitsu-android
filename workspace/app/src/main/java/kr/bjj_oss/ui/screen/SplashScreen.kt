@@ -64,7 +64,7 @@ fun SplashScreen(
 
             is UiState.Error -> {
                 if (
-                    uiState.code == 401 ||
+                    uiState.code == 401 || uiState.code == 403 ||
                     uiState.serverCode == "A0003" ||
                     uiState.serverCode == "U0002"
                 ) {
