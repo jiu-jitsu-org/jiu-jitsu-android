@@ -67,3 +67,7 @@ bash scripts/check-architecture.sh
 ```
 
 Compile all affected producers and consumers after a public model change.
+
+## 로그인 세션 복원
+
+AppError.sessionExpired는 세션 갱신 결과 재인증이 필요하다고 확정된 경우에만 참이다.

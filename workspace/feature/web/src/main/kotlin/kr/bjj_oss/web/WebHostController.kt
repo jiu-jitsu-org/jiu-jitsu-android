@@ -309,7 +309,7 @@ internal class WebHostController(
                 if (disposed || model.revision() != epoch || !target.alive()) return@launch
                 when (result) {
                     is AppResult.Success -> { token = result.data; sendAuth(target, result.data) }
-                    is AppResult.Failure -> if (result.error.serverCode in setOf("A0002", "A0003", "A0009", "U0002")) target.send(NativeMessage.expired)
+                    is AppResult.Failure -> if (result.error.sessionExpired) target.send(NativeMessage.expired)
                 }
             }
             WebMessage.Logout -> scope.launch {

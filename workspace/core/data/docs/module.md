@@ -136,3 +136,7 @@ by missing local configuration without revealing its values.
 - [API and Storage Contracts](architecture/contracts.md)
 
 세션 저장소는 계정 정리가 진행되는 동안 `isClearingSession`을 노출해 권한 안내가 이전 세션에 표시되는 것을 막는다.
+
+## 로그인 세션 복원
+
+프로필 조회와 일반 API가 동일한 만료 판정을 사용한다. 갱신 실패에 따른 세션 정리는 [인증 계약](architecture/contracts.md)에 따라 요청 당시 계정에만 적용한다.

@@ -1,6 +1,13 @@
 package kr.bjj_oss.ui.screen
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
+import kr.bjj_oss.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -46,35 +53,34 @@ fun SplashScreen(
                 }
             }
 
-            is UiState.Error -> {
-                // TODO: Render a retry action instead of leaving the splash surface static.
-            }
-
             is UiState.Loading -> Unit
             else -> {}
         }
     }
 
-    LaunchedEffect(viewModel.autoLoginState) {
-        val uiState = viewModel.autoLoginState
-        when (uiState) {
-            is UiState.Success -> {
-                enterHomeScreen()
-            }
-
-            is UiState.Error -> {
-                if (
-                    uiState.code == 401 || uiState.code == 403 ||
-                    uiState.serverCode == "A0003" ||
-                    uiState.serverCode == "U0002"
-                ) {
-                    enterLoginScreen()
-                }
-            }
-
-            is UiState.Loading -> Unit
-            else -> {}
+    val authentication = viewModel.autoLoginState
+    LaunchedEffect(authentication) {
+        if (authentication is UiState.Success) {
+            if (authentication.result) enterHomeScreen() else enterLoginScreen()
         }
+    }
+
+    // 일시적인 통신 실패는 로그인 화면으로 보내지 않고 같은 세션에서 다시 시도한다.
+    val scope = rememberCoroutineScope()
+    val failure = (viewModel.splashUiState as? UiState.Error) ?: (authentication as? UiState.Error)
+    if (failure != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            text = { Text(failure.message) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        if (viewModel.splashUiState is UiState.Error) viewModel.startFirstLogic()
+                        else viewModel.tryAutoLogin()
+                    }
+                }) { Text(stringResource(R.string.splash_retry)) }
+            },
+        )
     }
 
     // 부트스트랩과 자동 인증을 기다리는 동안에는 로그인 인트로와 같은 시작 구도를 유지한다.

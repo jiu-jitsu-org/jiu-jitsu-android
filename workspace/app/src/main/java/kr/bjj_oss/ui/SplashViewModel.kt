@@ -9,7 +9,7 @@ import kr.bjj_oss.data.repository.SessionRepository
 import kr.bjj_oss.data.repository.UserRepository
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.SplashModel
-import kr.bjj_oss.model.UserProfileInfo
+import kotlinx.coroutines.flow.first
 import kr.bjj_oss.ui.state.UiState
 import kr.bjj_oss.ui.state.toUiError
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,7 +27,7 @@ class SplashViewModel @Inject constructor(
     var splashUiState by mutableStateOf<UiState<SplashModel>>(UiState.Idle)
         private set
 
-    var autoLoginState by mutableStateOf<UiState<UserProfileInfo?>>(UiState.Idle)
+    var autoLoginState by mutableStateOf<UiState<Boolean>>(UiState.Idle)
         private set
 
     /**
@@ -57,32 +57,33 @@ class SplashViewModel @Inject constructor(
         }
     }
 
-    /** Verifies that the persisted access token still resolves to an active user. */
+    // 프로세스가 종료된 뒤에는 iOS처럼 저장된 refresh 토큰으로 먼저 인증한다.
+    // 화면 재생성이나 웹과의 동시 요청은 같은 갱신 결과를 재사용한다.
     suspend fun tryAutoLogin() {
         autoLoginState = UiState.Loading
-        when (val result = userRepository.getUserProfileInfo()) {
+        val access = sessionRepository.accessToken.first()
+        if (access.isNullOrBlank()) {
+            autoLoginState = UiState.Success(false)
+            return
+        }
+        when (val result = sessionRepository.refreshAccessToken(access)) {
             is AppResult.Success -> {
-                val profile = result.data
-                // Keep lightweight display data local without rewriting the existing token pair.
-                sessionRepository.updateCachedProfile(
-                    nickname = profile.nickname,
-                    profileImageUrl = profile.profileImageUrl,
-                )
-                analytics.record("session_restore", mapOf("result" to "ok"))
-                autoLoginState = UiState.Success(profile)
+                // 프로필 조회는 표시 정보 보강용이다. 조회 실패로 인증된 세션을 삭제하지 않는다.
+                val profile = userRepository.getUserProfileInfo()
+                if (profile is AppResult.Success) {
+                    sessionRepository.updateCachedProfile(profile.data.nickname, profile.data.profileImageUrl)
+                }
+                val loggedIn = sessionRepository.isLoggedIn()
+                analytics.record("session_restore", mapOf("result" to if (loggedIn) "ok" else "fail"))
+                autoLoginState = UiState.Success(loggedIn)
             }
-
             is AppResult.Failure -> {
                 val error = result.error
                 analytics.record("session_restore", mapOf("result" to if (error.httpCode == 408) "timeout" else "fail"))
-                // The profile interceptor already expires the requesting session on HTTP 403.
-                val requiresLogout = error.httpCode == 401 ||
-                    error.serverCode == LOGIN_REQUIRED_CODE ||
-                    error.serverCode == USER_NOT_FOUND_CODE
-                if (error.httpCode != 403 && requiresLogout) {
-                    sessionRepository.clearSession(userInitiated = false)
-                }
-                autoLoginState = error.toUiError()
+                // 세션 삭제는 요청 당시 계정을 확인하는 저장소에서만 수행한다.
+                autoLoginState = if (error.sessionExpired) {
+                    UiState.Success(false)
+                } else error.toUiError()
             }
         }
     }
@@ -94,9 +95,4 @@ class SplashViewModel @Inject constructor(
 
     /** Version comparison will use the bootstrap policy once the store-update flow is implemented. */
     fun isNeedAppUpdate(): Boolean = false
-
-    private companion object {
-        private const val LOGIN_REQUIRED_CODE = "A0003"
-        private const val USER_NOT_FOUND_CODE = "U0002"
-    }
 }

@@ -25,3 +25,7 @@ WebView 이미지 입력과 `PICK_PHOTOS`는 AndroidX Photo Picker로 사진을 
 - [OPEN_SUBVIEW 네이티브 상단 바와 부모 WebView 보존](workstreams/web-subview-native-chrome.md)
 
 활성 웹 화면은 `CONTENT_CREATED` 사유를 앱에 전달한다. 알림 종·관심 대회의 직접 권한 요청은 작성 후 안내와 독립적으로 처리한다.
+
+## 로그인 세션 복원
+
+웹 갱신 위임 시 AppError.sessionExpired가 참일 때만 AUTH_SESSION_EXPIRED를 보낸다. 일시 실패는 다음 요청에서 다시 갱신할 수 있다.

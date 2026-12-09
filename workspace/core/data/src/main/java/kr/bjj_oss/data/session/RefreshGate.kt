@@ -3,6 +3,8 @@ package kr.bjj_oss.data.session
 import kr.bjj_oss.model.AppError
 import kr.bjj_oss.model.AppErrorKind
 import kr.bjj_oss.model.AppResult
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -40,23 +42,27 @@ internal class RefreshGate(
             if (reusableWebToken != null && previous != null && previous.revision == before.revision &&
                 previous.access == access && elapsedMillis() - previous.completedAt < 30_000 && reusableWebToken(access)
             ) return@withLock AppResult.Success(access)
-            val refresh = before.refreshToken?.takeIf { it.isNotBlank() } ?: return@withLock expired()
-            val outcome = when (val result = fetch(refresh)) {
-                is AppResult.Failure -> result
-                is AppResult.Success -> {
-                    val (newAccess, newRefresh) = result.data
-                    if (newAccess.isBlank() || newRefresh.isBlank() || !commit(before, newAccess, newRefresh)) expired()
-                    else {
-                        recent = RecentRefresh(newAccess, before.revision, elapsedMillis())
-                        AppResult.Success(newAccess)
+            val refresh = before.refreshToken?.takeIf { it.isNotBlank() }
+                ?: return@withLock AppResult.Failure(AppError(AppErrorKind.SERVER, sessionExpired = true))
+            // 서버가 일회용 refresh 토큰을 회전한 뒤 화면이 사라져도 새 토큰 쌍의 저장까지 마친다.
+            withContext(NonCancellable) {
+                val outcome = when (val result = fetch(refresh)) {
+                    is AppResult.Failure -> result
+                    is AppResult.Success -> {
+                        val (newAccess, newRefresh) = result.data
+                        if (newAccess.isBlank() || newRefresh.isBlank() || !commit(before, newAccess, newRefresh)) expired()
+                        else {
+                            recent = RecentRefresh(newAccess, before.revision, elapsedMillis())
+                            AppResult.Success(newAccess)
+                        }
                     }
                 }
+                lastResult = outcome
+                lastRevision = before.revision
+                lastToken = access
+                completion++
+                outcome
             }
-            lastResult = outcome
-            lastRevision = before.revision
-            lastToken = access
-            completion++
-            outcome
         }
     }
     private fun expired() = AppResult.Failure(AppError(AppErrorKind.SERVER))

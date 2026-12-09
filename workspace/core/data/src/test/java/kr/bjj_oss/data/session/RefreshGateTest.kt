@@ -87,6 +87,37 @@ class RefreshGateTest {
         gate.refresh("FAKE_OLD")
         assertEquals(2, calls.get())
     }
+    @Test fun onlyDefinitiveRefreshFailuresEndTheSession() {
+        for (code in listOf("A0002", "A0003", "A0009", "U0002")) {
+            assertTrue(refreshFailure(403, code).sessionExpired)
+        }
+        for (status in listOf(401, 403, 429, 503)) {
+            assertFalse(refreshFailure(status, null).sessionExpired)
+        }
+        assertTrue(refreshFailure(200, null).sessionExpired)
+    }
+
+    @Test fun closingWebViewDoesNotLoseRotatedCredentials() = runBlocking {
+        var state = TokenSnapshot(0, "FAKE_OLD", "FAKE_REFRESH")
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val gate = RefreshGate({ state }, {
+            started.complete(Unit)
+            finish.await()
+            AppResult.Success("FAKE_NEW" to "FAKE_ROTATED")
+        }, { before, access, refresh ->
+            state = TokenSnapshot(before.revision, access, refresh)
+            true
+        })
+        val web = launch { gate.refresh("FAKE_OLD") }
+        started.await()
+        web.cancel()
+        finish.complete(Unit)
+        web.join()
+        assertEquals("FAKE_ROTATED", state.refreshToken)
+        assertEquals(AppResult.Success("FAKE_NEW"), gate.refresh("FAKE_OLD"))
+    }
+
     @Test fun networkFailurePreservesDurableSession() = runBlocking {
         var writes = 0
         val gate = RefreshGate({ TokenSnapshot(0, "FAKE_OLD", "FAKE_REFRESH") }, {

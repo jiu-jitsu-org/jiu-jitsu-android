@@ -44,8 +44,8 @@ Authentication assignments above describe the Retrofit client currently provided
 
 - Authenticated requests add an `Authorization: Bearer <token>` header.
 - An empty credential is omitted rather than sent as `Authorization: Bearer `.
-- HTTP 403 on `GET /api/user/profile` expires the requesting session and clears the saved login provider.
-- On other endpoints, server code `A0003` is treated as token expiration.
+- Authenticated requests including profile reads refresh once on HTTP 401 or HTTP 403 with A0003. A profile response alone never clears credentials.
+- Startup uses the same rotation gate as WebView and REST. Once sent, a rotation completes token storage even if its caller is cancelled. Missing refresh credentials, an unusable 2xx refresh payload, or refresh error A0002/A0003/A0009/U0002 require reauthentication. Transport failures and unclassified non-2xx responses preserve credentials.
 - `TokenRefreshCoordinator` serializes REST/WebView refresh attempts, reuses a token refreshed by another request, and commits only to the same session revision. For a delegated WebView refresh of the current token, a successfully committed rotation may be reused for less than 30 seconds when its session revision and stored access token still match and its JWT expiry is in the future. `TokenRefreshInterceptor` retries each original REST request at most once.
 - `SessionRepository` is the public session boundary used by app and feature ViewModels.
 - Starting or clearing a session also clears repository-owned user profile memory so one account's profile cannot flash for the next account.

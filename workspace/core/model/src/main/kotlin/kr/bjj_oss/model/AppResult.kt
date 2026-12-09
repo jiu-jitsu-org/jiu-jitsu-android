@@ -29,6 +29,8 @@ data class AppError(
     val serverCode: String? = null,
     val retryable: Boolean = false,
     val accountSuspension: AccountSuspension? = null,
+    // 갱신 계층이 재인증이 필요하다고 확정한 경우에만 설정한다.
+    val sessionExpired: Boolean = false,
 )
 
 data class AccountSuspension(val until: java.time.Instant?)
