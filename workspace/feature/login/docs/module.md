@@ -6,6 +6,8 @@ The root guide and accepted ADRs win if instructions conflict.
 
 ## Feature Ownership
 
+시작 로그인에서만 앱이 LoginViewModel.rememberGuestBrowse()를 호출한다. 웹 로그인 닫기에는 적용하지 않는다.
+
 - Own social-login presentation, provider launch coordination, login state, and the signup-agreement
   sheet. Do not absorb nickname entry or profile behavior.
 - Use `SnsLoginRepository`/`SessionRepository` public contracts and stable `:core:model` values. Never

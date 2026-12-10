@@ -55,6 +55,8 @@ Authentication assignments above describe the Retrofit client currently provided
 
 ## Local Storage
 
+The Boolean DataStore key `jjp_guest_browse` defaults to false. Only an explicit startup skip sets it. Writing a session token removes it in the same transaction.
+
 Current local persistence uses Preferences DataStore plus Android Keystore AES/GCM encryption. There is no Room database in the current module graph.
 
 | Preference key | Stored value | Sensitivity |

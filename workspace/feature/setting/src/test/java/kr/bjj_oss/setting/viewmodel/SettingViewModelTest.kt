@@ -107,6 +107,8 @@ class SettingViewModelTest {
         override suspend fun withdraw(): AppResult<Boolean> = error("Unused")
         var failClear = false
         var clearCalls = 0
+        override suspend fun rememberGuestBrowse() = Unit
+        override suspend fun isGuestBrowseRemembered(): Boolean = false
         override suspend fun isLoggedIn() = !accessToken.value.isNullOrBlank()
         override suspend fun handleSessionExpirations() = Unit
         override suspend fun applyProfileAnalytics(revision: Long, profile: kr.bjj_oss.model.UserProfileInfo) = Unit

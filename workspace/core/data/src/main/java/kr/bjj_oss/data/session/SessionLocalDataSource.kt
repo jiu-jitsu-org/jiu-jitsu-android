@@ -40,6 +40,8 @@ class SessionLocalDataSource @Inject constructor(
     val profileImageUrl: Flow<String?> =
         securePreferences.getValueToDecrypt(PrefKeys.USER_PROFILE_IMG)
 
+    suspend fun rememberGuestBrowse() = securePreferences.rememberGuestBrowse()
+    suspend fun isGuestBrowseRemembered(): Boolean = securePreferences.isGuestBrowseRemembered()
     suspend fun isLoggedIn(): Boolean = !tokenSnapshot().accessToken.isNullOrBlank()
 
     suspend fun updateSession(update: SessionUpdate) = mutationLock.withLock {

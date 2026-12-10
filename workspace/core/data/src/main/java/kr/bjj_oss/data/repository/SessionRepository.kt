@@ -25,6 +25,8 @@ interface SessionRepository {
     val nickname: Flow<String?>
     val profileImageUrl: Flow<String?>
 
+    suspend fun rememberGuestBrowse()
+    suspend fun isGuestBrowseRemembered(): Boolean
     suspend fun isLoggedIn(): Boolean
     suspend fun updateSession(update: SessionUpdate)
     suspend fun updateCachedProfile(nickname: String?, profileImageUrl: String?)

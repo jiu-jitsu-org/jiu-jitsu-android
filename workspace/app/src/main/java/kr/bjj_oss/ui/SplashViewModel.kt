@@ -57,6 +57,8 @@ class SplashViewModel @Inject constructor(
         }
     }
 
+    suspend fun isGuestBrowseRemembered() = sessionRepository.isGuestBrowseRemembered()
+
     // 프로세스가 종료된 뒤에는 iOS처럼 저장된 refresh 토큰으로 먼저 인증한다.
     // 화면 재생성이나 웹과의 동시 요청은 같은 갱신 결과를 재사용한다.
     suspend fun tryAutoLogin() {

@@ -12,12 +12,14 @@ import kr.bjj_oss.data.utils.encryptToBlob
 import dagger.hilt.android.qualifiers.ApplicationContext
 import jakarta.inject.Inject
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.Base64
 
 private val Context.appPrefs by preferencesDataStore(name = "jiu_jitsu_app_prefs")
 
 object PrefKeys {
+    val GUEST_BROWSE = booleanPreferencesKey("jjp_guest_browse")
     val LAST_LOGIN_PROVIDER = stringPreferencesKey("jjp_last_login_provider")
     val PROVIDER = stringPreferencesKey("jjp_login_provider")
     val USER_ID = stringPreferencesKey("jjp_user_id")
@@ -30,6 +32,15 @@ object PrefKeys {
 class SecurePreferences @Inject constructor (
     @ApplicationContext private val context: Context
 ) {
+
+    suspend fun rememberGuestBrowse() {
+        context.appPrefs.edit { prefs ->
+            if (prefs[PrefKeys.USER_TOKEN] == null) prefs[PrefKeys.GUEST_BROWSE] = true
+        }
+    }
+
+    suspend fun isGuestBrowseRemembered(): Boolean =
+        context.appPrefs.data.first()[PrefKeys.GUEST_BROWSE] == true
 
     suspend fun clear(keepProvider: Boolean, keepRecentProvider: Boolean = true) {
         context.appPrefs.edit { prefs ->
@@ -64,6 +75,7 @@ class SecurePreferences @Inject constructor (
     /** Atomically writes or removes a group of encrypted string preferences. */
     suspend fun setEncryptedValues(values: Map<Preferences.Key<String>, String?>) {
         context.appPrefs.edit { prefs ->
+            if (values[PrefKeys.USER_TOKEN] != null) prefs.remove(PrefKeys.GUEST_BROWSE)
             values.forEach { (key, plainValue) ->
                 if (plainValue == null) {
                     prefs.remove(key)

@@ -95,6 +95,8 @@ class LoginViewModel @Inject constructor(
         if (BuildConfig.DEBUG && accepts(generation)) exchange(LoginType.KAKAO_ACCOUNT, "kakaoTest")
     }
 
+    suspend fun rememberGuestBrowse() = sessionRepository.rememberGuestBrowse()
+
     fun recordGuestStart() = analytics.record("guest_start", emptyMap())
 
     fun startSnsLogin(context: Context, provider: LoginType, from: String) {

@@ -41,6 +41,8 @@ internal class SessionRepositoryImpl @Inject constructor(
     override val nickname: Flow<String?> = localDataSource.nickname
     override val profileImageUrl: Flow<String?> = localDataSource.profileImageUrl
 
+    override suspend fun rememberGuestBrowse() = localDataSource.rememberGuestBrowse()
+    override suspend fun isGuestBrowseRemembered(): Boolean = localDataSource.isGuestBrowseRemembered()
     override suspend fun isLoggedIn(): Boolean = localDataSource.isLoggedIn()
 
     override suspend fun updateSession(update: SessionUpdate) = accountLock.withLock {
