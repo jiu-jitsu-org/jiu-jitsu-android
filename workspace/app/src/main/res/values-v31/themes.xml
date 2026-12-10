@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 시스템 아이콘은 크기가 고정되어 화면 폭에 맞춘 BeltSplash 로고와 어긋난다.
+         투명 벡터를 명시해 기본 런처 아이콘을 대신하고, 로고와 패턴은 Compose에서 한 번만 그린다. -->
+    <style name="Theme.JiuJitsuPjt.Starting" parent="Theme.JiuJitsuPjt.Starting.Base">
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
+</resources>
