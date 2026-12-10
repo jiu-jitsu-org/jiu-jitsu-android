@@ -130,7 +130,7 @@ fun ProfileScreen(
             val available = model.loadAvatarEditorProfile()
             waitingForImageEditor = false
             if (available && sheet == null && cropUri == null && deleteGroup == null &&
-                model.state.value.beltPromotion == null && currentlyActive && !model.state.value.busy) sheet = if (verification) "verification" else "image"
+                model.state.value.beltPromotion == null && currentlyActive && model.state.value.imageOperation == null) sheet = if (verification) "verification" else "image"
             else if (!available && !state.isGuest) Toast.makeText(context, if (verification) R.string.cert_load_error else R.string.profile_image_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
@@ -147,7 +147,7 @@ fun ProfileScreen(
     LaunchedEffect(pickedUri, active, state.sessionReady, state.user?.id) {
         val picked = pickedUri ?: return@LaunchedEffect
         if (!active || state.user == null || state.isGuest) return@LaunchedEffect
-        if (sheet != "image" || closingSheet || state.busy) {
+        if (sheet != "image" || closingSheet || state.imageOperation != null) {
             pickedUri = null
             return@LaunchedEffect
         }
@@ -228,20 +228,23 @@ fun ProfileScreen(
         dismissButton = { TextButton(onClick = { cameraDenied = false }) { Text(stringResource(R.string.profile_cancel)) } },
     )
     val hasOpenedFavorites by model.hasOpenedFavorites.collectAsStateWithLifecycle()
+    // 저장 중에도 버튼은 켜 두고, 누를 때 열 수 없는 이유를 알린다(iOS와 같음).
     MyProfileContent(
         state, padding, modifier, onAvatarDisplayed = model::avatarDisplayed,
-        onNickname = { onNicknameClick(state.nickname) },
-        onAcademy = { onAcademyClick(state.community?.academyName.orEmpty()) },
-        onBelt = { sheet = "belt" },
-        onStyle = onMyStyleClick,
+        onNickname = { if (model.allowProfileEdit()) onNicknameClick(state.nickname) },
+        onAcademy = { if (model.allowProfileEdit()) onAcademyClick(state.community?.academyName.orEmpty()) },
+        onBelt = { if (model.allowProfileEdit()) sheet = "belt" },
+        onStyle = { if (model.allowProfileEdit()) onMyStyleClick(it) },
         hasOpenedFavorites = hasOpenedFavorites,
         onFavoritesOpened = model::recordFavoritesOpened,
-        onCompetition = onCompetitionClick,
-        onGroup = { group, entry -> selection = group to entry; sheet = "competition" },
+        onCompetition = { if (model.allowProfileEdit()) onCompetitionClick() },
+        onGroup = { group, entry -> if (model.allowProfileEdit()) { selection = group to entry; sheet = "competition" } },
         onImage = {
-            verification = false
-            if (state.user != null) sheet = "image"
-            else waitingForImageEditor = true
+            if (model.allowImageEdit()) {
+                verification = false
+                if (state.user != null) sheet = "image"
+                else waitingForImageEditor = true
+            }
         },
         onPickPattern = { sheet = "pattern" },
         onVerification = {
@@ -259,7 +262,8 @@ fun ProfileScreen(
         onCancelOrder = model::cancelOrder,
         onSaveOrder = model::saveOrder,
         onChrome = onHeaderAppearanceChanged,
-        onBack = onBackClick,
+        // 밀어 넣은 MY는 닫히면 저장 · 사진 작업이 결과 안내 없이 끊긴다 — 머물며 알린다.
+        onBack = onBackClick?.let { back -> { if (model.state.value.busy) model.notifyBusy() else back() } },
         active = active,
         onRootScroll = onRootScroll,
     )
@@ -268,7 +272,7 @@ fun ProfileScreen(
     // 푸시/외부 탐색으로 비활성화되면 표시만 중단하고, 복귀할 편집 상태는 유지한다.
     if (active && sheet == "pattern") {
         state.community?.beltRank?.let { rank ->
-            HeaderPatternDialog(rank, state.headerPattern, !state.busy,
+            HeaderPatternDialog(rank, state.headerPattern, true,
                 onApply = { model.changeHeaderPattern(it.name) }, onDismiss = { sheet = null })
         }
     } else if (active && sheet != null) key(sheet) {
@@ -298,7 +302,7 @@ fun ProfileScreen(
 
                 "image" -> ProfileImageBottomSheet(
                     title = stringResource(if (verification) R.string.profile_image_options else R.string.profile_image_edit_title),
-                    enabled = !state.busy && !closingSheet && pickedUri == null,
+                    enabled = state.imageOperation == null && !closingSheet && pickedUri == null,
                     canDelete = !verification && state.avatarUrl != null,
                     onCameraClick = {
                         if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) cameraUnavailable()
@@ -328,7 +332,7 @@ fun ProfileScreen(
 
                 "competition" -> selection?.let { (group, entry) ->
                     val groups = state.community?.competitions.orEmpty().competitionGroups()
-                    val reorder = !state.busy && groups.groupBy { it.pinned }.values.any { it.size > 1 }
+                    val reorder = !state.saving && groups.groupBy { it.pinned }.values.any { it.size > 1 }
                     Column(Modifier.fillMaxWidth().height(if (reorder) 474.dp else 415.dp)
                         .padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                         Text(competitionTitle(group), Modifier.padding(vertical = 12.dp), maxLines = 1,
@@ -336,7 +340,7 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.titleLarge)
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
                             .padding(top = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CompetitionOption(divisionLabel(entry.value, group.entries.map { it.value.belt }.distinct().size > 1), !state.busy, {
+                            CompetitionOption(divisionLabel(entry.value, group.entries.map { it.value.belt }.distinct().size > 1), !state.saving, {
                                 afterSheet {
                                     val latest = model.state.value.community?.competitions.orEmpty()
                                     val index = if (latest.getOrNull(entry.index) == entry.value) entry.index else latest.indexOf(entry.value)
@@ -344,12 +348,12 @@ fun ProfileScreen(
                                 }
                             }, chevron = true) { MedalIcon(entry.value.competitionRank, Modifier.size(18.dp)) }
                             CompetitionOption(stringResource(if (group.pinned) R.string.profile_unpin else R.string.profile_pin),
-                                !state.busy, { afterSheet { model.togglePin(group) } }) { OptionIcon(R.drawable.record_pin) }
-                            CompetitionOption(stringResource(R.string.profile_division_add), !state.busy,
+                                !state.saving, { afterSheet { model.togglePin(group) } }) { OptionIcon(R.drawable.record_pin) }
+                            CompetitionOption(stringResource(R.string.profile_division_add), !state.saving,
                                 { afterSheet { onEditCompetition(-1, group.key) } }, chevron = true) { OptionIcon(R.drawable.profile_icon_plus) }
                             if (reorder) CompetitionOption(stringResource(R.string.profile_order), true,
                                 { afterSheet { model.beginOrder() } })
-                            CompetitionOption(stringResource(R.string.profile_delete), !state.busy,
+                            CompetitionOption(stringResource(R.string.profile_delete), !state.saving,
                                 { afterSheet { deleteGroup = group } }) { OptionIcon(R.drawable.record_trash) }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -374,18 +378,16 @@ fun ProfileScreen(
         onDismissRequest = { deleteGroup = null },
         title = { Text(stringResource(R.string.profile_competition_delete_title)) },
         text = {
+            // 부문 하나면 '…의 부문 1개가 함께'가 어색하다 — 그 기록이 지워진다고만 쓴다(iOS).
             Text(
-                stringResource(
-                    R.string.profile_competition_delete_body,
-                    competitionTitle(pending),
-                    pending.entries.size
-                )
+                if (pending.entries.size == 1) stringResource(R.string.record_delete_body, competitionTitle(pending))
+                else stringResource(R.string.profile_competition_delete_body, competitionTitle(pending), pending.entries.size)
             )
         },
         confirmButton = {
             TextButton(onClick = {
                 model.deleteGroup(pending); deleteGroup = null
-            }, enabled = !state.busy) { Text(stringResource(R.string.profile_delete)) }
+            }) { Text(stringResource(R.string.profile_delete)) }
         },
         dismissButton = {
             TextButton(onClick = {
@@ -397,7 +399,9 @@ fun ProfileScreen(
             cropUri = null; model.uploadImage(output, false, method)
         })
     }
-    BackHandler(enabled = active && (state.imageOperation == ImageOperation.VERIFICATION || (onBackClick != null && state.busy))) {}
+    BackHandler(enabled = active && (state.imageOperation == ImageOperation.VERIFICATION || (onBackClick != null && state.busy))) {
+        if (onBackClick != null) model.notifyBusy()
+    }
     androidx.compose.animation.AnimatedVisibility(
         visible = state.imageOperation == ImageOperation.VERIFICATION,
         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),

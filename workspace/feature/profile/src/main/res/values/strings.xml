@@ -101,6 +101,9 @@
     <string name="profile_leg_lock">하체 관절기</string>
     <string name="profile_load_error">프로필을 불러오는데 실패했어요</string>
     <string name="profile_save_error">저장하지 못했어요. 다시 시도해 주세요</string>
+    <string name="profile_delete_error">삭제하지 못했어요. 다시 시도해 주세요</string>
+    <string name="profile_busy">아직 처리 중이에요. 잠시 후 다시 시도해 주세요</string>
+    <string name="profile_image_busy">사진을 바꾸는 중이에요. 잠시 후 다시 시도해 주세요</string>
     <string name="profile_belt_promotion_rank">%1$s 벨트 승급을 축하해요!</string>
     <string name="profile_belt_promotion_stripe">%1$s 벨트 %2$s을 축하해요!</string>
     <string name="profile_belt_promotion_close">닫기</string>
@@ -279,7 +282,7 @@
     <string name="academy_delete_failed">삭제하지 못했어요. 다시 시도해 주세요</string>
     <string name="profile_favorite_select">선택하기</string>
     <string name="profile_style_pick_hint">아래 줄에서 카드를 골라 주세요</string>
-    <string name="profile_style_skip_message">완료한 단계의 설정은 유지돼요</string>
+    <string name="profile_styles_saved">%1$s을 저장했어요</string>
     <string name="profile_style_save_failed">저장하지 못했어요. 다시 시도해 주세요</string>
     <string name="profile_style_top_info">이미 끝났어. 넌 내 아래 있고, 난 네 위에 있어. 여기서 버티는 건 용기가 아닌 그냥 시간 낭비일 뿐.</string>
     <string name="profile_style_takedown_info">서 있을 수 있을 때 실컷 즐겨 둬. 네 발이 바닥에서 떨어지는 순간, 다음에 닿는 건 네 등이니까.</string>

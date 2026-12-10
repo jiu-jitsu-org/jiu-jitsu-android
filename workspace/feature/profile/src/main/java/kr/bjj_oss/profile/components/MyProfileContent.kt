@@ -7,7 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.rotate
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.*
+import kr.bjj_oss.ui.components.button.NeutralButton
 import kr.bjj_oss.ui.components.button.PrimaryButton
 import kr.bjj_oss.ui.theme.BeltBlack
 import kr.bjj_oss.ui.theme.ColorComponents
@@ -198,13 +200,6 @@ fun MyProfileContent(
                             .padding(start = 20.dp, end = 20.dp, top = 36.dp),
                     ) {
                         val profile = state.community
-                        if (profile != null && state.loadFailed) {
-                            Text(stringResource(R.string.profile_load_error), color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = onRetry, enabled = !state.refreshing) {
-                                Text(stringResource(R.string.profile_retry))
-                            }
-                            Spacer(Modifier.height(16.dp))
-                        }
                         // Favorite Style
                         when {
                             !state.sessionReady || (profile == null && state.refreshing && !state.loadFailed) ->
@@ -212,7 +207,7 @@ fun MyProfileContent(
                             emptyStyleScreen -> EmptyFavoriteStyles(
                                 showRegister = !state.isGuest,
                                 belt = profile?.beltRank,
-                                enabled = !state.busy && !state.loading,
+                                enabled = true,
                                 onRegister = { onStyle("all") },
                             )
                             profile != null -> {
@@ -226,7 +221,6 @@ fun MyProfileContent(
                                     hasOpenedBefore = hasOpenedFavorites,
                                     onFirstOpen = onFavoritesOpened,
                                     onEdit = onStyle,
-                                    enabled = !state.busy && !state.loading,
                                     active = active,
                                 )
                             }
@@ -248,7 +242,7 @@ fun MyProfileContent(
                 Modifier.align(Alignment.TopStart)
                     .windowInsetsPadding(headerInsets)
                     .padding(start = 8.dp, top = 8.dp)
-                    .size(40.dp).clickable(enabled = !state.busy, role = Role.Button, onClick = onBack),
+                    .size(40.dp).clickable(role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(kr.bjj_oss.ui.R.drawable.dock_chevron_left), stringResource(R.string.profile_back),
@@ -284,11 +278,11 @@ fun BeltCardView(
                 failed = true, buttonTitle = stringResource(R.string.profile_retry),
                 enabled = !state.busy, onClick = onRetry,
             )
-            belt != null -> FilledBeltRow(belt, profile.beltStripe, !state.busy, onBelt)
+            belt != null -> FilledBeltRow(belt, profile.beltStripe, true, onBelt)
             else -> BeltCardPrompt(
                 failed = false,
                 buttonTitle = stringResource(if (state.isGuest) R.string.profile_login else R.string.profile_belt_register),
-                enabled = !state.busy && (state.isGuest || profile != null),
+                enabled = true,
                 onClick = if (state.isGuest) onLogin else onBelt,
             )
         }
@@ -461,17 +455,21 @@ private fun CompetitionSection(
         }
         }
         if (state.orderDraft != null) {
-            TextButton(
-                onClick = onCancel,
-                enabled = !state.busy
-            ) { Text(stringResource(R.string.profile_cancel)) }
-            TextButton(
-                onClick = onSave,
-                enabled = !state.busy
-            ) { Text(stringResource(R.string.profile_save)) }
+            // 글자만 있으면 잘 안 보여 바탕이 있는 작은 버튼으로 — 완료가 주 동작이라 파랑(iOS #212).
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeutralButton(
+                    stringResource(R.string.profile_cancel), onClick = onCancel,
+                    modifier = Modifier.heightIn(min = 32.dp), roundedCorner = 8.dp,
+                    horizontalPadding = 12.dp, verticalPadding = 6.dp,
+                )
+                PrimaryButton(
+                    stringResource(R.string.profile_save), onClick = onSave, enabled = !state.saving,
+                    modifier = Modifier.heightIn(min = 32.dp), roundedCorner = 8.dp,
+                    horizontalPadding = 12.dp, verticalPadding = 6.dp,
+                )
+            }
         } else IconButton(
             onClick = onAdd,
-            enabled = !state.busy
         ) {
             Icon(
                 painterResource(R.drawable.profile_icon_plus),
@@ -481,7 +479,6 @@ private fun CompetitionSection(
     }
     if (groups.isEmpty()) Surface(
         onClick = onAdd,
-        enabled = !state.busy,
         shape = RoundedCornerShape(18.dp),
         color = Color(0xFFF5F6F8)
     ) {
@@ -521,10 +518,11 @@ private fun CompetitionSection(
                                     } else false
                                 })
                             }
-                            .pointerInput(group.key, state.busy, editing) {
-                                if (!state.busy && editing) {
+                            .pointerInput(group.key, state.saving, editing) {
+                                if (!state.saving && editing) {
                                     var drag = 0f
-                                    detectDragGesturesAfterLongPress(
+                                    // 손잡이(≡)만 받으므로 누르자마자 끈다. 줄의 나머지는 화면 스크롤 그대로(iOS).
+                                    detectDragGestures(
                                         onDragStart = { drag = 0f },
                                         onDrag = { change, amount ->
                                             change.consume(); drag += amount.y
@@ -546,7 +544,7 @@ private fun CompetitionSection(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !state.busy && state.orderDraft == null) {
+                                .clickable(enabled = state.orderDraft == null) {
                                     if (group.entries.size > 1) expanded =
                                         if (isExpanded) expanded - group.key else expanded + group.key else onGroup(
                                         group, group.entries.first()
@@ -568,34 +566,49 @@ private fun CompetitionSection(
                                         }, RoundedCornerShape(2.dp)
                                     )
                             )
-                            if (group.pinned) Icon(painterResource(R.drawable.record_pin), stringResource(R.string.record_pinned), Modifier.size(14.dp))
                             Column(Modifier.weight(1f)) {
+                                // 고정은 핀 아이콘 없이 굵은 이름으로만 보인다(iOS). 읽을 때는 고정됨을 붙인다.
+                                val name = group.first.competitionName.orEmpty()
+                                val pinnedLabel = stringResource(R.string.record_pinned)
                                 Text(
-                                    group.first.competitionName.orEmpty(),
+                                    name,
+                                    Modifier.semantics { if (group.pinned) contentDescription = "$name, $pinnedLabel" },
                                     style = if (group.pinned) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
                                 )
-                                Text(
-                                    if (group.entries.size > 1) stringResource(
-                                        R.string.profile_division_count,
-                                        group.entries.size,
-                                        group.first.competitionYear ?: 0
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        if (group.entries.size > 1) stringResource(
+                                            R.string.profile_division_count,
+                                            group.entries.size,
+                                            group.first.competitionYear ?: 0
+                                        )
+                                        else listOf(
+                                            divisionLabel(group.first, false),
+                                            group.first.competitionYear?.toString()
+                                        ).filterNotNull().joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall
                                     )
-                                    else listOf(
-                                        divisionLabel(group.first, false),
-                                        group.first.competitionYear?.toString()
-                                    ).filterNotNull().joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
+                                    // 여러 부문 줄은 부가 줄 옆 작은 꺾쇠로 펼침 상태를 보인다(아래 / 위).
+                                    if (group.entries.size > 1) Icon(
+                                        painterResource(kr.bjj_oss.ui.R.drawable.ic_arow_right), null,
+                                        Modifier.size(12.dp).rotate(if (isExpanded) -90f else 90f),
+                                    )
+                                }
                             }
-                            if (editing) Box(handle, contentAlignment = Alignment.Center) { Text("☰") }
-                            else if (!isExpanded) Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
+                            if (!isExpanded) Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
                                 val medals =
                                     group.entries.filter { it.value.competitionRank !is COMPETITION_RANK.PARTICIPATION && it.value.competitionRank != null }
                                 if (medals.isEmpty()) MedalIcon(COMPETITION_RANK.PARTICIPATION())
                                 else medals.sortedBy { medalOrder(it.value.competitionRank) }
                                     .forEach { MedalIcon(it.value.competitionRank, Modifier.size(22.dp)) }
                             }
-                            if (group.entries.size > 1) Text(if (isExpanded) "−" else "+")
+                            // 줄 끝: 순서 바꾸기 중엔 ≡(손잡이), 눌러서 시트가 뜨는 줄은 ›, 펼치는 줄은 자리만 비운다.
+                            if (editing) Box(handle, contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.profile_icon_reorder), null, Modifier.size(18.dp))
+                            } else Icon(
+                                painterResource(kr.bjj_oss.ui.R.drawable.ic_arow_right), null,
+                                Modifier.size(18.dp).alpha(if (group.entries.size > 1) 0f else 1f),
+                            )
                         }
                         AnimatedVisibility(isExpanded && !editing,
                             enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(500)),
@@ -606,7 +619,7 @@ private fun CompetitionSection(
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clickable(enabled = !state.busy && state.orderDraft == null) {
+                                                .clickable(enabled = state.orderDraft == null) {
                                                     onGroup(group, entry)
                                                 }
                                                 .padding(horizontal = 28.dp, vertical = 12.dp),
@@ -620,6 +633,10 @@ private fun CompetitionSection(
                                                 ), Modifier.weight(1f)
                                             )
                                             MedalIcon(entry.value.competitionRank)
+                                            Icon(
+                                                painterResource(kr.bjj_oss.ui.R.drawable.ic_arow_right), null,
+                                                Modifier.padding(start = 8.dp).size(18.dp),
+                                            )
                                         }
                                     }
                             }

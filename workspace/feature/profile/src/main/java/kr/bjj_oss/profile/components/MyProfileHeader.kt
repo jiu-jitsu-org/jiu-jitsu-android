@@ -79,13 +79,13 @@ internal fun MyProfileHeader(
                 GreetingLine(stringResource(R.string.profile_guest_description), subtitle, foreground.copy(alpha = .7f), 32.dp)
             } else {
                 HeaderEditRow(state.nickname, title, foreground, 1f, 29.dp, state.user?.role == "OWNER",
-                    stringResource(R.string.profile_nickname_edit), !state.busy, onNickname)
+                    stringResource(R.string.profile_nickname_edit), true, onNickname)
                 when {
                     academy != null -> HeaderEditRow(academy, subtitle, foreground, .7f, 32.dp, false,
-                        stringResource(R.string.profile_academy_edit), !state.busy, onAcademy)
+                        stringResource(R.string.profile_academy_edit), true, onAcademy)
                     needsAcademy -> {
                         Spacer(Modifier.height(15.dp))
-                        AcademyPrompt(!state.busy, onAcademy)
+                        AcademyPrompt(true, onAcademy)
                     }
                     else -> Spacer(Modifier.height(32.dp))
                 }
