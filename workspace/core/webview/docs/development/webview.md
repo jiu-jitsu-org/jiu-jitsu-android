@@ -68,6 +68,7 @@
 - AppBridge.postMessage(String)를 모든 인스턴스에 로드 전에 등록한다.
 - JSON 필드 타입을 검증하고 JSON serializer로 JS 문자열을 escape한다. 전체 payload를 로그에 쓰지 않는다.
 - `OPEN_USER_PROFILE`의 payload에는 JSON 정수 `userId`(Kotlin `Int`)와 Boolean `isMe`가 모두 필요하다. 필드가 누락되거나 타입이 잘못되면 메시지를 무시한다.
+- `ANALYTICS_EVENT`는 이름 형식, 키 규칙 · 예약 키(`surface` · `search_term` · `user_id` · `analytics_id`) · 예약 접두어, 값(문자열 100자 이하 · ±2^53 정수), 꼬리표 24개 이하만 검사한다. 이벤트별 꼬리표 목록은 두지 않는다 — 웹이 꼬리표를 더해도 앱 배포 없이 기록된다. 이벤트 이름 사전은 app `AppAnalytics` 한 곳에 둔다(iOS와 같음). 키 규칙 · 개수 · 길이는 `AppAnalytics.isRecordable`과 같게 유지한다.
 - 문서 시작마다 generation/ready/guard/대기 결과를 초기화한다. READY 전 요청은 수신하고 응답만 대기한다.
 - onPageFinished 자체를 READY나 인증 ACK로 간주하지 않는다. 아래 임시 예외에서는 동일한 준비 검사를 시도하는 계기로만 사용한다. 반복 READY에 토큰/reload를 반복하지 않는다.
 - 결과는 webViewId + generation + requestId에 묶는다. 재생성·닫힘 이후 결과는 폐기한다.
@@ -106,7 +107,7 @@ bash scripts/check-architecture.sh
 ## 출시 전 공동 조치
 
 웹의 세션 GET/POST/DELETE 경쟁, 로그인 후 SSR 갱신, 목록 복귀 이벤트,
-민감 로그, 없는 수정 경로, 신고 customText, 태그, Android 설치 fallback은 앱만으로 고칠 수 없다.
+민감 로그, 신고 customText, 태그, Android 설치 fallback은 앱만으로 고칠 수 없다.
 명시적 복귀/세션 ACK/capabilities는 현재 계약에 없으므로 임의 메시지를 추가하지 않는다.
 계정 전환은 기존 WebView를 폐기하고 새 쿠키를 준비한다. 이미 서버에서 진행 중인 웹 세션
 쓰기의 완전한 취소는 보장할 수 없으므로 웹의 세대 검사/직렬화 완료가 출시 조건이다.

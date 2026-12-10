@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | 1 필수 계약 | 모든 WebView에 동일 AppBridge, READY 후 회신, refresh는 앱, 상세는 별도 화면 | 공통 생성기/문서 상태/스택으로 강제 |
 | 2 주소 | WEB_ORIGIN은 Next 서버, API 서버가 아님. basePath 없음. SSR/BFF는 APK asset에서 실행 불가 | 독립 origin 설정, HTTPS/정규화 port/userinfo 검사, 초기 loadUrl도 검사 |
-| 2 경로 | 피드는 /, 상세 /community/{positive id}, 작성 /community/write, policies/service/version | /community와 /edit 및 /api 화면 차단. 정책에는 네이티브 닫기 |
+| 2 경로 | 피드는 /, 상세 /community/{positive id}, 작성 /community/write, policies/service/version | 웹 수정 화면 /community/{positive id}/edit 허용. /community와 /api 화면 차단. 정책에는 네이티브 닫기 |
 | 2 로컬 | adb reverse localhost 권장. IP HTTP는 randomUUID secure context 문제 | HTTP debug allowlist를 좁게 유지, production Secure 쿠키 약화 금지 |
 | 3 책임 | SSR 첫 조회와 브라우저 BFF 요청은 다름. 변경 API/업로드는 웹 책임 | 네이티브는 shouldInterceptRequest로 웹 네트워크를 재구현하지 않음 |
 | 4 초기화 | JS/DOM storage 필수, third-party cookie 불필요, file/mixed content 금지 | 모든 메인/서브에 동일 설정·R8 규칙 |
@@ -140,7 +140,7 @@ bash scripts/check-architecture.sh
 - WebView 참조는 Composition 수명에만 둔다. 탭을 떠나거나 Activity가 재생성되면 파기된다.
   서브 화면 사이에는 부모 인스턴스를 보존한다. 영구 초안 복원은 이번 범위가 아니다.
 - push/modal은 독립 전체 화면 컨테이너로 처리한다. 서로 다른 전환 애니메이션은 제공하지 않는다.
-- 현재 경로 allowlist 외의 신규 웹 화면은 정책·테스트를 함께 추가한다. 없는 /edit를 앱에서 구현하지 않는다.
+- 현재 경로 allowlist 외의 신규 웹 화면은 정책·테스트를 함께 추가한다. 게시글 수정은 웹 화면(`/community/{positive id}/edit`)을 서브 화면으로 열고 앱에서 따로 구현하지 않는다.
 - bridge confirm은 파괴적 동작 표시와 가변 본문 스크롤이 필요하므로 기존 CommonDialog의
   고정 표면 대신 Material3 AlertDialog를 사용한다. 앱 디자인 확정 시 공통 컴포넌트 API를 확장할 수 있다.
 
