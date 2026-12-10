@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kr.bjj_oss.setting.R
+import kr.bjj_oss.ui.theme.ColorSemantic
 
 private val settingsFont = FontFamily(
     Font(kr.bjj_oss.ui.R.font.pretendard_medium, FontWeight.Medium),
@@ -62,22 +64,29 @@ internal fun SettingCard(content: @Composable ColumnScope.() -> Unit) {
         .padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
 }
 
+/**
+ * [description]을 주면 줄 안의 글자 대신 그 문장 하나로 읽힌다. 누름 역할과 [clickLabel]은 바깥 clickable에
+ * 있어 그대로 남는다.
+ */
 @Composable
 internal fun SettingItem(title: String, icon: Int, onClick: (() -> Unit)? = null,
+                         chevron: Boolean = onClick != null, description: String? = null, clickLabel: String? = null,
                          trailing: @Composable (() -> Unit)? = null) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val action = if (onClick == null) Modifier.semantics(mergeDescendants = true) {} else
-        Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-    Box(Modifier.fillMaxWidth().then(action)) {
+        Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button,
+            onClickLabel = clickLabel, onClick = onClick)
+    val announcement = if (description == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = description }
+    Box(Modifier.fillMaxWidth().then(action).then(announcement)) {
         if (pressed) Box(Modifier.matchParentSize().padding(horizontal = 8.dp)
             .background(colorResource(R.color.settings_pressed), RoundedCornerShape(10.dp)))
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 16.dp, end = if (onClick == null) 16.dp else 8.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 16.dp, end = if (chevron) 8.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingIcon(icon)
             Text(title, Modifier.weight(1f), style = labelStyle(14), color = colorResource(R.color.settings_primary_text))
             trailing?.invoke()
-            if (onClick != null) Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+            if (chevron) Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.settings_chevron_right), null, Modifier.size(18.dp),
                     tint = colorResource(R.color.settings_secondary_text))
             }
@@ -88,6 +97,15 @@ internal fun SettingItem(title: String, icon: Int, onClick: (() -> Unit)? = null
 @Composable
 private fun SettingIcon(icon: Int) = Icon(painterResource(icon), null, Modifier.size(18.dp),
     tint = colorResource(R.color.settings_primary_text))
+
+/** 줄 안의 눌리지 않는 작은 표시. 줄 전체가 눌릴 때 옆 글자와 같은 크기로 붙인다. */
+@Composable
+internal fun SettingCapsule(label: Int) {
+    Box(Modifier.heightIn(min = 24.dp).background(ColorSemantic.Surface.SurfaceSecondary, CircleShape)
+        .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Text(stringResource(label), style = labelStyle(12), color = ColorSemantic.Text.TextPrimary)
+    }
+}
 
 @Composable
 internal fun ToggleRow(title: Int, icon: Int, checked: Boolean?, onChange: (Boolean) -> Unit, hint: Int? = null) {

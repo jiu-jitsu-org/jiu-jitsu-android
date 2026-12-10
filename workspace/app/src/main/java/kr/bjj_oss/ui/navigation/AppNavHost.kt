@@ -233,26 +233,29 @@ private fun AppNavigationGraph(
             ) { }
             composable<HomeScreen>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) { }
 
-            composable<SettingScreen> {
+            composable<SettingScreen> { entry ->
+                // 로그아웃 · 탈퇴 뒤 홈으로 가는 동안 설정은 페이드로 사라지며 아직 눌린다.
+                // 그 사이 누름이 홈을 꺼내거나 다른 화면을 열지 않게 현재 화면일 때만 처리한다.
+                val current = { nav.currentBackStackEntry === entry }
                 // 기존 설정 목적지를 설정 feature의 화면 진입점에 연결한다.
                 SettingRoute(
                     versionName = BuildConfig.VERSION_NAME, versionCode = BuildConfig.VERSION_CODE,
                     supportAddress = BuildConfig.SETTINGS_SUPPORT_EMAIL, model = account,
-                    onBack = { nav.popBackStack() },
-                    onLogin = { nav.navigate(SettingsLoginDestination) { launchSingleTop = true } },
-                    onDocument = openDocument,
-                    onAnalytics = { nav.navigate(AnalyticsDestination) { launchSingleTop = true } },
+                    onBack = { if (current()) nav.popBackStack() },
+                    onLogin = { if (current()) nav.navigate(SettingsLoginDestination) { launchSingleTop = true } },
+                    onDocument = { if (current()) openDocument(it) },
+                    onAnalytics = { if (current()) nav.navigate(AnalyticsDestination) { launchSingleTop = true } },
                     onBlocked = {
-                        if (webPolicy?.resolveScreenPath("/community/blocked-users") != null)
+                        if (current() && webPolicy?.resolveScreenPath("/community/blocked-users") != null)
                             nav.navigate(BlockedUsersDestination) { launchSingleTop = true }
                     },
                     onUpdate = {
                         val url = BuildConfig.SETTINGS_STORE_URL
-                        if (url.isNotBlank()) try {
+                        if (current() && url.isNotBlank()) try {
                             context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
                         } catch (_: android.content.ActivityNotFoundException) { }
                     },
-                    onNotifications = { nav.navigate(NotificationDestination) { launchSingleTop = true } },
+                    onNotifications = { if (current()) nav.navigate(NotificationDestination) { launchSingleTop = true } },
                     padding = padding,
                 )
             }
