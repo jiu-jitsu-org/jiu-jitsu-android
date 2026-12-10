@@ -214,20 +214,37 @@
     <string name="profile_favorite_choose">고르는 화면으로 가요</string>
     <string name="public_profile_failed">잠시 문제가 생겼어요</string>
     <string name="public_profile_missing">존재하지 않는 회원이에요</string>
+    <string name="public_profile_missing_message">탈퇴했거나 찾을 수 없는 회원이에요.</string>
     <string name="public_profile_no_belt">아직 등록하지 않았어요</string>
     <string name="public_profile_no_records">아직 남긴 대회 기록이 없어요</string>
     <string name="public_profile_belt_prompt">내 벨트도 보여 줄까요?</string>
+    <string name="public_profile_belt_prompt_message">프로필과 글 옆에 함께 보여요</string>
+    <string name="public_profile_belt_failed">저장하지 못했어요. 다시 눌러 주세요</string>
+    <string name="public_profile_belt_saved">벨트를 저장했어요</string>
     <string name="public_profile_later">나중에</string>
     <string name="public_profile_report">신고하기</string>
-    <string name="public_profile_reported">신고를 접수했어요</string>
-    <string name="public_profile_reason_detail">신고 사유 (최대 200자)</string>
+    <string name="public_profile_report_title">어떤 문제인가요?</string>
+    <string name="public_profile_report_message">신고는 익명으로 처리되며, 검토 후 조치돼요.</string>
+    <string name="public_profile_reason_detail">신고할 내용을 입력해 주세요.</string>
+    <string name="public_profile_reported">회원을 신고했어요</string>
+    <string name="public_profile_already_reported">이미 신고한 회원이에요</string>
+    <string name="public_profile_report_failed">회원을 신고하지 못했어요</string>
+    <string name="public_profile_report_done">신고했어요</string>
+    <string name="public_profile_offer_block">%1$s님을 차단할까요? 차단하면 이 회원의 글과 댓글이 보이지 않아요.</string>
+    <string name="public_profile_offer_block_later">괜찮아요</string>
+    <string name="public_profile_reported_and_blocked">신고하고 차단했어요</string>
     <string name="public_profile_block">차단하기</string>
     <string name="public_profile_unblock">차단 해제</string>
-    <string name="public_profile_block_confirm">%1$s님을 차단할까요?</string>
-    <string name="public_profile_action_failed">요청을 처리하지 못했어요. 다시 시도해 주세요.</string>
+    <string name="public_profile_block_title">%1$s님 차단</string>
+    <string name="public_profile_block_message">차단하면 이 회원의 글과 댓글이 보이지 않아요.</string>
+    <string name="public_profile_block_action">차단</string>
+    <string name="public_profile_blocked">회원을 차단했어요</string>
+    <string name="public_profile_block_failed">회원을 차단하지 못했어요</string>
+    <string name="public_profile_unblocked">차단을 해제했어요</string>
+    <string name="public_profile_unblock_failed">차단을 해제하지 못했어요</string>
     <string name="public_profile_photo">%1$s 프로필 사진</string>
     <string-array name="public_profile_reasons">
-        <item>욕설 및 비방</item><item>광고 및 홍보</item><item>음란 또는 부적절한 콘텐츠</item><item>분쟁유도</item>
+        <item>욕설 및 비방</item><item>광고 및 홍보</item><item>음란 또는 부적절한 콘텐츠</item><item>분쟁 유도</item>
         <item>혐오 및 괴롭힘</item><item>개인정보 노출 및 권리 침해</item><item>불법촬영물</item><item>기타</item>
     </string-array>
     <string name="profile_pick_pattern">배경 고르기</string>
