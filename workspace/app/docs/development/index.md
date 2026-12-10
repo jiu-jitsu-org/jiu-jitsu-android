@@ -168,9 +168,10 @@ Debug와 Release는 각각 `app/src/debug/google-services.json`과
 신규 로그인·회원가입 이벤트 이름은 `login_start`, `login_fail`, `sign_up`이며
 로그인 제공자는 `method`로 기록한다. GA4의 기존 퍼널은 배포 시 이 이름으로 갱신한다.
 
-이용 통계 설정은 네이티브와 WebView에 공통으로 적용된다. WebView 이벤트의 허용 키는
-`BridgeCodec`에서 검증하며, 새 이벤트를 추가할 때는 웹 배포 전에 Android 수용 범위를 갱신한다.
-`screen_load`의 성공 시점은 `PAGE_READY`다. `load_ms`와 `metric_value`는 숫자로 전송한다.
+이용 통계 설정은 네이티브와 WebView에 공통으로 적용된다. WebView 이벤트는 `BridgeCodec`이 형식(이름 · 키 규칙,
+값, 개수, 길이)만 검증하고, 이벤트 이름은 `AppAnalytics`의 사전 하나로 거른다(iOS와 같음). 웹이 이미 있는 이벤트에
+꼬리표를 더하는 것은 앱 배포 없이 기록되며, 새 이벤트 **이름**은 웹 배포 전에 사전에 더한다.
+`screen_load`의 성공 시점은 `PAGE_READY`다. `load_ms`와 `metric_value`는 숫자로 전송한다(숫자가 아닌 값이 오면 기록을 버리지 않고 문자열로 남긴다).
 개발 속성 수신 검증은 `adb shell setprop debug.firebase.analytics.app kr.bjj_oss`를 실행하고
 앱을 다시 연 뒤 DebugView에서 진행한다. 검증 후에는 같은 명령의 마지막 인자를 `.none.`으로 바꾼다.
 

@@ -68,46 +68,52 @@ class AppAnalytics @Inject constructor(@ApplicationContext context: Context) : A
         }
     }
 
-    private val eventNames = setOf(
-        "app_open", "session_restore", "guest_start", "login_start",
-        "login", "login_fail", "sign_up", "logout",
-        "account_delete", "push_permission_result", "push_settings_prompt", "app_update_prompt",
-        "push_open", "deeplink_open", "profile_view", "profile_edit",
-        "competition_record_start", "competition_record_save", "screen_load", "notification_setting_change",
-        "support_contact", "screen_view", "login_prompt_view", "select_content",
-        "list_load_more", "post_write_start", "photo_attach", "post_write_cancel",
-        "post_create", "post_edit", "post_delete", "comment_create",
-        "comment_delete", "comment_sort_change", "link_open", "competition_filter_apply",
-        "competition_view_change", "banner_view", "banner_click", "competition_interest",
-        "competition_link_click", "competition_story_more", "feed_competition_filter", "competition_info_report",
-        "notification_read_all", "content_alert_toggle", "share", "open_app_click",
-        "content_like", "content_save", "content_hide", "report_submit",
-        "user_block", "balance_vote", "belt_update", "belt_prompt",
-        "error_shown", "web_vital", "ui_click", "category_select",
-        "search", "feature_interest",
-    )
-    private val validName = Regex("[A-Za-z][A-Za-z0-9_]{0,39}")
-    private val reservedPrefixes = listOf("firebase_", "google_", "ga_")
-
-    private fun validKey(key: String) =
-        validName.matches(key) && reservedPrefixes.none(key::startsWith)
-
     @Synchronized
     override fun record(name: String, parameters: Map<String, String>, surface: String) {
-        if (surface !in setOf("native", "webview") || !enabled.value || name !in eventNames || parameters.size > 24) return
+        if (surface !in setOf("native", "webview") || !enabled.value || !isRecordable(name, parameters)) return
         val bundle = Bundle()
         for ((key, value) in parameters) {
-            if (!validKey(key) || key in setOf("surface", "search_term", "user_id", "analytics_id") || value.codePointCount(0, value.length) > 100) return
-            if (key == "load_ms" || key == "metric_value") {
-                bundle.putLong(key, value.toLongOrNull() ?: return)
-            } else {
-                bundle.putString(key, value)
-            }
+            // 숫자 키라도 숫자가 아닌 값이면 기록째 버리지 않고 문자열로 남긴다(iOS는 문자열 값을 그대로 기록).
+            val number = if (key == "load_ms" || key == "metric_value") value.toLongOrNull() else null
+            if (number != null) bundle.putLong(key, number) else bundle.putString(key, value)
         }
         bundle.putString("surface", surface)
         firebase.logEvent(name, bundle)
     }
 }
+
+/** 이벤트 이름 사전(iOS AnalyticsEvent.Name과 같음). 웹 브리지도 이름은 여기서만 거른다(BridgeCodec은 형식만). */
+private val eventNames = setOf(
+    "app_open", "session_restore", "guest_start", "login_start",
+    "login", "login_fail", "sign_up", "logout",
+    "account_delete", "push_permission_result", "push_settings_prompt", "app_update_prompt",
+    "push_open", "deeplink_open", "profile_view", "profile_edit",
+    "competition_record_start", "competition_record_save", "screen_load", "notification_setting_change",
+    "support_contact", "screen_view", "login_prompt_view", "select_content",
+    "list_load_more", "post_write_start", "photo_attach", "post_write_cancel",
+    "post_create", "post_edit", "post_delete", "comment_create",
+    "comment_delete", "comment_sort_change", "link_open", "competition_filter_apply",
+    "competition_view_change", "banner_view", "banner_click", "competition_interest",
+    "competition_link_click", "competition_story_more", "feed_competition_filter", "competition_info_report",
+    "notification_read_all", "content_alert_toggle", "share", "open_app_click",
+    "content_like", "content_save", "content_hide", "report_submit",
+    "user_block", "balance_vote", "belt_update", "belt_prompt",
+    "error_shown", "web_vital", "ui_click", "category_select",
+    "search", "feature_interest",
+)
+private val validName = Regex("[A-Za-z][A-Za-z0-9_]{0,39}")
+private val reservedPrefixes = listOf("firebase_", "google_", "ga_")
+private val reservedKeys = setOf("surface", "search_term", "user_id", "analytics_id")
+
+/**
+ * GA가 조용히 버리거나 잘라 내는 기록을 보내기 전에 거른다(iOS AnalyticsValidation): 사전에 있는 이름,
+ * 규칙에 맞는 키(예약 키 · 접두어 X), `surface`를 더해 25개 이하, 값 100자 이하. 하나라도 어긋나면 기록 전체를 버린다.
+ */
+internal fun isRecordable(name: String, parameters: Map<String, String>): Boolean =
+    name in eventNames && parameters.size <= 24 && parameters.all { (key, value) ->
+        validName.matches(key) && reservedPrefixes.none(key::startsWith) && key !in reservedKeys &&
+            value.codePointCount(0, value.length) <= 100
+    }
 
 /** 웹이 보낸 belt_update의 띠 · 그랄 → 사용자 속성 값(belt 소문자, stripes 0~4). 사전 밖 값이면 null. */
 internal fun webBeltProperties(belt: String?, stripes: Long?): Pair<String, String>? {

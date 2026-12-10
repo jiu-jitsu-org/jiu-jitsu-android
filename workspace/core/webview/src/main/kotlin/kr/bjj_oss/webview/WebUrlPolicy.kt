@@ -55,6 +55,8 @@ class WebUrlPolicy private constructor(
         "/policies", "/policies/terms-of-service", "/competition",
         "/policies/privacy-policy", "/policies/marketing-consent", "/service-info", "/version-info",
     ) || Regex("/community/[1-9][0-9]*").matches(path)
+        // 웹 게시글 수정 화면(FE #44). ⋮ 수정하기가 OPEN_SUBVIEW로 연다. 비로그인 · 남의 글은 웹 서버가 상세로 redirect한다.
+        || Regex("/community/[1-9][0-9]*/edit").matches(path)
         // FCM type/data에서 생성한 상세와 웹 알림함 OPEN_SUBVIEW가 같은 검증을 사용한다.
         || Regex("/community/balance/[1-9][0-9]*").matches(path)
         || Regex("/competition/[1-9][0-9]*").matches(path)

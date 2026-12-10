@@ -23,6 +23,33 @@ class WebContractTest {
         }
     }
 
+    @Test fun analyticsKeepsParametersTheWebAddsToKnownEvents() {
+        // 웹이 이미 있는 이벤트에 꼬리표를 더해도 이벤트째 버리지 않는다(#62, iOS와 같음).
+        val share = """{"type":"ANALYTICS_EVENT","payload":{"name":"share","params":{"content_type":"post","content_id":3,"method":"copy","from":"post_detail"}}}"""
+        assertEquals(
+            WebMessage.Analytics("share", mapOf("content_type" to "post", "method" to "copy", "from" to "post_detail"), mapOf("content_id" to 3L)),
+            BridgeCodec.decode(share),
+        )
+        // 이름 사전은 앱 기록 단계(AppAnalytics)가 본다. 디코더는 형식만 본다.
+        assertEquals(WebMessage.Analytics("future_event", emptyMap(), emptyMap()),
+            BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"future_event"}}"""))
+    }
+
+    @Test fun analyticsStillRejectsMalformedNamesKeysAndCounts() {
+        for (name in listOf("", "1event", "_event", "bad-name", "a".repeat(41))) {
+            assertNull(name, BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"$name","params":{}}}"""))
+        }
+        assertNotNull(BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"${"a".repeat(40)}","params":{}}}"""))
+        val keys = listOf("surface", "search_term", "user_id", "analytics_id", "firebase_x", "google_x", "ga_x", "1key", "bad-key", "k".repeat(41))
+        for (key in keys) {
+            assertNull(key, BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"share","params":{"$key":"v"}}}"""))
+        }
+        fun params(count: Int) = (1..count).joinToString(",", "{", "}") { "\"k$it\":\"v\"" }
+        assertNotNull(BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"share","params":${params(24)}}}"""))
+        assertNull(BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"share","params":${params(25)}}}"""))
+        assertNotNull(BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"share","params":{"from":"${"x".repeat(100)}"}}}"""))
+    }
+
     @Test fun openUserProfileDecodesBothFields() {
         assertEquals(WebMessage.OpenUserProfile(5, false),
             BridgeCodec.decode("""{"type":"OPEN_USER_PROFILE","payload":{"userId":5,"isMe":false}}"""))
@@ -54,7 +81,8 @@ class WebContractTest {
     }
     private val policy = WebUrlPolicy("https://web.example.com:443/")
     @Test fun trustedRoutesAndNormalizedPort() {
-        listOf("/", "/community/3", "/community/write", "/community/3?sort=oldest", "/policies/privacy-policy", "/version-info?osName=ANDROID").forEach {
+        listOf("/", "/community/3", "/community/write", "/community/3?sort=oldest", "/policies/privacy-policy", "/version-info?osName=ANDROID",
+            "/community/3/edit", "/community/3/edit?from=post_detail", "/community/12/edit?from=home").forEach {
             assertTrue(it, policy.isTrustedDocument("https://web.example.com$it"))
         }
         assertEquals("https://web.example.com", policy.origin)
@@ -64,9 +92,20 @@ class WebContractTest {
             "https://web.example.com.evil.test/", "https://web.example.com@evil.test/", "https://evil.test@web.example.com/",
             "http://web.example.com/", "https://web.example.com:444/", "javascript:alert(1)", "file:///etc/passwd",
             "content://images/1", "intent://open", "//web.example.com/", "https://web.example.com/api/health",
-            "https://web.example.com/community", "https://web.example.com/community/0", "https://web.example.com/community/3/edit",
+            "https://web.example.com/community", "https://web.example.com/community/0",
             "https://web.example.com/community/%33", "https://web.example.com/policies/../api/auth/session",
         ).forEach { assertFalse(it, policy.isTrustedDocument(it)) }
+    }
+    @Test fun postEditScreenFollowsTheDetailIdRule() {
+        assertEquals("https://web.example.com/community/3/edit?from=post_detail",
+            policy.resolveScreenPath("/community/3/edit?from=post_detail"))
+        listOf(
+            "/community/0/edit", "/community/03/edit", "/community/%33/edit", "/community/me/edit",
+            "/community/3/edit/", "/community/3/edit/x", "/community/3/EDIT", "/community/3/edit;x", "/community/3/../edit",
+            "/community/balance/3/edit", "/competition/3/edit",
+        ).forEach { assertFalse(it, policy.isTrustedDocument("https://web.example.com$it")) }
+        assertFalse(policy.isTrustedDocument("https://evil.test/community/3/edit"))
+        assertFalse(policy.isTrustedDocument("https://web.example.com:444/community/3/edit"))
     }
     @Test fun nativeSubviewPathsResolveOnlyAllowedSameOriginScreens() {
         listOf("/community/notifications", "/community/search", "/community/me").forEach { path ->
