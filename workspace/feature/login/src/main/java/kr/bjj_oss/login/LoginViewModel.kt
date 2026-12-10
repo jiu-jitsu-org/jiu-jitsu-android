@@ -2,6 +2,9 @@ package kr.bjj_oss.login
 
 import android.content.Context
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.kakao.sdk.common.model.ApiError
+import com.kakao.sdk.common.model.AuthError
+import com.kakao.sdk.common.model.AuthErrorCause
 import com.kakao.sdk.common.model.ClientError
 import com.kakao.sdk.common.model.ClientErrorCause
 import androidx.compose.runtime.getValue
@@ -17,10 +20,14 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.kakao.sdk.auth.model.OAuthToken
 import com.kakao.sdk.user.UserApiClient
+import kr.bjj_oss.data.repository.AnalyticsRepository
+import kr.bjj_oss.data.repository.ErrorShownType
 import kr.bjj_oss.data.repository.SessionRepository
 import kr.bjj_oss.data.repository.SnsLoginRepository
+import kr.bjj_oss.data.repository.recordErrorShown
 import kr.bjj_oss.login.model.LoginType
 import kr.bjj_oss.login.model.SnsLoginSucceedType
+import kr.bjj_oss.model.AppError
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.SessionUpdate
 import kr.bjj_oss.ui.state.UiState
@@ -28,12 +35,11 @@ import kr.bjj_oss.ui.state.toUiError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kr.bjj_oss.data.repository.recordErrorShown
 
 /** Owns provider sign-in and converts its credential into an application session. */
 @HiltViewModel
 class LoginViewModel @Inject constructor(
-    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
+    private val analytics: AnalyticsRepository,
     private val snsLoginRepository: SnsLoginRepository,
     private val sessionRepository: SessionRepository,
 ) : ViewModel() {
@@ -43,7 +49,20 @@ class LoginViewModel @Inject constructor(
     var loginType by mutableStateOf(LoginType.GOOGLE)
         private set
 
-    internal fun recordScreen(parameters: Map<String, String>) = analytics.record("screen_view", parameters)
+    // 이 화면 구성 동안 보인 로그인 흐름 화면(이름/section → 층). 화면을 떠나면(leaveScreen) 비운다.
+    private val shownScreens = mutableMapOf<String, Int>()
+
+    /**
+     * 로그인 흐름의 화면 기록(screen_view). 위에 뜬 약관 시트 · 약관이 닫혀 아래 화면이 다시 보이면 from=back(iOS).
+     * 아래 화면이 보이면 그 위 화면은 닫힌 것이라 잊는다(다시 열면 처음 보이는 것).
+     */
+    internal fun recordScreen(parameters: Map<String, String>) {
+        val level = when (parameters["screen_name"]) { "login" -> 0; "signup_terms" -> 1; else -> 2 }
+        shownScreens.entries.removeAll { it.value > level }
+        val key = "${parameters["screen_name"]}/${parameters["section"].orEmpty()}"
+        val shownAgain = shownScreens.put(key, level) != null && parameters["from"] != "resume"
+        analytics.record("screen_view", if (shownAgain) parameters + ("from" to "back") else parameters)
+    }
 
     // Provider credentials are scoped to this ViewModel instance. They are neither saved in
     // Compose state nor attached to singleton provider objects, which limits accidental exposure.
@@ -55,7 +74,7 @@ class LoginViewModel @Inject constructor(
     private var loginEntry: String? = null
     private var providerPending = false
 
-    fun leaveScreen() { generation++; providerPending = false }
+    fun leaveScreen() { generation++; providerPending = false; shownScreens.clear() }
 
     fun enterLogin(sheetOpen: Boolean) { if (!sheetOpen && loginUiState !is UiState.Success) signupOpen = false }
 
@@ -71,7 +90,7 @@ class LoginViewModel @Inject constructor(
         providerPending = false
         analytics.record("login_fail", mapOf("method" to loginType.type.lowercase(), "reason" to reason))
         // SNS 단계 실패는 서버 코드가 없어 종류를 모른다(iOS도 SNS 오류는 unknown).
-        analytics.recordErrorShown("unknown")
+        analytics.recordErrorShown(ErrorShownType.UNKNOWN)
         loginUiState = UiState.Error(message = "", retryable = true)
     }
 
@@ -232,12 +251,12 @@ class LoginViewModel @Inject constructor(
 }
 
 /** 서버 로그인 단계 실패의 login_fail reason. 탈퇴 처리 · 영구 삭제된 계정은 account_problem(iOS loginFailReason). */
-internal fun serverLoginFailReason(error: kr.bjj_oss.model.AppError): String =
+internal fun serverLoginFailReason(error: AppError): String =
     if (error.serverCode in setOf("U0004", "U0005")) "account_problem" else "server_error"
 
 /** 카카오 단계 실패의 login_fail reason. 필수 동의 거부는 permission_required, 그 밖의 인증 · API 실패는 account_problem(iOS AuthErrorMapper). */
 internal fun kakaoFailReason(error: Throwable?): String = when {
-    error is com.kakao.sdk.common.model.AuthError && error.reason == com.kakao.sdk.common.model.AuthErrorCause.AccessDenied -> "permission_required"
-    error is com.kakao.sdk.common.model.AuthError || error is com.kakao.sdk.common.model.ApiError -> "account_problem"
+    error is AuthError && error.reason == AuthErrorCause.AccessDenied -> "permission_required"
+    error is AuthError || error is ApiError -> "account_problem"
     else -> "sns_error"
 }

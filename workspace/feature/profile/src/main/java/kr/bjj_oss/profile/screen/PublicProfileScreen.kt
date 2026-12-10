@@ -22,8 +22,9 @@ import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.components.*
 import kr.bjj_oss.profile.viewmodel.PublicProfileViewModel
 
+/** [from]: `profile_view`의 from 사전 값. 프로필을 연 화면에서 앱이 정해 넘긴다(분석 전용, 모르면 null). */
 @Serializable
-data class PublicProfileDestination(val userId: Int)
+data class PublicProfileDestination(val userId: Int, val from: String? = null)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

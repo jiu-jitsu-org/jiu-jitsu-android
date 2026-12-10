@@ -181,7 +181,9 @@ MY 조회 응답은 요청 당시 세션 revision이 일치할 때 적용한다.
 
 이벤트 이름 · 값은 iOS(develop `c85aeba`의 `AnalyticsEvent`)와 같은 사전 값을 쓴다. 여러 화면이 같이 쓰는
 값 규칙(`error_shown`의 종류 · 코드, `belt_update`의 change, `profile_edit`)은 `core:data`의
-`AnalyticsEvents.kt`에 모은다. 화면 조회는 맨 위 화면이 바뀔 때만 남긴다. 위에 뜬 화면(네이티브 화면 ·
+`AnalyticsEvents.kt`에 모은다(`error_type` 값은 `ErrorShownType`). 앱 네비게이션 화면 · 도크 버튼 기록은
+`NavigationAnalyticsViewModel`이 주입받은 저장소로 남긴다. `profile_view`의 from은 프로필을 연 웹 페이지가 알린
+화면으로 정해 목적지 인자(`PublicProfileDestination.from`)로 넘긴다. 화면 조회는 맨 위 화면이 바뀔 때만 남긴다. 위에 뜬 화면(네이티브 화면 ·
 로그인 모달 · 다른 탭)이 닫혀 같은 화면이 다시 보이면 `from=back`(탭 전환이면 `tab_bar`)으로 남기고,
 확인 · 선택 시트 · 로그인 안내 · 사진 선택처럼 잠깐 가렸다 닫히는 것은 다시 남기지 않는다.
 `from=resume`은 화면이 보이는 동안 ON_STOP을 거쳐(백그라운드 복귀) 돌아온 때만 남긴다.

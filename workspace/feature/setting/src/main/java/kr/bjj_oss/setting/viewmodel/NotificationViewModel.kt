@@ -52,6 +52,21 @@ class NotificationViewModel @Inject constructor(
 ) : ViewModel() {
     internal fun canDisplay() = device.canDisplayNotifications()
 
+    /** 설정 › 알림에서 물은 기기 알림 권한의 답(`push_permission_result`, iOS settings_device · settings_competition). */
+    internal fun recordPermissionResult(granted: Boolean, enabled: Boolean, competition: Boolean) {
+        analytics.setUserProperty("push_enabled", enabled.toString())
+        analytics.record("push_permission_result", mapOf(
+            "result" to if (granted) "granted" else "denied",
+            "trigger" to if (competition) "settings_competition" else "settings_device",
+        ))
+    }
+
+    /** 관심 대회 알림을 켜려는데 기기 알림이 꺼져 있어 띄운 안내에서 고른 것(`push_settings_prompt`). */
+    internal fun recordSettingsPrompt(openSettings: Boolean) = analytics.record("push_settings_prompt", mapOf(
+        "action" to if (openSettings) "open_settings" else "later",
+        "trigger" to "settings_competition",
+    ))
+
     private val draft = MutableStateFlow<NoticeSettingInfo?>(null)
     internal val setting = draft.asStateFlow()
     private val fetchError = MutableStateFlow(false)

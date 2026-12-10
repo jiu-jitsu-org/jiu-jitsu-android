@@ -65,7 +65,7 @@ class PublicProfileViewModel @Inject constructor(
                     when (val response = profiles.get(id)) {
                         is AppResult.Failure -> {
                             val missing = response.error.serverCode == "U0011"
-                            analytics.recordErrorShown(response.error, "not_found".takeIf { missing })
+                            analytics.recordErrorShown(response.error, ErrorShownType.NOT_FOUND.takeIf { missing })
                             mutableState.update { it.copy(failed = !missing, missing = missing) }
                         }
                         is AppResult.Success -> {

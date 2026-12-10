@@ -77,7 +77,7 @@ fun AppNavHost(
     settingsFeedbackPadding: PaddingValues = padding,
 ) {
     val context = LocalContext.current
-    val analytics = (context.applicationContext as kr.bjj_oss.App).analytics
+    val analytics: NavigationAnalyticsViewModel = hiltViewModel()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
     val screen = when {
@@ -97,7 +97,7 @@ fun AppNavHost(
         else -> null
     }
     val document = if (screen == "policy") entry?.toRoute<DocumentDestination>()?.document else null
-    val styleSection = androidx.compose.runtime.remember(entry) {
+    val styleSection = remember(entry) {
         entry?.takeIf { it.destination.hasRoute(ModifyMyStyleScreen::class) }?.savedStateHandle?.getStateFlow<String?>(STYLE_SECTION_KEY, null)
     }?.collectAsState()?.value
     val section = when {
@@ -106,8 +106,8 @@ fun AppNavHost(
         destination?.hasRoute(EditNicknameDestination::class) == true -> "nickname"
         destination?.hasRoute(ModifyAcademyScreen::class) == true -> "academy"
         // 마이 스타일은 보이는 단계(포지션 · 기술 · 서브미션)가 section이다. 첫 설정(all)은 단계마다 바뀐다(iOS styleSection).
+        // 화면이 첫 프레임부터 알린다(onSectionChanged). 알리기 전 한 프레임은 비어 있고 ScreenExposure가 0.5초 대기를 다시 시작한다.
         destination?.hasRoute(ModifyMyStyleScreen::class) == true -> styleSection
-            ?: entry?.toRoute<ModifyMyStyleScreen>()?.styleType?.takeIf { it in STYLE_SECTIONS } ?: STYLE_SECTIONS.first()
         else -> null
     }
     // 홈 · 웹에서 연 MY(편집 목적지)의 시트 · 축하 화면도 MY 탭처럼 MY 기록을 가린다(시트는 ProfileScreen이 남긴다).
@@ -121,10 +121,6 @@ fun AppNavHost(
     }
     SideEffect { previousDestination[0] = destination }
     val obscured = analyticsObscured || (entry != null && obscuredProfileEntry === entry)
-    val sessions = (context.applicationContext as kr.bjj_oss.App).sessions
-    val guest by androidx.compose.runtime.produceState<Boolean?>(null, sessions) {
-        sessions.revision.collect { value = !sessions.isLoggedIn() }
-    }
     kr.bjj_oss.ui.ScreenExposure(screen.takeUnless { obscured }, section, if (document == null) "native" else "webview",
         identity = if (screen == "settings") screen else entry,
     ) {
@@ -133,21 +129,21 @@ fun AppNavHost(
         val seenKey = "analyticsScreenSeen" + (it["section"]?.let { value -> ":$value" } ?: "")
         val seen = current?.savedStateHandle?.get<Boolean>(seenKey) == true
         val parameters = if (seen && "from" !in it) it + ("from" to if (enteredFromTab) "tab_bar" else "back") else it
-        val previousScreen = analytics.lastScreenName
-        analytics.record("screen_view", parameters)
+        analytics.recordScreen(parameters)
         // 게스트 MY 탭의 로그인 안내(iOS logMyTabLoginPrompt). 새로 보일 때만 — 다시 보임 · 앱 복귀는 뺀다.
         if (screen == "my_profile" && current?.destination?.hasRoute(ProfileScreen::class) == true &&
-            parameters["from"] != "back" && parameters["from"] != "resume" && guest == true) {
-            analytics.record("login_prompt_view", mapOf("reason" to "my_tab", "from" to "my_profile"))
+            parameters["from"] != "back" && parameters["from"] != "resume" && analytics.guest.value == true) {
+            analytics.recordMyTabLoginPrompt()
         }
         if (!seen && current != null) {
             current.savedStateHandle[seenKey] = true
-            if (screen == "user_profile") {
-                analytics.record("profile_view", kr.bjj_oss.profileViewEntry(previousScreen)?.let { from -> mapOf("from" to from) } ?: emptyMap())
+            // screen은 구성 때 값이고 current는 지금 값이다. 0.5초 시점에 목적지가 막 바뀌었으면 다른 entry의 인자를 읽지 않는다.
+            if (screen == "user_profile" && current.destination.hasRoute(PublicProfileDestination::class)) {
+                analytics.recordProfileView(current.toRoute<PublicProfileDestination>().from)
             }
             if (screen == "competition_record_add") {
                 val args = current.toRoute<CompetitionEditorDestination>()
-                if (args.originalIndex < 0) analytics.record("competition_record_start", buildMap {
+                if (args.originalIndex < 0) analytics.recordCompetitionRecordStart(buildMap {
                     put("from", when {
                         args.webId != null || args.webName != null -> "record"
                         args.groupKey != null -> "division_add"
@@ -298,7 +294,7 @@ private fun AppNavigationGraph(
                 active = nav.currentBackStackEntryAsState().value === entry,
                 onOpenHomeFeed = nav::openHomeFeed,
                 onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
-                onOpenProfile = { if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(it) },
+                onOpenProfile = { request, fromScreen -> if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(request, fromScreen) },
                 onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() })
             }
         }
@@ -386,8 +382,8 @@ private fun AppNavigationGraph(
                 active = current === entry,
                 onOpenHomeFeed = nav::openHomeFeed,
                 onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
-                onOpenProfile = { request ->
-                    if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(request)
+                onOpenProfile = { request, fromScreen ->
+                    if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(request, fromScreen)
                 },
                 onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() })
         }
@@ -455,17 +451,16 @@ internal fun NavHostController.openCompetitionRecord(record: WebMessage.OpenComp
     navigate(CompetitionEditorDestination(webName = record.name, webYear = record.year, webId = record.competitionId)) { launchSingleTop = true }
 }
 
-internal fun NavHostController.openAuthorProfile(request: WebMessage.OpenUserProfile) {
+/** [fromScreen]: 프로필을 연 웹 화면 이름. 다른 회원 프로필이면 profile_view from으로 목적지에 싣는다. */
+internal fun NavHostController.openAuthorProfile(request: WebMessage.OpenUserProfile, fromScreen: String? = null) {
     val destination = currentDestination ?: return
     val webTab = destination.hasRoute(HomeScreen::class) || destination.hasRoute(CompetitionDestination::class)
     if (!webTab && !destination.hasRoute(ProfileCommunityDestination::class) && !destination.hasRoute(BlockedUsersDestination::class)) return
     when {
-        !request.isMe -> navigate(PublicProfileDestination(request.userId))
+        !request.isMe -> navigate(PublicProfileDestination(request.userId, profileViewEntry(fromScreen)))
         webTab -> navigate(ModifyProfileScreen)
         else -> navigate(ProfileScreen) { popUpTo(HomeScreen); launchSingleTop = true }
     }
 }
 
-/** 마이 스타일 편집 단계 → screen_view section(iOS ProfileSection). 단계 번호 순서. */
-private val STYLE_SECTIONS = listOf("position", "technique", "submission")
 private const val STYLE_SECTION_KEY = "analyticsStyleSection"

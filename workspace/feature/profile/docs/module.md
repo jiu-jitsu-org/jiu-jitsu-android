@@ -102,6 +102,12 @@ Screenshot-based verification is canceled by user direction. Do not add, run, or
 tests, reference images, or screenshot captures/reviews unless the user explicitly requests them
 again. Use focused compilation, unit tests, and non-screenshot interaction checks as applicable.
 
+## 분석 기준
+
+- 마이 스타일 단계 ↔ section은 [`MyStyleSection`](../src/main/java/kr/bjj_oss/profile/model/MyStyleSection.kt) 한 곳에서 정한다(편집 화면 · ViewModel). 앱의 화면 기록은 화면이 첫 프레임부터 알리는 `onSectionChanged` 값만 쓴다.
+- `PublicProfileDestination.from`은 `profile_view`의 from 사전 값이다. 프로필을 연 화면에서 앱이 정해 넘긴다.
+- 승급 축하(`BeltPromotion`)는 `:core:model` `BeltChange` 기준을 쓴다(분석 `belt_update`와 같음).
+
 ## ViewModel 구현
 
 - [ModifyAcademyViewModel](../src/main/java/kr/bjj_oss/profile/viewmodel/ModifyAcademyViewModel.kt)

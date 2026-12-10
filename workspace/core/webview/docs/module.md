@@ -5,6 +5,7 @@
 - data/domain/ui/feature/app에 의존하지 않는다. 인증 저장·로그인·게시글 API를 구현하지 않는다.
 - Android View를 ViewModel/싱글톤에 보관하지 않는다. 문서 세대와 해제를 검사한다.
 - 정책과 프로토콜 변경은 순수 JVM 테스트로 검증한다. 실제 WebView 동작은 기기에서 검증한다.
+- `WebViewPage.failureCode`는 마지막 로드 실패의 코드(`HTTP_502`, `TIMEOUT`, `PROCESS_TERMINATED`, WebView 오류 코드)다. 오류 화면을 이미 기록했는지 같은 분석 상태는 런타임에 두지 않는다 — feature:web이 문서 id · 세대로 가른다.
 
 ## OPEN_SUBVIEW 확장 — 구현 반영, 사용자 검증 대기
 

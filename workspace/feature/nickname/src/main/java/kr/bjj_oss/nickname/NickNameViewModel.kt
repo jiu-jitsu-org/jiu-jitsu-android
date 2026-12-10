@@ -2,9 +2,13 @@ package kr.bjj_oss.nickname
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kr.bjj_oss.data.repository.AnalyticsRepository
+import kr.bjj_oss.data.repository.ErrorShownType
 import kr.bjj_oss.data.repository.SessionRepository
 import kr.bjj_oss.data.repository.UserRepository
+import kr.bjj_oss.data.repository.recordErrorShown
 import kr.bjj_oss.domain.isValidUserNickName
+import kr.bjj_oss.model.AppErrorKind
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.SessionUpdate
 import kr.bjj_oss.nickname.model.NickNameState
@@ -16,7 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kr.bjj_oss.data.repository.recordErrorShown
 
 sealed interface NickNameAction {
     data class SignUp(val inputNickName: String, val isMarketingAgreed: Boolean, val from: String = "launch") : NickNameAction
@@ -27,7 +30,7 @@ sealed interface NickNameAction {
 /** Handles local syntax validation, server duplication checks, and final account creation. */
 @HiltViewModel
 class NickNameViewModel @Inject constructor(
-    private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
+    private val analytics: AnalyticsRepository,
     private val userRepository: UserRepository,
     private val sessionRepository: SessionRepository,
 ) : ViewModel() {
@@ -95,7 +98,7 @@ class NickNameViewModel @Inject constructor(
                         if (loginInfo.accessToken.isBlank() || loginInfo.refreshToken.isBlank() ||
                             loginInfo.userInfo?.snsProvider.isNullOrBlank()) {
                             uncertainNickname = inputNickName
-                            analytics.recordErrorShown("unknown")
+                            analytics.recordErrorShown(ErrorShownType.UNKNOWN)
                             mutableErrorUiState.value = true
                             return@launch
                         }
@@ -129,7 +132,7 @@ class NickNameViewModel @Inject constructor(
                             duplicate -> mutableValidateNickNameState.value = NickNameState.DuplicateError
                             error.httpCode == 400 -> mutableValidateNickNameState.value = NickNameState.ValidationError
                             else -> {
-                                if (error.kind in setOf(kr.bjj_oss.model.AppErrorKind.NETWORK, kr.bjj_oss.model.AppErrorKind.SERIALIZATION) ||
+                                if (error.kind in setOf(AppErrorKind.NETWORK, AppErrorKind.SERIALIZATION) ||
                                     error.httpCode in 502..504) uncertainNickname = inputNickName
                                 mutableErrorUiState.value = true
                             }
@@ -189,5 +192,5 @@ class NickNameViewModel @Inject constructor(
 }
 
 /** 닉네임 입력칸 아래 안내(형식 · 금칙어 · 중복)가 뜸 — 입력 검사 실패(iOS logNicknameRejected). [code]: 서버가 거절한 코드. */
-internal fun kr.bjj_oss.data.repository.AnalyticsRepository.recordNicknameRejected(code: String? = null) =
-    recordErrorShown("validation", code, "nickname")
+internal fun AnalyticsRepository.recordNicknameRejected(code: String? = null) =
+    recordErrorShown(ErrorShownType.VALIDATION, code, "nickname")

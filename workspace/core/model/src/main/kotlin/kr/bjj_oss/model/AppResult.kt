@@ -31,7 +31,8 @@ data class AppError(
     val accountSuspension: AccountSuspension? = null,
     // 갱신 계층이 재인증이 필요하다고 확정한 경우에만 설정한다.
     val sessionExpired: Boolean = false,
-    // 응답을 기다리다 시간이 지나 끊긴 네트워크 실패(오류 · 세션 복원 기록의 timeout).
+    // 응답을 기다리다 시간이 지나 끊긴 실패(소켓 · 호출 시간 초과, HTTP 408). 세션 복원 기록의 timeout.
+    // 판단은 core:data가 한다 — 위 계층은 HTTP 코드를 따로 해석하지 않는다.
     val timedOut: Boolean = false,
 )
 

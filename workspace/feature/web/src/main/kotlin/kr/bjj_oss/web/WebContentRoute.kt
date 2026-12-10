@@ -48,7 +48,8 @@ fun WebContentRoute(
     onFullscreenChanged: (Boolean) -> Unit,
     loginContent: @Composable (onFinished: (Boolean) -> Unit) -> Unit,
     onOpenCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
-    onOpenProfile: (WebMessage.OpenUserProfile) -> Unit,
+    // fromScreen: 프로필을 연 웹 화면 이름(그 페이지가 알린 screen_name). profile_view from에 쓴다.
+    onOpenProfile: (request: WebMessage.OpenUserProfile, fromScreen: String?) -> Unit,
     modifier: Modifier = Modifier,
     initialPath: String = "/",
     model: WebViewModel = hiltViewModel(),
@@ -182,7 +183,7 @@ fun WebContentRoute(
             },
             openHome = { openHome(it) },
             openCompetition = { openCompetition(it) },
-            openProfile = { request -> openProfile(request) },
+            openProfile = { request, fromScreen -> openProfile(request, fromScreen) },
             closeInitialSubview = onCloseInitialSubview,
             notificationPermission = { trigger, reply -> notificationPermission(trigger, reply) },
             contentCreated = { kind, eligible -> contentCreated(kind, eligible) },
@@ -433,10 +434,7 @@ fun WebContentRoute(
                                     // 오류 화면이 사용자에게 보일 때 한 번 남긴다(iOS WebAnalytics.loadFailed). 미리 만든 탭의 실패는
                                     // 그 탭을 열 때, 당겨서 새로고침 · 문서 이동 실패도 오류 화면이 뜨면 남는다.
                                     if (visible && entry.page.failed) LaunchedEffect(entry.page, active) {
-                                        if (active && !entry.page.failureReported) {
-                                            entry.page.failureReported = true
-                                            model.recordWebLoadFailed(entry.page.failureCode)
-                                        }
+                                        if (active) entry.page.run { model.recordWebLoadFailed(document.id, document.generation, failureCode) }
                                     }
                                     if (visible && entry.page.loading && !entry.page.loadingFromPull && !bandVisible) WebLoading()
                                     if (visible && entry.page.failed && !bandVisible) {

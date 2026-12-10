@@ -26,6 +26,10 @@ This guide applies to everything under `core/data/`. It extends the repository-r
   DataStore preferences, or implementation classes to domain, app, or feature modules.
 - Map transport and persistence representations at this boundary. Do not make upper layers repair
   nullability, translate server enums, inspect HTTP codes, or unwrap endpoint envelopes.
+  For example, `AppError.timedOut` (socket/call timeouts and HTTP 408) is decided here.
+- Analytics value rules shared by several screens live in
+  [`AnalyticsEvents.kt`](../src/main/java/kr/bjj_oss/data/repository/AnalyticsEvents.kt). Only the
+  `record*` extensions and the `ErrorShownType` dictionary are public; mapping helpers stay `internal`.
 
 ## Repository API Design
 

@@ -85,7 +85,7 @@ class SettingViewModel @Inject constructor(
                             return@launch
                         }
                         is AppResult.Success -> if (!result.data) {
-                            analytics.recordErrorShown("server")
+                            analytics.recordErrorShown(ErrorShownType.SERVER)
                             events.send(AccountEffect.Message(R.string.settings_generic_error))
                             return@launch
                         }
@@ -99,7 +99,7 @@ class SettingViewModel @Inject constructor(
                 throw cancelled
             } catch (_: Exception) {
                 state.update { it.copy(logoutFailed = !withdraw) }
-                analytics.recordErrorShown("unknown")
+                analytics.recordErrorShown(ErrorShownType.UNKNOWN)
                 events.send(AccountEffect.Message(R.string.settings_generic_error))
             } finally {
                 state.update { it.copy(isLoggingOut = false, isWithdrawing = false) }

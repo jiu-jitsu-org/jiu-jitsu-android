@@ -71,6 +71,7 @@ import kr.bjj_oss.ui.components.DockScrollToTop
 import kr.bjj_oss.ui.navigation.TabDockController
 import kr.bjj_oss.ui.navigation.LocalWebBeltLoginEntry
 import kr.bjj_oss.ui.navigation.MainTabHost
+import kr.bjj_oss.ui.navigation.NavigationAnalyticsViewModel
 import kr.bjj_oss.ui.navigation.selectMainTab
 import kr.bjj_oss.competition.navigation.CompetitionDestination
 import androidx.compose.foundation.layout.*
@@ -146,7 +147,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
+fun AppRoot(
+    pushNavigation: PushNavigationViewModel = hiltViewModel(),
+    navigationAnalytics: NavigationAnalyticsViewModel = hiltViewModel(),
+) {
     val navController = rememberNavController()
     val fold by rememberWindowFold(LocalContext.current.findActivity() as? ComponentActivity)
     val motion = rememberBeltMotionEnabled()
@@ -334,7 +338,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
             DockTab.Home -> "home.scroll_top"
             DockTab.Competition -> "competition.scroll_top"
             DockTab.My -> null
-        }?.let { analytics.record("ui_click", mapOf("element" to it)) }
+        }?.let(navigationAnalytics::recordUiClick)
         scrollToTop()
     }
 
@@ -441,7 +445,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                             tab != dock.selected -> null
                             tab == DockTab.Home -> "home.tab_reselect"
                             else -> "competition.tab_reselect"
-                        }?.let { analytics.record("ui_click", mapOf("element" to it)) }
+                        }?.let(navigationAnalytics::recordUiClick)
                         if (tab == dock.selected) {
                             scrollToTop()
                         } else {
