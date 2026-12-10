@@ -34,3 +34,7 @@ MainActivity의 시작 창은 BeltSplash와 같은 파란색을 사용한다. An
 런처 별칭은 별도 태스크의 LauncherEntryActivity로 연결한다. 이 진입점은 MainActivity를 앱 태스크에서 열고 즉시 종료한다. 푸시는 기존처럼 MainActivity로 직접 전달한다.
 
 [LauncherIcon](../src/main/java/kr/bjj_oss/LauncherIcon.kt)은 프로세스가 백그라운드로 이동하고 3초 뒤 MY 프로필을 확인한다. 그 전에 복귀하면 예약을 취소한다. 프로필 미조회 및 세션 만료 시 기존 아이콘을 유지하고, 띠 미설정·로그아웃·탈퇴 시 기본 아이콘을 사용한다. 전환 실패 시 다음 백그라운드 진입에서 다시 확인한다. 별칭 이름은 AndroidManifest.xml과 LauncherIcon에서 일치해야 한다.
+
+## 백업 복원과 키 유실
+
+Google 백업과 기기 간 전송에서 세션 DataStore를 제외한다. 재설치 후에는 최근 로그인 표시 없이 로그인 화면에서 시작한다.

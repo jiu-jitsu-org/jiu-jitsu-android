@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <!-- 설치 식별자/암호화 토큰/폐기 대기는 새 기기로 복원하지 않는다. -->
+    <!-- Android Keystore 키는 복원되지 않으므로 세션과 최근 로그인 암호문도 제외한다. -->
+    <exclude domain="file" path="datastore/jiu_jitsu_app_prefs.preferences_pb" />
     <exclude domain="file" path="datastore/push_registration.preferences_pb" />
     <!-- 새 설치에서는 OS 권한 요청 이력도 새로 시작한다. -->
     <exclude domain="sharedpref" path="push_permission.xml" />

@@ -66,9 +66,9 @@ class SessionLocalDataSource @Inject constructor(
     }
 
     suspend fun tokenSnapshot(): TokenSnapshot = mutationLock.withLock {
-        val token = accessToken.first()
+        val (token, refresh) = securePreferences.readTokens()
         accessTokenProvider.update(token, revision.value)
-        TokenSnapshot(revision.value, token, refreshToken())
+        TokenSnapshot(revision.value, token, refresh)
     }
 
     suspend fun updateTokensIfCurrent(snapshot: TokenSnapshot, accessToken: String, refreshToken: String): Boolean =

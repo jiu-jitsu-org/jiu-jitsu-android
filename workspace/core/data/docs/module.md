@@ -142,3 +142,7 @@ by missing local configuration without revealing its values.
 ## 로그인 세션 복원
 
 프로필 조회와 일반 API가 동일한 만료 판정을 사용한다. 갱신 실패에 따른 세션 정리는 [인증 계약](architecture/contracts.md)에 따라 요청 당시 계정에만 적용한다.
+
+## 백업 복원과 키 유실
+
+복호화할 수 없는 세션은 최근 로그인까지 초기화한다. 푸시 저장소는 읽을 수 없는 토큰만 제거한다.
