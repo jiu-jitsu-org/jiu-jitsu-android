@@ -108,6 +108,12 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 - `PublicProfileDestination.from`은 `profile_view`의 from 사전 값이다. 프로필을 연 화면에서 앱이 정해 넘긴다.
 - 승급 축하(`BeltPromotion`)는 `:core:model` `BeltChange` 기준을 쓴다(분석 `belt_update`와 같음).
 
+## 공개 프로필 신고 · 차단
+
+- 신고 · 차단 결과 안내는 [`PublicProfileOutcome`](../src/main/java/kr/bjj_oss/profile/viewmodel/PublicProfileOutcome.kt) 한 곳에서 정한다(iOS `UserProfileFeature`와 같은 분기).
+- 신고 성공 뒤 차단하지 않은 회원(`isBlocked == false`)이면 차단을 한 번 묻는다. 차단 여부를 모르면(null) 묻지 않는다. `U0008`(이미 신고)은 실패가 아닌 안내다.
+- 대회 기록 줄은 MY와 같은 [`CompetitionGroupRow`](../src/main/java/kr/bjj_oss/profile/components/CompetitionRows.kt)를 읽기 전용(`onEntry = null`)으로 쓴다.
+
 ## ViewModel 구현
 
 - [ModifyAcademyViewModel](../src/main/java/kr/bjj_oss/profile/viewmodel/ModifyAcademyViewModel.kt)

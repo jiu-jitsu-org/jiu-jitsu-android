@@ -438,21 +438,7 @@ private fun CompetitionSection(
             Modifier.padding(end = 8.dp),
             style = MaterialTheme.typography.titleLarge
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val count = state.community?.medalCount ?: MedalCount()
-            listOf(
-                COMPETITION_RANK.GOLD() to count.gold,
-                COMPETITION_RANK.SILVER() to count.silver,
-                COMPETITION_RANK.BRONZE() to count.bronze
-            ).filter { it.second > 0 }.forEach { (rank, total) ->
-                val description = stringResource(R.string.profile_medal_count, medalLabel(rank), total)
-                Row(Modifier.clearAndSetSemantics { contentDescription = description },
-                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MedalIcon(rank, Modifier.size(16.dp))
-                    Text(total.toString())
-                }
-            }
-        }
+        MedalCounts(state.community?.medalCount ?: MedalCount())
         }
         if (state.orderDraft != null) {
             // 글자만 있으면 잘 안 보여 바탕이 있는 작은 버튼으로 — 완료가 주 동작이라 파랑(iOS #212).
@@ -541,106 +527,18 @@ private fun CompetitionSection(
                                         })
                                 }
                             }
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = state.orderDraft == null) {
-                                    if (group.entries.size > 1) expanded =
-                                        if (isExpanded) expanded - group.key else expanded + group.key else onGroup(
-                                        group, group.entries.first()
-                                    )
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                Modifier
-                                    .width(8.dp)
-                                    .height(24.dp)
-                                    .background(
-                                        when (group.belt) {
-                                            is BELT_RANK.BLUE -> Blue500; is BELT_RANK.PURPLE -> Color(
-                                            0xFFCD57FF
-                                        ); is BELT_RANK.BROWN -> Color(0xFFA66040); is BELT_RANK.BLACK -> Color.Black; else -> Color.White
-                                        }, RoundedCornerShape(2.dp)
-                                    )
-                            )
-                            Column(Modifier.weight(1f)) {
-                                // 고정은 핀 아이콘 없이 굵은 이름으로만 보인다(iOS). 읽을 때는 고정됨을 붙인다.
-                                val name = group.first.competitionName.orEmpty()
-                                val pinnedLabel = stringResource(R.string.record_pinned)
-                                Text(
-                                    name,
-                                    Modifier.semantics { if (group.pinned) contentDescription = "$name, $pinnedLabel" },
-                                    style = if (group.pinned) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        if (group.entries.size > 1) stringResource(
-                                            R.string.profile_division_count,
-                                            group.entries.size,
-                                            group.first.competitionYear ?: 0
-                                        )
-                                        else listOf(
-                                            divisionLabel(group.first, false),
-                                            group.first.competitionYear?.toString()
-                                        ).filterNotNull().joinToString(" · "),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    // 여러 부문 줄은 부가 줄 옆 작은 꺾쇠로 펼침 상태를 보인다(아래 / 위).
-                                    if (group.entries.size > 1) Icon(
-                                        painterResource(kr.bjj_oss.ui.R.drawable.ic_arow_right), null,
-                                        Modifier.size(12.dp).rotate(if (isExpanded) -90f else 90f),
-                                    )
-                                }
-                            }
-                            if (!isExpanded) Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
-                                val medals =
-                                    group.entries.filter { it.value.competitionRank !is COMPETITION_RANK.PARTICIPATION && it.value.competitionRank != null }
-                                if (medals.isEmpty()) MedalIcon(COMPETITION_RANK.PARTICIPATION())
-                                else medals.sortedBy { medalOrder(it.value.competitionRank) }
-                                    .forEach { MedalIcon(it.value.competitionRank, Modifier.size(22.dp)) }
-                            }
-                            // 줄 끝: 순서 바꾸기 중엔 ≡(손잡이), 눌러서 시트가 뜨는 줄은 ›, 펼치는 줄은 자리만 비운다.
-                            if (editing) Box(handle, contentAlignment = Alignment.Center) {
-                                Icon(painterResource(R.drawable.profile_icon_reorder), null, Modifier.size(18.dp))
-                            } else Icon(
-                                painterResource(kr.bjj_oss.ui.R.drawable.ic_arow_right), null,
-                                Modifier.size(18.dp).alpha(if (group.entries.size > 1) 0f else 1f),
-                            )
-                        }
-                        AnimatedVisibility(isExpanded && !editing,
-                            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(500)),
-                            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(500))) {
-                            Column {
-                                group.entries.sortedBy { medalOrder(it.value.competitionRank) }
-                                    .forEach { entry ->
-                                        Row(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clickable(enabled = state.orderDraft == null) {
-                                                    onGroup(group, entry)
-                                                }
-                                                .padding(horizontal = 28.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                divisionLabel(
-                                                    entry.value,
-                                                    group.entries.map { it.value.belt }
-                                                        .distinct().size > 1
-                                                ), Modifier.weight(1f)
-                                            )
-                                            MedalIcon(entry.value.competitionRank)
-                                            Icon(
-                                                painterResource(kr.bjj_oss.ui.R.drawable.ic_arow_right), null,
-                                                Modifier.padding(start = 8.dp).size(18.dp),
-                                            )
-                                        }
-                                    }
-                            }
-                        }
+                        CompetitionGroupRow(
+                            group, expanded = isExpanded && !editing,
+                            onToggle = { expanded = if (isExpanded) expanded - group.key else expanded + group.key },
+                            onEntry = { onGroup(group, it) },
+                            enabled = state.orderDraft == null,
+                            // 순서 바꾸기 중엔 줄 끝에 ≡(손잡이).
+                            trailing = if (editing) {
+                                { Box(handle, contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(R.drawable.profile_icon_reorder), null, Modifier.size(18.dp))
+                                } }
+                            } else null,
+                        )
 
                     }
                 }
@@ -648,8 +546,4 @@ private fun CompetitionSection(
         }
     }
 
-}
-
-private fun medalOrder(rank: COMPETITION_RANK?) = when (rank) {
-    is COMPETITION_RANK.GOLD -> 0; is COMPETITION_RANK.SILVER -> 1; is COMPETITION_RANK.BRONZE -> 2; else -> 3
 }

@@ -22,6 +22,10 @@ data class PublicProfileState(
     val missing: Boolean = false,
     val busy: Boolean = false,
     val promptBelt: Boolean = false,
+    /** 벨트 묻기 시트에서 저장이 실패함 — 부제 자리에 다시 누르라는 안내(iOS BeltPromptView). 다시 저장하면 지운다. */
+    val beltFailed: Boolean = false,
+    /** 신고가 끝난 뒤 차단을 한 번 묻는 중(iOS blockAfterReport). */
+    val offerBlock: Boolean = false,
 ) {
     val canModerate get() = author != null && viewerId != null && author.userId != viewerId
 }
@@ -96,20 +100,23 @@ class PublicProfileViewModel @Inject constructor(
     }
 
     fun saveBelt(rank: BELT_RANK, stripe: BELT_STRIPE) {
-        if (!state.value.promptBelt) return
+        if (!state.value.promptBelt || state.value.busy) return
+        mutableState.update { it.copy(beltFailed = false) }
         mutate {
             val result = community.modifyCommunityProfile(CommunityProfileUpdate(CommunityProfileField.BELT,
                 beltRank = rank, beltStripe = stripe))
             when (result) {
                 is AppResult.Success -> {
                     mutableState.update { it.copy(promptBelt = false) }
+                    messages.send(R.string.public_profile_belt_saved)
                     recordBeltPrompt("save")
                     // 띠가 없는 회원에게만 뜨므로 저장 전 띠는 없다(first_set).
                     analytics.recordBeltUpdate(null, null, result.data.beltRank, result.data.beltStripe, "belt_prompt")
                 }
                 is AppResult.Failure -> {
+                    // 시트를 닫지 않고 다시 누를 수 있게 둔다.
                     analytics.recordErrorShown(result.error)
-                    messages.send(R.string.profile_save_error)
+                    mutableState.update { it.copy(beltFailed = true) }
                 }
             }
         }
@@ -120,31 +127,45 @@ class PublicProfileViewModel @Inject constructor(
         mutate {
             val result = profiles.report(id, reason, detail)
             // 이미 신고한 회원(U0008)도 신고를 낸 것으로 센다(iOS · 사전 "이미 신고한 것 포함").
-            if (result is AppResult.Success || (result as? AppResult.Failure)?.error?.serverCode == "U0008") {
+            if (result is AppResult.Success || (result as? AppResult.Failure)?.error?.serverCode == ALREADY_REPORTED) {
                 analytics.record("report_submit", buildMap {
                     put("content_type", "user")
                     reason.lowercase().takeIf { it in REPORT_REASONS }?.let { put("reason", it) }
                     put("from", "user_profile")
                 })
             } else if (result is AppResult.Failure) analytics.recordErrorShown(result.error)
-            messages.send(if (result is AppResult.Success) R.string.public_profile_reported else R.string.public_profile_action_failed)
+            when (val outcome = reportOutcome(result, state.value.author?.isBlocked)) {
+                ReportOutcome.OfferBlock -> mutableState.update { it.copy(offerBlock = true) }
+                is ReportOutcome.Notice -> messages.send(outcome.message)
+            }
         }
     }
 
-    fun setBlocked(blocked: Boolean) {
+    /** 신고 뒤 확인창의 [차단]. 차단 요청은 ⋯ → 차단하기와 같고 안내만 다르다. */
+    fun blockAfterReport() {
+        if (!state.value.offerBlock || state.value.busy) return
+        mutableState.update { it.copy(offerBlock = false) }
+        setBlocked(true, afterReport = true)
+    }
+
+    /** 신고 뒤 확인창의 [괜찮아요] · 바깥 누름 — 신고는 이미 됐으므로 따로 안내하지 않는다. */
+    fun dismissBlockOffer() {
+        mutableState.update { it.copy(offerBlock = false) }
+    }
+
+    fun setBlocked(blocked: Boolean, afterReport: Boolean = false) {
         if (!state.value.canModerate || state.value.author?.isBlocked != !blocked) return
         mutate {
-            when (val result = profiles.setBlocked(id, blocked)) {
+            val result = profiles.setBlocked(id, blocked)
+            when (result) {
                 is AppResult.Success -> {
                     mutableState.update { it.copy(author = it.author?.copy(isBlocked = result.data)) }
                     // 서버 차단은 토글이라 결과가 요청과 다를 수 있다 — 요청한 상태가 된 때만 센다.
                     if (result.data == blocked) analytics.record("user_block", mapOf("state" to if (blocked) "on" else "off", "from" to "user_profile"))
                 }
-                is AppResult.Failure -> {
-                    analytics.recordErrorShown(result.error)
-                    messages.send(R.string.public_profile_action_failed)
-                }
+                is AppResult.Failure -> analytics.recordErrorShown(result.error)
             }
+            messages.send(blockMessage(result, blocked, afterReport))
         }
     }
 
