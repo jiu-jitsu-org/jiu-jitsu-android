@@ -7,6 +7,7 @@ import android.net.Uri
 import android.widget.Toast
 import kr.bjj_oss.ui.showProfileSuspensionToast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +32,7 @@ import kr.bjj_oss.ui.theme.ColorSemantic
 import kr.bjj_oss.ui.theme.CoolGray200
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -188,14 +190,18 @@ fun ProfileScreen(
         }
     }
 
+    val activity = LocalActivity.current
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) launchCamera() else if (verification) afterSheet { cameraDenied = true } else {
-                Toast.makeText(
-                    context,
-                    R.string.profile_camera_permission_denied,
-                    Toast.LENGTH_SHORT
-                ).show()
+            if (granted) {
+                launchCamera()
+            } else {
+                val showSettings = activity != null &&
+                    !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)
+                afterSheet {
+                    verification = false
+                    cameraDenied = showSettings
+                }
             }
         }
 
@@ -205,13 +211,14 @@ fun ProfileScreen(
     }
     if (active && cameraDenied) AlertDialog(
         onDismissRequest = { cameraDenied = false },
-        text = { Text(stringResource(R.string.profile_camera_permission_denied)) },
+        title = { Text(stringResource(R.string.profile_camera_access_title)) },
+        text = { Text(stringResource(R.string.profile_camera_access_message)) },
         confirmButton = { TextButton(onClick = {
             cameraDenied = false
             context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:" + context.packageName)))
-        }) { Text(stringResource(R.string.cert_settings)) } },
-        dismissButton = { TextButton(onClick = { cameraDenied = false }) { Text(stringResource(R.string.profile_cancel)) } },
+        }) { Text(stringResource(R.string.profile_camera_access_settings)) } },
+        dismissButton = { TextButton(onClick = { cameraDenied = false }) { Text(stringResource(R.string.profile_camera_access_close)) } },
     )
     val hasOpenedFavorites by model.hasOpenedFavorites.collectAsStateWithLifecycle()
     MyProfileContent(

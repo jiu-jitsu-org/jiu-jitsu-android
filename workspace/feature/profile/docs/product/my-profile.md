@@ -115,7 +115,10 @@ the draft. Medal totals come from the server rather than recounting local record
 ## Images and verification
 
 The system Photo Picker requires no storage permission. Camera capture uses an app FileProvider URI
-and requests camera permission only when selected. Avatar selection opens a square crop with drag,
+and requests camera permission only when selected. For both avatar and instructor verification photos,
+denial closes the sheet without a toast. Once the sheet closes, show the app settings alert
+only if Android returns false from `shouldShowRequestPermissionRationale`.
+Avatar selection opens a square crop with drag,
 zoom, and accessible position sliders. Cache URI/crop coordinates survive recreation; bounded bitmap
 decode and JPEG processing run off the main thread. Uploads are limited to 1024 px (avatar) or
 2560 px (verification), JPEG quality 85. Verification bypasses crop to preserve the document.
