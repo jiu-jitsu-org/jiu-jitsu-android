@@ -121,7 +121,7 @@ internal fun BeltRankPickerContent(
             }
         }
         PrimaryButton(
-            text = stringResource(R.string.profile_confirm),
+            text = stringResource(R.string.profile_belt_save),
             textStyle = MaterialTheme.typography.headlineMedium,
             onClick = onConfirm,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp)

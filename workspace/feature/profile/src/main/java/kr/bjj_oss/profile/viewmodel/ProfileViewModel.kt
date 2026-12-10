@@ -330,7 +330,7 @@ class ProfileViewModel @Inject constructor(
 
     fun deleteImage() {
         val user = state.value.user ?: return
-        val id = user.profileImageFileId ?: run { viewModelScope.launch { messages.send(R.string.profile_image_unavailable) }; return }
+        val id = user.profileImageFileId ?: run { viewModelScope.launch { messages.send(R.string.profile_image_delete_unavailable) }; return }
         if (state.value.busy || state.value.isGuest) return
         refresh?.cancel()
         val generation = sessionGeneration
