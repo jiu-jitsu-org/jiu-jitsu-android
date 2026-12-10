@@ -1,6 +1,7 @@
 package kr.bjj_oss.data.session
 
 import kr.bjj_oss.data.BuildConfig
+import kr.bjj_oss.data.api.common.HTTP_REQUEST_TIMEOUT
 import kr.bjj_oss.data.model.dto.request.RefreshTokenRequest
 import kr.bjj_oss.data.model.dto.response.SnsLoginResponse
 import kr.bjj_oss.data.utils.NetworkConfig
@@ -21,6 +22,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -81,7 +83,7 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
                 } else AppResult.Success(requireNotNull(data?.accessToken) to requireNotNull(data?.refreshToken))
             }
         } catch (e: IOException) {
-            AppResult.Failure(AppError(AppErrorKind.NETWORK, retryable = true, timedOut = e is java.io.InterruptedIOException))
+            AppResult.Failure(AppError(AppErrorKind.NETWORK, retryable = true, timedOut = e is InterruptedIOException))
         }
     }
 }
@@ -91,5 +93,5 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
 internal fun refreshFailure(status: Int, code: String?): AppError {
     val expired = status in 200..299 || code in setOf("A0002", "A0003", "A0009", "U0002")
     return AppError(AppErrorKind.SERVER, httpCode = status, serverCode = code,
-        retryable = !expired, sessionExpired = expired)
+        retryable = !expired, sessionExpired = expired, timedOut = status == HTTP_REQUEST_TIMEOUT)
 }

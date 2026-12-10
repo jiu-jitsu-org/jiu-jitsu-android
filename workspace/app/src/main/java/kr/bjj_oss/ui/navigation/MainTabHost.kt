@@ -104,9 +104,9 @@ fun MainTabHost(
                                 onFullscreenChanged = { onWebFullscreenChanged(tab, it) },
                                 loginContent = { done -> WebLoginFlow(padding, onFinished = done) },
                                 onOpenCompetition = { if (nav.currentDestination?.hasRoute(destination) == true) nav.openCompetitionRecord(it) },
-                                onOpenProfile = { request ->
+                                onOpenProfile = { request, fromScreen ->
                                     if (nav.currentDestination?.hasRoute(destination) == true) {
-                                        nav.openAuthorProfile(request)
+                                        nav.openAuthorProfile(request, fromScreen)
                                     }
                                 },
                                 refreshHeaderToken = headerRefreshToken,

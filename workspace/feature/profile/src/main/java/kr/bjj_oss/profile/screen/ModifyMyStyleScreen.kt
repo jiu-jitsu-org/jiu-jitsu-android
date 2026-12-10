@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.components.style.*
 import kr.bjj_oss.profile.components.styleLabelRes
+import kr.bjj_oss.profile.model.MyStyleSection
 import kr.bjj_oss.profile.viewmodel.ModifyMyStyleViewModel
 import kr.bjj_oss.ui.belt.FoldAwarePane
 import kr.bjj_oss.ui.belt.rememberBeltMotionEnabled
@@ -44,9 +45,10 @@ fun ModifyMyStyleScreen(
     val complete by rememberUpdatedState(onCompleteClick)
     LaunchedEffect(type) { model.initialize(type) }
     // 화면 기록 section은 보이는 단계(첫 설정은 포지션 → 기술 → 서브미션으로 바뀐다).
+    // 처음 그릴 때부터 알린다 — 준비(프로필 응답) 전에는 연 단계로, 앱의 화면 기록이 기다리지 않게.
     val section by rememberUpdatedState(onSectionChanged)
-    LaunchedEffect(state.ready, state.page) {
-        if (state.ready) section(listOf("position", "technique", "submission")[state.page.coerceIn(0, 2)])
+    LaunchedEffect(type, state.ready, state.page) {
+        section(if (state.ready) MyStyleSection.of(state.page) else MyStyleSection.initial(type))
     }
     LaunchedEffect(model) {
         model.events.collect {

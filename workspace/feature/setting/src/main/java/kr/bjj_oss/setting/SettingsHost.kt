@@ -43,12 +43,7 @@ fun SettingsHost(
     val showToast: (Int) -> Unit = { toast = it; sequence++ }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed = notifications.canDisplay()
-        // 설정 › 알림에서 물은 권한의 답(iOS settings_device · settings_competition).
-        account.analytics.setUserProperty("push_enabled", (allowed == true).toString())
-        account.analytics.record("push_permission_result", mapOf(
-            "result" to if (granted) "granted" else "denied",
-            "trigger" to if (competitionRequest) "settings_competition" else "settings_device",
-        ))
+        notifications.recordPermissionResult(granted, enabled = allowed == true, competition = competitionRequest)
         if (granted) onDeviceGranted()
         if (competitionRequest && allowed == false) competitionDialog = true
         competitionRequest = false
@@ -113,12 +108,12 @@ fun SettingsHost(
     if (competitionDialog && state.isLoggedIn == true) SettingsDialog(R.string.settings_device_off, R.string.settings_competition_device_off_hint,
         R.string.settings_system_settings, {
             competitionDialog = false
-            account.analytics.record("push_settings_prompt", mapOf("action" to "open_settings", "trigger" to "settings_competition"))
+            notifications.recordSettingsPrompt(openSettings = true)
             systemSettings()
         },
         R.string.settings_later, {
             competitionDialog = false
-            account.analytics.record("push_settings_prompt", mapOf("action" to "later", "trigger" to "settings_competition"))
+            notifications.recordSettingsPrompt(openSettings = false)
         })
 }
 

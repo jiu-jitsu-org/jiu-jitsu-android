@@ -2,6 +2,7 @@ package kr.bjj_oss.web
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kr.bjj_oss.data.repository.ErrorShownType
 import kr.bjj_oss.data.repository.ProfileChanges
 import kr.bjj_oss.data.repository.recordErrorShown
 import kr.bjj_oss.data.repository.SessionRepository
@@ -52,7 +53,14 @@ class WebViewModel @Inject constructor(
     val analyticsEnabled get() = analytics.enabled
     fun recordWebEvent(name: String, params: Map<String, String>, integers: Map<String, Long>) = analytics.recordWeb(name, params, integers)
 
-    fun recordWebLoadFailed(code: String?) = analytics.recordErrorShown("webview_load", code)
+    // 오류 화면을 이미 기록한 문서 세대(문서 id → 세대). WebView를 붙잡지 않게 id와 세대만 둔다.
+    private val reportedFailures = mutableMapOf<String, Long>()
+
+    /** 웹 오류 화면이 보일 때 그 실패를 남긴다(iOS WebAnalytics.loadFailed). 같은 문서 세대의 실패는 한 번만 — 새 로드부터 다시. */
+    fun recordWebLoadFailed(documentId: String, generation: Long, code: String?) {
+        if (reportedFailures.put(documentId, generation) == generation) return
+        analytics.recordErrorShown(ErrorShownType.WEBVIEW_LOAD, code)
+    }
 
     /** 로그인 안내가 뜸(`login_prompt_view`). 이유 · 화면을 모르면 싣지 않는다. */
     fun recordLoginPrompt(reason: String?, from: String?) = analytics.record("login_prompt_view", buildMap {

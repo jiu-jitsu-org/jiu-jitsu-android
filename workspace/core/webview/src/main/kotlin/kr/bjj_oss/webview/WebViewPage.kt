@@ -78,9 +78,6 @@ class WebViewPage(
     var failureCode: String? = null
         private set
 
-    /** 지금 실패의 오류 화면을 이미 기록했는지. 새 로드가 시작되면 다시 false. */
-    var failureReported = false
-
     private fun finishMeasurement(result: String) {
         val start = loadStartedAt ?: return
         loadStartedAt = null
@@ -226,7 +223,6 @@ class WebViewPage(
                 currentUrl = requireNotNull(url)
                 loading = true
                 failed = false
-                failureReported = false
                 val generation = document.generation
                 handler.postDelayed({
                     val waiting = if (bridgeEnabled) !document.ready else loading

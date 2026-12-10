@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,19 +90,11 @@ fun LoginScreen(
     val policy = serviceTermsType
     val section = if (policy == AgreementPolicyType.Service) "terms" else policy?.name?.lowercase()
     val screenName = when { policy != null -> "policy"; open -> "signup_terms"; else -> "login" }
-    // 입구(from)는 로그인 화면에만 싣는다(iOS). 위에 뜬 약관 시트 · 약관이 닫혀 아래 화면이 다시 보이면 back,
-    // 아래 화면이 보이면 그 위 화면은 닫힌 것이라 잊는다(다시 열면 처음 보이는 것).
-    val shownScreens = remember { mutableMapOf<String, Int>() }
+    // 입구(from)는 로그인 화면에만 싣는다(iOS). 다시 보임(back) 판정은 LoginViewModel.recordScreen.
     kr.bjj_oss.ui.ScreenExposure(
         screenName, section, if (policy == null) "native" else "webview",
         analyticsEntry.takeIf { screenName == "login" },
-    ) { parameters ->
-        val level = when (parameters["screen_name"]) { "login" -> 0; "signup_terms" -> 1; else -> 2 }
-        shownScreens.entries.removeAll { it.value > level }
-        val key = "${parameters["screen_name"]}/${parameters["section"].orEmpty()}"
-        val shownAgain = shownScreens.put(key, level) != null && parameters["from"] != "resume"
-        viewModel.recordScreen(if (shownAgain) parameters + ("from" to "back") else parameters)
-    }
+    ) { parameters -> viewModel.recordScreen(parameters) }
 
     DisposableEffect(viewModel) {
         viewModel.enterLogin(open)

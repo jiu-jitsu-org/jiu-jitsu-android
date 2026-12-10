@@ -17,6 +17,7 @@ import kr.bjj_oss.model.toSubmission
 import kr.bjj_oss.model.BELT_RANK
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.EditorResult
+import kr.bjj_oss.profile.model.MyStyleSection
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,11 +64,7 @@ class ModifyMyStyleViewModel @Inject constructor(
             }
         }
         all = type == "all"
-        val page = saved.get<Int>("stylePage") ?: when (type) {
-            "technique" -> 1
-            "submission" -> 2
-            else -> 0
-        }
+        val page = saved.get<Int>("stylePage") ?: MyStyleSection.initialPage(type)
         mutableState.value = currentPage(page).copy(
             selected = if (saved.get<Boolean>("selectionEdited") == true) saved["styleSelection"] else currentSelection(page),
         )
@@ -145,8 +142,7 @@ class ModifyMyStyleViewModel @Inject constructor(
                 }
                 is AppResult.Success -> {
                     // 첫 설정(단계마다 하나씩)은 add, 바꾼 것은 edit(iOS register · edit).
-                    val section = when (before.page) { 0 -> "position"; 1 -> "technique"; else -> "submission" }
-                    analytics.recordProfileEdit(section, if (previous == null) "add" else "edit")
+                    analytics.recordProfileEdit(MyStyleSection.of(before.page), if (previous == null) "add" else "edit")
                     advance(before.page)
                 }
             }

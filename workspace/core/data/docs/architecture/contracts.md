@@ -146,6 +146,10 @@ registration through a single coordinator. No data-to-app dependency was added.
   Repository-owned unread state applies results only to the original session revision and clears on account changes.
 - Click `type`/`data` are strings. BOARD_DETAIL, BALANCE_DETAIL, COMPETITION_DETAIL map to positive ASCII
   numeric detail paths and pass the common same-origin URL allowlist. No notice-read API is invented.
+- Click extras may also carry `pushType` (server FcmPushType string), used only for the `push_open`
+  `notice_type` analytics value. It marks the intent as a push tap even without a destination, is
+  lowercased and recorded only when it is a known dictionary value, never selects a destination, and is
+  removed together with `type`/`data` after reading.
 - `push_registration` Preferences DataStore holds encrypted SDK token, `pending_deletion`, and installation
   UUID. It survives session clear and is excluded from backup/device transfer. Permission request history
   uses separate local preferences, also excluded from transfer.

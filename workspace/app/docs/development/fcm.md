@@ -72,7 +72,7 @@ JSON은 `.gitignore` 대상이다. **이전에 이미 Git에 추적된 debug 파
 | 메시지/앱 상태 | 표시 담당 | 클릭 입력 |
 | --- | --- | --- |
 | notification(+data), 포그라운드 | `OssFirebaseService` → `PushNotifications` | 앱의 immutable PendingIntent |
-| notification(+data), 백그라운드/일반 프로세스 종료 | Firebase SDK | launcher Activity의 `type`, `data` extras |
+| notification(+data), 백그라운드/일반 프로세스 종료 | Firebase SDK | launcher Activity의 `type`, `data`, `pushType` extras |
 | data-only, SDK 수신 callback 도달 | `OssFirebaseService` → `PushNotifications` | 앱의 immutable PendingIntent |
 
 서버가 기존 FCM Android notification/data 방식으로 발송한다는 전제다. 서버의 실제 전송 옵션은
@@ -94,7 +94,10 @@ data-only 전달은 Doze/우선순위 등 Android 제약을 받으며 강제 종
 type은 대소문자만 정규화한다. 공백, 숫자형 extras, 0/선행 0, URL/경로가 섞인 ID, 미지원 type은
 거절한다. Android의 기존 양의 숫자 경로 정책을 유지하므로 iOS의 더 넓은 숫자 허용 범위와 다르다.
 
-최초 `onCreate`와 `onNewIntent`가 같은 parser를 사용한다. extras는 읽은 뒤 제거하고 마지막 유효
+`pushType`(서버 FcmPushType)은 알림을 열어 든 기록(`push_open`의 `notice_type`)에만 쓴다. 소문자로 바꿔
+사전 값일 때만 싣고 목적지를 정하지 않는다. `type` 없이 `pushType`만 있어도 알림 탭으로 보고 `push_open`을 남긴다.
+
+최초 `onCreate`와 `onNewIntent`가 같은 parser를 사용한다. extras(`type` · `data` · `pushType`)는 읽은 뒤 제거하고 마지막 유효
 클릭 하나를 SavedStateHandle에 보관한다. 스플래시 초기화를 마친 뒤 홈에서 처리한다. 인증이
 없으면 게스트 홈 상세로 진입하며, 이미 진행 중인 네이티브 로그인/회원가입은 유지하고 완료까지 보류한다.
 인사 중 클릭은 인사를 접는다. 웹 로그인/확인창/파일 선택/BACK_GUARD/준비 실패 중에는 클릭을

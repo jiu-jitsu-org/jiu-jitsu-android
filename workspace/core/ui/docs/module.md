@@ -61,6 +61,13 @@ Screenshot-based verification is canceled by user direction. Do not add, run, or
 tests, reference images, or screenshot captures/reviews unless the user explicitly requests them
 again. Use focused compilation, unit tests, and non-screenshot interaction checks as applicable.
 
+## 화면 기록
+
+[`ScreenExposure`](../src/main/java/kr/bjj_oss/ui/ScreenExposure.kt)는 화면이 500ms 보이면 `screen_view` 기록을 호출자에게 넘긴다.
+같은 화면을 `from=resume`으로 다시 넘기는 것은 보이는 동안 ON_STOP을 거쳐(백그라운드 복귀) 돌아온 때뿐이다(`rememberStopCount`).
+권한 창 · 공유 시트처럼 ON_PAUSE만 있었으면 다시 넘기지 않는다. 기록 자체와 값 규칙은 호출하는 모듈 몫이다
+([Firebase Analytics 개발 문서](../../../app/docs/development/index.md)).
+
 ## 관련 문서
 
 - [Adaptive Compose UI](development/adaptive-ui.md)

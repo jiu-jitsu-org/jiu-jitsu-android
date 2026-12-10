@@ -55,7 +55,7 @@ internal class WebHostController(
     private val contentCreated: (ContentCreatedKind, () -> Boolean) -> Unit,
     private val chooseFile: (FileRequest) -> Unit,
     private val openCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
-    private val openProfile: (WebMessage.OpenUserProfile) -> Unit,
+    private val openProfile: (WebMessage.OpenUserProfile, fromScreen: String?) -> Unit,
     private val closeInitialSubview: (() -> Unit)? = null,
 ) {
     val entries = mutableStateListOf<WebEntry>()
@@ -349,10 +349,12 @@ internal class WebHostController(
                 context.getSystemService(InputMethodManager::class.java)
                     ?.hideSoftInputFromWindow(page.view.windowToken, 0)
                 page.view.clearFocus()
+                // 프로필을 연 화면(profile_view from). 웹은 누른 곳을 따로 알리지 않아 그 페이지가 알린 화면으로 정한다.
+                val fromScreen = screens[page]?.parameters?.get("screen_name")
                 openingProfile = scope.launch {
                     val needsLogin = message.isMe && !model.isLoggedIn()
                     if (!canOpenProfile(target)) return@launch
-                    if (needsLogin) showSurface(WebSurface.Login(target, null, analyticsReason = "profile")) else openProfile(message)
+                    if (needsLogin) showSurface(WebSurface.Login(target, null, analyticsReason = "profile")) else openProfile(message, fromScreen)
                 }
             }
             is WebMessage.Confirm -> if (page.document.claim(message.request.requestId)) {

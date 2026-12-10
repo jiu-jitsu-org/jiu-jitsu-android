@@ -1,5 +1,6 @@
 package kr.bjj_oss.data.api.common
 
+import java.io.InterruptedIOException
 import kr.bjj_oss.data.model.dto.DtoCommonCode
 import kr.bjj_oss.data.model.dto.response.ApiResponse
 import kr.bjj_oss.model.AppError
@@ -55,7 +56,7 @@ internal fun ApiError.toAppError(): AppError = when (this) {
         message = cause.message,
         retryable = true,
         // OkHttp의 연결 · 읽기(SocketTimeoutException)와 호출 전체 시간 초과는 모두 InterruptedIOException이다.
-        timedOut = cause is java.io.InterruptedIOException,
+        timedOut = cause is InterruptedIOException,
     )
 
     is ApiError.Http -> AppError(
@@ -68,6 +69,7 @@ internal fun ApiError.toAppError(): AppError = when (this) {
             kr.bjj_oss.model.AccountSuspension(kr.bjj_oss.model.ServerDateTimeParser.parse(until))
         } else null,
         retryable = code in 500..599,
+        timedOut = code == HTTP_REQUEST_TIMEOUT,
     )
 
     is ApiError.Server -> AppError(
@@ -87,3 +89,6 @@ internal fun ApiError.toAppError(): AppError = when (this) {
         retryable = true,
     )
 }
+
+/** 서버가 요청을 기다리다 끊은 응답(408). 소켓 시간 초과와 같은 timedOut으로 본다. */
+internal const val HTTP_REQUEST_TIMEOUT = 408

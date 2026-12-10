@@ -303,7 +303,7 @@ class ProfileViewModel @Inject constructor(
                         messages.send(if (verification) R.string.profile_verification_sent else R.string.profile_image_updated)
                     }
                     is AppResult.Failure -> {
-                        analytics.recordErrorShown(result.error, "upload")
+                        analytics.recordErrorShown(result.error, ErrorShownType.UPLOAD)
                         val suspension = result.error.accountSuspension
                         if (!verification && suspension != null) {
                             suspensions.send(suspension)
@@ -315,7 +315,7 @@ class ProfileViewModel @Inject constructor(
                         }
                     }
                     null -> {
-                        analytics.recordErrorShown("upload")
+                        analytics.recordErrorShown(ErrorShownType.UPLOAD)
                         messages.send(if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error)
                     }
                 }
