@@ -468,13 +468,27 @@ internal fun NavHostController.openCompetitionRecord(record: WebMessage.OpenComp
 /** [fromScreen]: 프로필을 연 웹 화면 이름. 다른 회원 프로필이면 profile_view from으로 목적지에 싣는다. */
 internal fun NavHostController.openAuthorProfile(request: WebMessage.OpenUserProfile, fromScreen: String? = null) {
     val destination = currentDestination ?: return
-    val webTab = destination.hasRoute(HomeScreen::class) || destination.hasRoute(CompetitionDestination::class)
-    if (!webTab && !destination.hasRoute(ProfileCommunityDestination::class) && !destination.hasRoute(BlockedUsersDestination::class)) return
-    when {
-        !request.isMe -> navigate(PublicProfileDestination(request.userId, profileViewEntry(fromScreen)))
-        webTab -> navigate(ModifyProfileScreen)
-        else -> navigate(ProfileScreen) { popUpTo(HomeScreen); launchSingleTop = true }
+    val source = when {
+        destination.hasRoute(HomeScreen::class) -> AuthorProfileSource.Home
+        destination.hasRoute(CompetitionDestination::class) -> AuthorProfileSource.Competition
+        destination.hasRoute(ProfileCommunityDestination::class) || destination.hasRoute(BlockedUsersDestination::class) -> AuthorProfileSource.MySubview
+        else -> return
     }
+    when (authorProfileTarget(source, request.isMe)) {
+        AuthorProfileTarget.Public -> navigate(PublicProfileDestination(request.userId, profileViewEntry(fromScreen)))
+        AuthorProfileTarget.PushMy -> navigate(ModifyProfileScreen)
+        AuthorProfileTarget.MyTab -> navigate(ProfileScreen) { popUpTo(HomeScreen); launchSingleTop = true }
+    }
+}
+
+internal enum class AuthorProfileSource { Home, Competition, MySubview }
+internal enum class AuthorProfileTarget { Public, PushMy, MyTab }
+
+/** 본인은 홈 탭에서만 MY를 쌓고, 대회 탭 · MY 하위 화면에서는 MY 탭으로 간다(iOS AppTabFeature). */
+internal fun authorProfileTarget(source: AuthorProfileSource, isMe: Boolean): AuthorProfileTarget = when {
+    !isMe -> AuthorProfileTarget.Public
+    source == AuthorProfileSource.Home -> AuthorProfileTarget.PushMy
+    else -> AuthorProfileTarget.MyTab
 }
 
 private const val STYLE_SECTION_KEY = "analyticsStyleSection"

@@ -243,6 +243,8 @@ Home WebView의 하단 software Bitmap 추출/배율·좌표 재배치/80ms 지�
 MY 커뮤니티 활동에서 본인을 누르면 MY 루트로 돌아간다. 게스트 본인 요청은 현재 문서의 로그인 안내를 연다.
 대회 탭도 동일한 작성자 브리지를 사용한다. `initialPath = "/competition", useCommunityRoot = false`로
 목록을 첫 entry로 열며, 대회 전용 네이티브 상단 바 구현 전까지 본문이 상태 바 아래부터 표시된다.
+대회 탭에서 본인을 누르면 MY를 쌓지 않고 MY 탭으로 전환한다. 대회 탭의 열린 상세는 그대로 남는다(iOS와 같음).
+대회 탭 상세가 `OPEN_HOME_FEED`를 보내면 대회 탭의 쌓인 entry를 닫고(첫 목록은 재로드하지 않음) 홈 피드로 보낸다.
 
 AndroidX WebKit의 메시지 리스너는 기존 `AppBridge.postMessage(String)` 이름을 사용한다.
 허용 origin의 메인 프레임과 활성 문서만 프로필을 열 수 있다. 리스너 미지원 WebView의

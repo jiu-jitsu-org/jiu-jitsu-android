@@ -57,6 +57,8 @@ internal class WebHostController(
     private val openCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
     private val openProfile: (WebMessage.OpenUserProfile, fromScreen: String?) -> Unit,
     private val closeInitialSubview: (() -> Unit)? = null,
+    // 대회 탭은 홈 피드로 보낼 때 쌓인 화면을 닫는다(iOS AppTabFeature+HomeFeed). 홈 탭은 홈 웹이 직접 닫는다.
+    private val closeStackOnHomeFeed: Boolean = false,
 ) {
     val entries = mutableStateListOf<WebEntry>()
     private val pendingLoads = mutableMapOf<WebViewPage, Long>()
@@ -188,8 +190,13 @@ internal class WebHostController(
     /** 루트 탭은 push가 아니다. 문서를 교체해 탭 클릭 이력을 Back 스택에 쌓지 않는다. */
     fun showHomeFeed(path: String) {
         if (preparing || entries.isEmpty()) return
-        while (entries.size > 1) entries.removeAt(entries.lastIndex).page.destroy()
+        closeToRoot()
         selectRootPath(path)
+    }
+
+    /** 첫 entry만 남긴다. 첫 문서는 다시 불러오지 않아 목록 스크롤이 그대로다. */
+    private fun closeToRoot() {
+        while (entries.size > 1) entries.removeAt(entries.lastIndex).page.destroy()
     }
 
     fun selectRootPath(path: String) {
@@ -273,7 +280,10 @@ internal class WebHostController(
                 }
                 notificationPermission(trigger) { enabled -> target.send(NativeMessage.alerts(message.content, message.requestId, enabled)) }
             }
-            is WebMessage.HomeFeed -> if (page.detail && canOpenProfile(target)) openHome(message.path)
+            is WebMessage.HomeFeed -> if (page.detail && canOpenProfile(target)) {
+                if (closeStackOnHomeFeed) closeToRoot()
+                openHome(message.path)
+            }
             is WebMessage.HeaderTint, is WebMessage.TopGlass -> Unit
             is WebMessage.Photos -> {
                 if (!page.detail || message.limit <= 0 || !canOpenProfile(target)) {
