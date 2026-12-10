@@ -51,8 +51,11 @@ fun ModifyMyStyleScreen(
         section(if (state.ready) MyStyleSection.of(state.page) else MyStyleSection.initial(type))
     }
     LaunchedEffect(model) {
-        model.events.collect {
-            Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show()
+        model.events.collect { result ->
+            result.message?.let { message ->
+                val text = context.getString(message, result.categories.joinToString(" · ") { context.getString(it) })
+                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            }
             complete()
         }
     }
@@ -79,10 +82,7 @@ fun ModifyMyStyleScreen(
                             val shape = RoundedCornerShape(50)
                             Box(Modifier.align(Alignment.CenterEnd).clip(shape).background(Color(0x7314092A))
                                 .border(1.dp, Color.White.copy(alpha = .18f), shape)
-                                .clickable(enabled = !state.saving) {
-                                    Toast.makeText(context, R.string.profile_style_skip_message, Toast.LENGTH_SHORT).show()
-                                    onBackClick()
-                                }.heightIn(min = 32.dp).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                                .clickable(enabled = !state.saving, onClick = model::skip).heightIn(min = 32.dp).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
                                 Text(stringResource(R.string.public_profile_later), color = Color.White, fontSize = 13.sp)
                             }
                         }

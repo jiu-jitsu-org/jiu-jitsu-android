@@ -112,7 +112,8 @@ class ModifyMyStyleViewModel @Inject constructor(
         mutableState.update { it.copy(saving = true, error = false) }
         viewModelScope.launch {
             if (before.selected == currentSelection(before.page)) {
-                advance(before.page)
+                // 고른 값이 그대로면 저장하지 않는다. 수정은 안내 없이 닫고, 등록 흐름은 다음 단계로(iOS QA A6-9).
+                if (all) advance(before.page) else results.send(EditorResult())
                 return@launch
             }
             // 선택한 분류의 기존 특기를 함께 보내고 최애만 변경한다.
@@ -152,12 +153,30 @@ class ModifyMyStyleViewModel @Inject constructor(
     private suspend fun advance(page: Int) {
         if (all && page < 2) {
             moveTo(page + 1)
+        } else if (all) {
+            // 세 단계 모두 '없음'이면 저장된 게 없으니 알리지 않는다.
+            results.send(EditorResult(R.string.profile_all_styles_saved.takeIf { savedCategories().isNotEmpty() }))
         } else {
-            results.send(EditorResult(if (all) R.string.profile_all_styles_saved else when (page) {
+            results.send(EditorResult(when (page) {
                 0 -> R.string.profile_position_saved
                 1 -> R.string.profile_technique_saved
                 else -> R.string.profile_submission_saved
             }))
         }
     }
+
+    /** 등록 흐름 [나중에]: 앞 단계는 이미 저장돼 있으니 프로필에 남은 분류만 알린다(없으면 안내 없이 닫기). */
+    fun skip() {
+        if (state.value.saving) return
+        val saved = savedCategories()
+        results.trySend(if (saved.isEmpty()) EditorResult() else EditorResult(R.string.profile_styles_saved, saved))
+    }
+
+    private fun savedCategories(): List<Int> = repository.communityProfile.value?.let { profile ->
+        listOfNotNull(
+            R.string.profile_position.takeIf { profile.favoritePosition != null },
+            R.string.profile_technique.takeIf { profile.favoriteTechnique != null },
+            R.string.profile_submission.takeIf { profile.favoriteSubmission != null },
+        )
+    }.orEmpty()
 }

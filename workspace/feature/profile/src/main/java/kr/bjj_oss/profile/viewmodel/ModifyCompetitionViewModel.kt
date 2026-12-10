@@ -357,7 +357,7 @@ class ModifyCompetitionViewModel @Inject constructor(
             val error = when (result) {
                 is AppResult.Failure -> {
                     analytics.recordErrorShown(result.error)
-                    R.string.profile_save_error
+                    if (delete) R.string.profile_delete_error else R.string.profile_save_error
                 }
                 is AppResult.Success -> if (result.data == null) R.string.profile_division_removed else {
                     analytics.recordProfileEdit("competition", if (delete) "delete" else "edit")

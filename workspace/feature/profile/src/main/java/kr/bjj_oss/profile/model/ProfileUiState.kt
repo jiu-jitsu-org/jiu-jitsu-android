@@ -37,7 +37,10 @@ data class ProfileUiState(
     val showsDefault get() = community?.let {
         it.favoritePosition == null && it.favoriteTechnique == null && it.favoriteSubmission == null && it.competitions.isNullOrEmpty()
     } ?: true
+    /** 프로필 저장 중이거나 사진 작업 중 — 재조회를 미루고 밀어 넣은 MY의 뒤로를 막는다. */
     val busy get() = saving || imageOperation != null
+    /** 프로필 저장 중이거나 처음 불러오는 중 — 이때 여는 편집은 '아직 처리 중' 안내로 막는다(사진 작업은 따로 본다). */
+    val profileBusy get() = saving || loading
 }
 
 enum class ImageOperation { UPLOAD, DELETE, VERIFICATION }
