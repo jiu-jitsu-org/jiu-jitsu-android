@@ -22,6 +22,14 @@ internal class UserRepositoryImpl @Inject constructor(
     private val accounts: kr.bjj_oss.data.repository.SessionRepository,
 ): UserRepository {
 
+    override suspend fun refreshCachedProfile() {
+        val revision = session.revision.value
+        val result = getUserProfileInfo()
+        if (result is AppResult.Success) {
+            session.updateCachedProfile(result.data.nickname, result.data.profileImageUrl, revision)
+        }
+    }
+
     override suspend fun getUserProfileInfo(): AppResult<UserProfileInfo> {
         val revision = session.revision.value
         return safeApiCall { userService.reqUserProfile() }.mapEnvelope { it.toInfo() }.also {

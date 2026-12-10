@@ -36,7 +36,10 @@
     <string name="profile_image_take_photo">사진 촬영</string>
     <string name="profile_image_find_album">앨범에서 찾기</string>
     <string name="profile_image_cancel">취소</string>
-    <string name="profile_camera_permission_denied">카메라 권한이 필요합니다.</string>
+    <string name="profile_camera_access_title">카메라 접근이 꺼져 있어요</string>
+    <string name="profile_camera_access_message">설정에서 카메라 접근을 허용해 주세요.</string>
+    <string name="profile_camera_access_settings">설정으로 가기</string>
+    <string name="profile_camera_access_close">닫기</string>
     <string name="profile_gallery_permission_denied">사진 접근 권한이 필요합니다.</string>
 
     <string name="profile_weight_hide">숨김</string>
@@ -286,7 +289,6 @@
     <string name="cert_contact">인증 정보 변경 문의하기</string>
     <string name="cert_mail_subject">관장 사범 인증 정보 변경 문의</string>
     <string name="cert_mail_copied">메일 앱을 열 수 없어 문의 주소를 복사했어요</string>
-    <string name="cert_settings">설정으로 이동</string>
     <string name="cert_load_error">프로필 정보를 불러오지 못했어요</string>
     <string name="cert_upload_error">사진을 올리지 못했어요. 다시 시도해 주세요</string>
     <string name="academy_add">도장 정보 추가</string>

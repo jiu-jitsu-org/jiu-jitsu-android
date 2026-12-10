@@ -2,4 +2,14 @@
 <resources>
 
     <style name="Theme.JiuJitsuPjt" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Android 11 이하에서는 시스템이 첫 프레임 전에 이 창 배경을 표시한다.
+         Android 12 이상도 같은 배경을 상속하며 시스템 스플래시 속성만 별도로 지정한다. -->
+    <style name="Theme.JiuJitsuPjt.Starting.Base" parent="Theme.JiuJitsuPjt">
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:statusBarColor">@color/splash_background</item>
+        <item name="android:navigationBarColor">@color/splash_background</item>
+    </style>
+
+    <style name="Theme.JiuJitsuPjt.Starting" parent="Theme.JiuJitsuPjt.Starting.Base" />
 </resources>

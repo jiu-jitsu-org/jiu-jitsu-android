@@ -178,6 +178,8 @@ private fun AppNavigationGraph(
     onProfileObscured: (NavBackStackEntry, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    // 스플래시가 백 스택에서 제거되어도 프로필 요청은 루트 화면의 수명을 따른다.
+    val startupProfile = hiltViewModel<kr.bjj_oss.ui.StartupProfileViewModel>()
     val operationScope = androidx.compose.runtime.rememberCoroutineScope()
     val origin = BuildConfig.OSS_WEB_ORIGIN.trimEnd('/')
     val webPolicy = androidx.compose.runtime.remember(origin) { runCatching { WebUrlPolicy(origin, BuildConfig.DEBUG) }.getOrNull() }
@@ -219,6 +221,7 @@ private fun AppNavigationGraph(
                             launchSingleTop = true
                             restoreState = true
                         }
+                        startupProfile.refresh()
                     }
                 }
             )
