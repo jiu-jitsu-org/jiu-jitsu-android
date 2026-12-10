@@ -82,7 +82,14 @@ class SessionLocalDataSource @Inject constructor(
             true
         }
 
-    suspend fun updateCachedProfile(nickname: String?, profileImageUrl: String?) {
+    suspend fun updateCachedProfile(
+        nickname: String?,
+        profileImageUrl: String?,
+        expectedRevision: Long = revision.value,
+    ) = mutationLock.withLock {
+        // 홈에서 바로 로그아웃하거나 계정을 바꿀 수 있다. 세션 변경과 동일한 잠금 안에서
+        // 요청 당시 계정을 확인하고 저장해야 늦게 도착한 이전 계정의 프로필이 섞이지 않는다.
+        if (revision.value != expectedRevision) return@withLock
         securePreferences.setEncryptedValues(
             mapOf(
                 Pair(PrefKeys.USER_NICK_NAME, nickname),

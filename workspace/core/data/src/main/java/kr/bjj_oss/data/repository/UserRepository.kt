@@ -6,6 +6,8 @@ import kr.bjj_oss.model.UserProfileInfo
 
 /** Account operations exposed as app models, never Retrofit response types. */
 interface UserRepository {
+    /** 자동 로그인 후 표시 정보를 보강한다. 조회 실패 시 기존 캐시를 유지한다. */
+    suspend fun refreshCachedProfile()
     suspend fun getUserProfileInfo(): AppResult<UserProfileInfo>
 
     suspend fun updateUserProfileInfo(

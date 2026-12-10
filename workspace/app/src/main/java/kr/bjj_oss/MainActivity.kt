@@ -100,6 +100,11 @@ import kr.bjj_oss.profile.screen.PublicProfileDestination
 class MainActivity : ComponentActivity() {
     private val pushNavigation: PushNavigationViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 시스템은 매니페스트의 Starting 테마로 시작 창을 이미 구성했다. Activity가 뷰를 만들기 전에
+        // 기존 라이트 테마로 복원해 WebView와 일반 화면에 시작 창의 색상이 남지 않게 한다.
+        // 네트워크 응답까지 시작 창을 유지하면 BeltSplash의 연결 오류와 업데이트 안내가 가려지므로
+        // 첫 프레임이 준비되는 즉시 시스템이 시작 창을 제거하도록 기본 동작을 유지한다.
+        setTheme(R.style.Theme_JiuJitsuPjt)
         super.onCreate(savedInstanceState)
         // 재생성에서는 SavedStateHandle의 미소비 클릭을 복원한다. 원래 Intent를 다시 읽으면
         // 이미 방문한 상세를 회전/프로세스 복원 때 중복으로 열 수 있다.
