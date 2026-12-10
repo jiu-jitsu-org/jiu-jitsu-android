@@ -28,6 +28,7 @@ import kr.bjj_oss.ui.state.toUiError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kr.bjj_oss.data.repository.recordErrorShown
 
 /** Owns provider sign-in and converts its credential into an application session. */
 @HiltViewModel
@@ -69,6 +70,8 @@ class LoginViewModel @Inject constructor(
     private fun failed(reason: String = "sns_error") {
         providerPending = false
         analytics.record("login_fail", mapOf("method" to loginType.type.lowercase(), "reason" to reason))
+        // SNS 단계 실패는 서버 코드가 없어 종류를 모른다(iOS도 SNS 오류는 unknown).
+        analytics.recordErrorShown("unknown")
         loginUiState = UiState.Error(message = "", retryable = true)
     }
 
@@ -97,12 +100,16 @@ class LoginViewModel @Inject constructor(
 
     fun recordGuestStart() = analytics.record("guest_start", emptyMap())
 
-    fun startSnsLogin(context: Context, provider: LoginType, from: String) {
+    fun startSnsLogin(context: Context, provider: LoginType, from: String, reason: String? = null) {
         if (providerPending || !accepts(generation) || provider == LoginType.APPLE) return
         providerPending = true
         loginType = provider
         loginEntry = from
-        analytics.record("login_start", mapOf("method" to provider.type.lowercase(), "from" to from))
+        analytics.record("login_start", buildMap {
+            put("method", provider.type.lowercase())
+            put("from", from)
+            reason?.let { put("reason", it) }
+        })
         when (provider) {
             LoginType.KAKAO_ACCOUNT -> loginWithKakaoTalk(context, generation)
             LoginType.GOOGLE -> signInWithGoogle(context, generation)
@@ -156,7 +163,7 @@ class LoginViewModel @Inject constructor(
         val accountCallback: (OAuthToken?, Throwable?) -> Unit = { token, error ->
             if (accepts(attempt)) {
                 if (token != null && error == null) exchange(LoginType.KAKAO_ACCOUNT, token.accessToken)
-                else if (error is ClientError && error.reason == ClientErrorCause.Cancelled) cancelled() else failed()
+                else if (error is ClientError && error.reason == ClientErrorCause.Cancelled) cancelled() else failed(kakaoFailReason(error))
             }
         }
 
@@ -214,11 +221,23 @@ class LoginViewModel @Inject constructor(
                 }
 
                 is AppResult.Failure -> {
-                    analytics.record("login_fail", mapOf("method" to provider.type.lowercase(), "reason" to "server_error"))
+                    analytics.record("login_fail", mapOf("method" to provider.type.lowercase(), "reason" to serverLoginFailReason(result.error)))
+                    analytics.recordErrorShown(result.error)
                     loginUiState = result.error.toUiError()
                 }
             }
         }
     }
 
+}
+
+/** 서버 로그인 단계 실패의 login_fail reason. 탈퇴 처리 · 영구 삭제된 계정은 account_problem(iOS loginFailReason). */
+internal fun serverLoginFailReason(error: kr.bjj_oss.model.AppError): String =
+    if (error.serverCode in setOf("U0004", "U0005")) "account_problem" else "server_error"
+
+/** 카카오 단계 실패의 login_fail reason. 필수 동의 거부는 permission_required, 그 밖의 인증 · API 실패는 account_problem(iOS AuthErrorMapper). */
+internal fun kakaoFailReason(error: Throwable?): String = when {
+    error is com.kakao.sdk.common.model.AuthError && error.reason == com.kakao.sdk.common.model.AuthErrorCause.AccessDenied -> "permission_required"
+    error is com.kakao.sdk.common.model.AuthError || error is com.kakao.sdk.common.model.ApiError -> "account_problem"
+    else -> "sns_error"
 }

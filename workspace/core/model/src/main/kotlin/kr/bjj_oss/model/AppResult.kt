@@ -31,6 +31,8 @@ data class AppError(
     val accountSuspension: AccountSuspension? = null,
     // 갱신 계층이 재인증이 필요하다고 확정한 경우에만 설정한다.
     val sessionExpired: Boolean = false,
+    // 응답을 기다리다 시간이 지나 끊긴 네트워크 실패(오류 · 세션 복원 기록의 timeout).
+    val timedOut: Boolean = false,
 )
 
 data class AccountSuspension(val until: java.time.Instant?)

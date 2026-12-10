@@ -113,20 +113,22 @@ class MainActivity : ComponentActivity() {
 
     private fun acceptEntry(intent: Intent) {
         val push = pushNavigation.accept(intent)
-        val uri = intent.data
-        val policy = runCatching { kr.bjj_oss.webview.WebUrlPolicy(BuildConfig.OSS_WEB_ORIGIN, BuildConfig.DEBUG) }.getOrNull()
-        val path = push ?: uri?.takeIf { policy?.isTrustedDocument(it.toString()) == true }?.path ?: return
-        val content = when {
+        fun contentOf(path: String) = when {
             Regex("/community/[1-9][0-9]*").matches(path) -> "post"
             Regex("/community/balance/[1-9][0-9]*").matches(path) -> "balance_game"
             Regex("/competition/[1-9][0-9]*").matches(path) -> "competition"
-            else -> return
+            else -> null
         }
-        val source = when {
-            push != null -> "push"
-            uri?.getQueryParameter("utm_medium") == "share" -> "share_link"
-            else -> "deeplink"
+        if (push != null) {
+            // 이동할 곳이 없는 푸시도 연 것으로 센다 — content_type만 비운다(iOS push_open).
+            (application as App).noteEntry("push", push.path?.let(::contentOf), push.noticeType)
+            return
         }
+        val uri = intent.data
+        val policy = runCatching { kr.bjj_oss.webview.WebUrlPolicy(BuildConfig.OSS_WEB_ORIGIN, BuildConfig.DEBUG) }.getOrNull()
+        val path = uri?.takeIf { policy?.isTrustedDocument(it.toString()) == true }?.path ?: return
+        val content = contentOf(path) ?: return
+        val source = if (uri.getQueryParameter("utm_medium") == "share") "share_link" else "deeplink"
         (application as App).noteEntry(source, content)
     }
 
@@ -326,6 +328,15 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
             DockTab.My -> Unit
         }
     }
+    // 맨 위로 버튼(도크 · 원형)은 이름 없는 누름으로 남긴다(iOS ui_click, MY는 없음).
+    val scrollToTopTapped: () -> Unit = {
+        when (dock.selected) {
+            DockTab.Home -> "home.scroll_top"
+            DockTab.Competition -> "competition.scroll_top"
+            DockTab.My -> null
+        }?.let { analytics.record("ui_click", mapOf("element" to it)) }
+        scrollToTop()
+    }
 
     var profileDarkIcons by remember { mutableStateOf(false) }
     val isProfile = destination?.hasRoute(ProfileScreen::class) == true || destination?.hasRoute(
@@ -424,6 +435,13 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                 MainBottomNavigationBar(
                     selectedTab = dock.selected, shown = dock.barShown, showsTopItem = dock.showsTopItem,
                     onTabSelected = { tab ->
+                        // 탭 바 MY는 늘, 홈 · 대회는 이미 보던 탭을 다시 누를 때만 남긴다(iOS ui_click).
+                        when {
+                            tab == DockTab.My -> "tab_bar.my"
+                            tab != dock.selected -> null
+                            tab == DockTab.Home -> "home.tab_reselect"
+                            else -> "competition.tab_reselect"
+                        }?.let { analytics.record("ui_click", mapOf("element" to it)) }
                         if (tab == dock.selected) {
                             scrollToTop()
                         } else {
@@ -431,14 +449,14 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
                             navController.selectMainTab(tab)
                         }
                     },
-                    onScrollToTop = scrollToTop, backdrop = backdrop, bottomGap = dockBottomGap,
+                    onScrollToTop = scrollToTopTapped, backdrop = backdrop, bottomGap = dockBottomGap,
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .padding(bottom = dockBottomGap)
                         .fillMaxWidth().height(dockHeight),
                 )
                 DockScrollToTop(
-                    shown = dock.circleShown, backdrop = backdrop, onClick = scrollToTop, bottomGap = circleBottom,
+                    shown = dock.circleShown, backdrop = backdrop, onClick = scrollToTopTapped, bottomGap = circleBottom,
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .padding(end = 12.dp, bottom = circleBottom),

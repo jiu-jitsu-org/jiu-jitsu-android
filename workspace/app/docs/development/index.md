@@ -179,6 +179,17 @@ MY 조회 응답은 요청 당시 세션 revision이 일치할 때 적용한다.
 대회 기록 성공은 `competition_record_save`에 기록한다. 사용자 정의 화면 조회는
 500ms 노출 후 전송하므로 Activity 자동 화면 보고는 비활성화했다.
 
+이벤트 이름 · 값은 iOS(develop `c85aeba`의 `AnalyticsEvent`)와 같은 사전 값을 쓴다. 여러 화면이 같이 쓰는
+값 규칙(`error_shown`의 종류 · 코드, `belt_update`의 change, `profile_edit`)은 `core:data`의
+`AnalyticsEvents.kt`에 모은다. 화면 조회는 맨 위 화면이 바뀔 때만 남긴다. 위에 뜬 화면(네이티브 화면 ·
+로그인 모달 · 다른 탭)이 닫혀 같은 화면이 다시 보이면 `from=back`(탭 전환이면 `tab_bar`)으로 남기고,
+확인 · 선택 시트 · 로그인 안내 · 사진 선택처럼 잠깐 가렸다 닫히는 것은 다시 남기지 않는다.
+`from=resume`은 화면이 보이는 동안 ON_STOP을 거쳐(백그라운드 복귀) 돌아온 때만 남긴다.
+
+광고 식별자는 쓰지 않는다. 매니페스트에서 `com.google.android.gms.permission.AD_ID`를 빼고
+광고 저장 · 광고 사용자 데이터 · 광고 개인화 동의 기본값을 거부로 둔다. Play Console의 광고 ID 신고와
+데이터 보안 항목도 이에 맞춘다.
+
 로컬 검증은 `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest`와
 `bash scripts/check-architecture.sh`로 수행한다. 실제 수신 검수에서는 개발 속성에서
 로그아웃 후 다른 계정으로 로그인했을 때의 사용자 속성, 이용 통계 토글 전후의 이벤트,

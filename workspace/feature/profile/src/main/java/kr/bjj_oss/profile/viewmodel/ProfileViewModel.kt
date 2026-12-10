@@ -86,7 +86,10 @@ class ProfileViewModel @Inject constructor(
                 val result = communityRepository.getCommunityProfile()
                 if (generation == sessionGeneration && result is AppResult.Failure) {
                     mutableState.update { it.copy(loadFailed = true) }
-                    if (initial) messages.send(R.string.profile_load_error)
+                    if (initial) {
+                        analytics.recordErrorShown(result.error)
+                        messages.send(R.string.profile_load_error)
+                    }
                 }
             }
             launch {
@@ -114,7 +117,10 @@ class ProfileViewModel @Inject constructor(
                 if (generation != sessionGeneration) return@launch
                 when (result) {
                     is AppResult.Success -> onSaved(result.data)
-                    is AppResult.Failure -> messages.send(R.string.profile_save_error)
+                    is AppResult.Failure -> {
+                        analytics.recordErrorShown(result.error)
+                        messages.send(R.string.profile_save_error)
+                    }
                 }
             } finally {
                 if (generation == sessionGeneration) mutableState.update {
@@ -138,13 +144,17 @@ class ProfileViewModel @Inject constructor(
             return
         }
         if (profile.beltRank == null || profile.backgroundPattern == pattern) return
-        save(CommunityProfileUpdate(CommunityProfileField.BACKGROUND_PATTERN, backgroundPattern = pattern))
+        save(CommunityProfileUpdate(CommunityProfileField.BACKGROUND_PATTERN, backgroundPattern = pattern)) {
+            analytics.recordProfileEdit("header_pattern", "edit")
+        }
     }
 
     fun changeBelt(rank: BELT_RANK, stripe: BELT_STRIPE) {
         val profile = state.value.community ?: return
         if (profile.beltRank == rank && profile.beltStripe == stripe) return
         save(CommunityProfileUpdate(CommunityProfileField.BELT, beltRank = rank, beltStripe = stripe)) { saved ->
+            analytics.recordProfileEdit("belt", if (profile.beltRank == null) "add" else "edit")
+            analytics.recordBeltUpdate(profile.beltRank, profile.beltStripe, saved.beltRank, saved.beltStripe, "my_profile")
             val promotion = BeltPromotion.from(profile, saved)
             if (promotion != null) {
                 mutableState.update { it.copy(beltPromotion = promotion) }
@@ -158,15 +168,22 @@ class ProfileViewModel @Inject constructor(
         mutableState.update { it.copy(beltPromotion = null, promotionDismissals = it.promotionDismissals + 1) }
     }
 
-    private fun changeCompetitions(success: Int?, transform: (List<CompetitionInfo>) -> List<CompetitionInfo>?) {
+    /** [action]: 저장에 성공했을 때 남길 profile_edit(competition) 종류. 고정 해제처럼 사전에 없는 것은 null. */
+    private fun changeCompetitions(success: Int?, action: String?, transform: (List<CompetitionInfo>) -> List<CompetitionInfo>?) {
         if (state.value.busy || state.value.isGuest) return
         refresh?.cancel()
         mutation = viewModelScope.launch {
             mutableState.update { it.copy(saving = true) }
             try {
                 val message = when (val result = communityRepository.updateCompetitions(transform)) {
-                    is AppResult.Failure -> R.string.profile_save_error
-                    is AppResult.Success -> if (result.data == null) R.string.profile_division_removed else success
+                    is AppResult.Failure -> {
+                        analytics.recordErrorShown(result.error)
+                        R.string.profile_save_error
+                    }
+                    is AppResult.Success -> if (result.data == null) R.string.profile_division_removed else {
+                        action?.let { analytics.recordProfileEdit("competition", it) }
+                        success
+                    }
                 }
                 message?.let { messages.send(it) }
             } finally {
@@ -176,7 +193,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun deleteGroup(group: CompetitionGroup) {
-        changeCompetitions(R.string.profile_competition_deleted) { entries ->
+        changeCompetitions(R.string.profile_competition_deleted, "delete") { entries ->
             group.matchIndices(entries)?.let { indices -> entries.filterIndexed { i, _ -> i !in indices } }
         }
     }
@@ -187,7 +204,7 @@ class ProfileViewModel @Inject constructor(
             messages.trySend(R.string.profile_pin_limit)
             return
         }
-        changeCompetitions(if (pin) R.string.profile_pinned else R.string.profile_unpinned) { entries ->
+        changeCompetitions(if (pin) R.string.profile_pinned else R.string.profile_unpinned, "pin".takeIf { pin }) { entries ->
             val indices = group.matchIndices(entries) ?: return@changeCompetitions null
             val others = entries.competitionGroups().filter { it.pinned && it.key != group.key }
             if (pin && others.size >= 3) {
@@ -228,7 +245,7 @@ class ProfileViewModel @Inject constructor(
             draft.filter { key -> groups.any { it.key == key && it.pinned == pin } } != groups.filter { it.pinned == pin }.map { it.key }
         }.toSet()
         if (changed.isEmpty()) { cancelOrder(); return }
-        changeCompetitions(null) { latest ->
+        changeCompetitions(null, "reorder") { latest ->
             val fresh = latest.competitionGroups()
             if (groups.any { it.matchIndices(latest) == null } || fresh.any { group ->
                     groups.any { it.key == group.key && it.pinned != group.pinned }
@@ -260,6 +277,7 @@ class ProfileViewModel @Inject constructor(
         if (verification) profileRevision++
         refresh?.cancel()
         val generation = sessionGeneration
+        val hadImage = state.value.user?.profileImageUrl != null
         mutation = viewModelScope.launch {
             mutableState.update { it.copy(
                 avatarPreview = if (verification) it.avatarPreview else uri,
@@ -279,11 +297,13 @@ class ProfileViewModel @Inject constructor(
                             if (verification) user.copy(ownerVerification = OwnerVerification(VerificationStatus.PENDING, image.imageUrl, requestedAt = java.time.Instant.now().toString()))
                             else user.copy(profileImageUrl = image.imageUrl, profileImageFileId = image.id)
                         }) }
-                        if (verification && method != null) analytics.record("profile_edit", mapOf("section" to "owner_cert", "action" to "add", "method" to method))
+                        if (verification) analytics.recordProfileEdit("owner_cert", "add", method)
+                        else analytics.recordProfileEdit("photo", if (hadImage) "edit" else "add", method)
                         if (!verification) sessionRepository.updateCachedProfile(state.value.nickname, image.imageUrl)
                         messages.send(if (verification) R.string.profile_verification_sent else R.string.profile_image_updated)
                     }
                     is AppResult.Failure -> {
+                        analytics.recordErrorShown(result.error, "upload")
                         val suspension = result.error.accountSuspension
                         if (!verification && suspension != null) {
                             suspensions.send(suspension)
@@ -294,7 +314,10 @@ class ProfileViewModel @Inject constructor(
                             messages.send(message)
                         }
                     }
-                    null -> messages.send(if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error)
+                    null -> {
+                        analytics.recordErrorShown("upload")
+                        messages.send(if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error)
+                    }
                 }
             } finally {
                 if (generation == sessionGeneration) mutableState.update { it.copy(
@@ -320,9 +343,11 @@ class ProfileViewModel @Inject constructor(
                     is AppResult.Success -> {
                         mutableState.update { it.copy(avatarPreview = null, user = user.copy(profileImageUrl = null, profileImageFileId = null)) }
                         sessionRepository.updateCachedProfile(state.value.nickname, null)
+                        analytics.recordProfileEdit("photo", "delete")
                         messages.send(R.string.profile_image_deleted)
                     }
                     is AppResult.Failure -> {
+                        analytics.recordErrorShown(result.error)
                         val suspension = result.error.accountSuspension
                         if (suspension == null) messages.send(R.string.profile_image_save_error)
                         else suspensions.send(suspension)

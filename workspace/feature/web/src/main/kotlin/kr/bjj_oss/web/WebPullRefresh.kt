@@ -69,6 +69,7 @@ internal fun RefreshableWebPage(
     competition: Boolean,
     headerTint: Color?,
     headerOverlapPx: Int,
+    onRefreshStarted: () -> Unit = {},
     overlay: @Composable (bandVisible: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -78,6 +79,7 @@ internal fun RefreshableWebPage(
     var bounds by remember { mutableStateOf(IntRect.Zero) }
     val phrases = stringArrayResource(if (competition) R.array.web_pull_competition else R.array.web_pull_feed)
     val currentPhrases by rememberUpdatedState(phrases)
+    val refreshStarted by rememberUpdatedState(onRefreshStarted)
     val canStart by rememberUpdatedState(visible && enabled && inputAllowed && !isEditor(page.currentUrl))
     val listener = remember(page, density, detail) {
         object : WebPullListener {
@@ -98,7 +100,7 @@ internal fun RefreshableWebPage(
                 state.release(cancelled, detail, {
                     canStart && page.canReloadForPull && page.document.generation == generation &&
                         page.currentUrl == url && !isEditor(page.view.url ?: url)
-                }, page::reloadForPull)
+                }) { done -> refreshStarted(); page.reloadForPull(done) }
             }
         }
     }

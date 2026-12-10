@@ -71,3 +71,4 @@ Compile all affected producers and consumers after a public model change.
 ## 로그인 세션 복원
 
 AppError.sessionExpired는 세션 갱신 결과 재인증이 필요하다고 확정된 경우에만 참이다.
+AppError.timedOut은 응답을 기다리다 시간이 지나 끊긴 네트워크 실패(InterruptedIOException)일 때만 참이다. 오류 · 세션 복원 기록의 timeout을 가른다.

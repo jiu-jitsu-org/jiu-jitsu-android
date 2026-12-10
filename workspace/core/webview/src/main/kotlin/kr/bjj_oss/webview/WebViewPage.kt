@@ -70,6 +70,17 @@ class WebViewPage(
     private var rendererGone = false
     private var pendingBack = false
     private var loadStartedAt: Long? = null
+
+    /**
+     * 마지막 로드 실패의 코드. 오류 화면 기록(error_shown webview_load)에 싣는다. iOS WebLoadFailure와 같은 모양:
+     * HTTP 4xx · 5xx는 `HTTP_502`, 시간 초과는 `TIMEOUT`, 렌더러 종료는 `PROCESS_TERMINATED`, 그 밖은 WebView 오류 코드(`-2` 등).
+     */
+    var failureCode: String? = null
+        private set
+
+    /** 지금 실패의 오류 화면을 이미 기록했는지. 새 로드가 시작되면 다시 false. */
+    var failureReported = false
+
     private fun finishMeasurement(result: String) {
         val start = loadStartedAt ?: return
         loadStartedAt = null
@@ -215,6 +226,7 @@ class WebViewPage(
                 currentUrl = requireNotNull(url)
                 loading = true
                 failed = false
+                failureReported = false
                 val generation = document.generation
                 handler.postDelayed({
                     val waiting = if (bridgeEnabled) !document.ready else loading
@@ -257,16 +269,18 @@ class WebViewPage(
                 if (policy.isTrustedDocument(url)) currentUrl = requireNotNull(url)
             }
             override fun onReceivedError(v: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame && relevantError(request.url.toString())) fail(if (error.errorCode == WebViewClient.ERROR_TIMEOUT) "timeout" else "fail")
+                if (request.isForMainFrame && relevantError(request.url.toString())) fail(if (error.errorCode == WebViewClient.ERROR_TIMEOUT) "timeout" else "fail",
+                    if (error.errorCode == WebViewClient.ERROR_TIMEOUT) "TIMEOUT" else error.errorCode.toString())
             }
             override fun onReceivedHttpError(v: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                if (request.isForMainFrame && relevantError(request.url.toString())) fail()
+                if (request.isForMainFrame && relevantError(request.url.toString())) fail(code = "HTTP_${response.statusCode}")
             }
             override fun onReceivedSslError(v: WebView, handler: SslErrorHandler, error: SslError) {
                 handler.cancel()
-                if (relevantError(error.url)) fail()
+                if (relevantError(error.url)) fail(code = WebViewClient.ERROR_FAILED_SSL_HANDSHAKE.toString())
             }
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                failureCode = "PROCESS_TERMINATED"
                 finishMeasurement("fail")
                 endDocument()
                 finishPull(false)
@@ -475,8 +489,9 @@ class WebViewPage(
         pendingBack = false
     }
 
-    private fun fail(result: String = "fail") {
+    private fun fail(result: String = "fail", code: String? = null) {
         if (disposed || failed) return
+        failureCode = code
         finishMeasurement(result)
         finishPull(false)
         endDocument()

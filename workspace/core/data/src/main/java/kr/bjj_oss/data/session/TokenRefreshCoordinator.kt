@@ -80,8 +80,8 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
                     AppResult.Failure(refreshFailure(response.code, envelope?.code))
                 } else AppResult.Success(requireNotNull(data?.accessToken) to requireNotNull(data?.refreshToken))
             }
-        } catch (_: IOException) {
-            AppResult.Failure(AppError(AppErrorKind.NETWORK, retryable = true))
+        } catch (e: IOException) {
+            AppResult.Failure(AppError(AppErrorKind.NETWORK, retryable = true, timedOut = e is java.io.InterruptedIOException))
         }
     }
 }

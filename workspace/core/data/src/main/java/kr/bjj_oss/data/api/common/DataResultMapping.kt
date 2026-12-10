@@ -54,6 +54,8 @@ internal fun ApiError.toAppError(): AppError = when (this) {
         kind = AppErrorKind.NETWORK,
         message = cause.message,
         retryable = true,
+        // OkHttp의 연결 · 읽기(SocketTimeoutException)와 호출 전체 시간 초과는 모두 InterruptedIOException이다.
+        timedOut = cause is java.io.InterruptedIOException,
     )
 
     is ApiError.Http -> AppError(

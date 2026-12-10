@@ -60,7 +60,16 @@ class AppAnalytics @Inject constructor(@ApplicationContext context: Context) : A
 
     override fun recordWeb(name: String, strings: Map<String, String>, integers: Map<String, Long>) {
         record(name, strings + integers.mapValues { it.value.toString() }, "webview")
+        // 웹의 띠 묻기 시트가 띠를 저장함. 웹은 사용자 속성을 정하지 않으므로 앱이 바로 맞춘다(iOS WebAnalytics).
+        if (name == "belt_update" && enabled.value) webBeltProperties(strings["belt"], integers["stripes"])?.let { (belt, stripes) ->
+            setUserProperty("belt", belt)
+            setUserProperty("stripes", stripes)
+        }
     }
+
+    /** 마지막으로 남긴 화면 이름(screen_view). 다음 화면의 입구(profile_view from 등)를 정할 때 쓴다. */
+    @Volatile var lastScreenName: String? = null
+        private set
 
     private val eventNames = setOf(
         "app_open", "session_restore", "guest_start", "login_start",
@@ -100,7 +109,25 @@ class AppAnalytics @Inject constructor(@ApplicationContext context: Context) : A
         }
         bundle.putString("surface", surface)
         firebase.logEvent(name, bundle)
+        if (name == "screen_view") lastScreenName = parameters["screen_name"]
     }
+}
+
+/** 웹이 보낸 belt_update의 띠 · 그랄 → 사용자 속성 값(belt 소문자, stripes 0~4). 사전 밖 값이면 null. */
+internal fun webBeltProperties(belt: String?, stripes: Long?): Pair<String, String>? {
+    val rank = belt?.uppercase()?.takeIf { value -> kr.bjj_oss.model.BELT_RANK_LIST.any { it.name == value } } ?: return null
+    val count = stripes?.takeIf { it in 0L..4L } ?: return null
+    return rank.lowercase() to count.toString()
+}
+
+/** 프로필 바로 전에 남긴 화면 → 사전 "from 값"(iOS profileViewEntry). 웹은 작성자를 누른 곳을 알리지 않아 아래 화면으로 정한다. */
+internal fun profileViewEntry(previousScreen: String?): String? = when (previousScreen) {
+    "home_feed", "post_detail", "balance_detail", "competition_list", "competition_calendar",
+    "competition_detail", "my_activity" -> previousScreen
+    "community_search" -> "search"
+    "notification_inbox" -> "notification"
+    "blocked_users" -> "blocked_list"
+    else -> null
 }
 
 @Module

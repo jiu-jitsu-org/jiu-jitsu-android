@@ -36,12 +36,18 @@ import kr.bjj_oss.ui.components.button.PrimaryButton
 fun ModifyMyStyleScreen(
     modifier: Modifier, padding: PaddingValues, type: String,
     onCompleteClick: () -> Unit, onBackClick: () -> Unit,
+    onSectionChanged: (String) -> Unit = {},
 ) {
     val model = hiltViewModel<ModifyMyStyleViewModel>()
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val complete by rememberUpdatedState(onCompleteClick)
     LaunchedEffect(type) { model.initialize(type) }
+    // 화면 기록 section은 보이는 단계(첫 설정은 포지션 → 기술 → 서브미션으로 바뀐다).
+    val section by rememberUpdatedState(onSectionChanged)
+    LaunchedEffect(state.ready, state.page) {
+        if (state.ready) section(listOf("position", "technique", "submission")[state.page.coerceIn(0, 2)])
+    }
     LaunchedEffect(model) {
         model.events.collect {
             Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show()

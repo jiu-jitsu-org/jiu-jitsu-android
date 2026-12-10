@@ -219,23 +219,55 @@ fun WebContentRoute(
             previousSelection = selectedTab
         }
     }
+    // 화면 기록은 iOS와 같은 기준으로 남긴다(맨 위 문서 + 웹이 알린 화면이 바뀔 때만).
+    // - 확인 · 선택 시트, 로그인 안내, 사진 선택처럼 잠깐 가렸다 닫히는 것은 다시 남기지 않는다
+    // - 위에 뜬 화면(네이티브 화면 · 로그인 모달 · 다른 탭)이 닫혀 다시 보이면 back, 탭을 바꿔 돌아오면 tab_bar
+    // - resume은 화면이 보이는 동안 앱이 멈췄다(ON_STOP) 돌아왔을 때만
+    val loggedScreen = remember(host) { arrayOfNulls<Pair<WebViewPage, WebMessage.Analytics>>(1) }
+    val shownScreens = remember(host) { mutableMapOf<WebViewPage, WebMessage.Analytics>() }
+    var coveredAbove by remember(host) { mutableStateOf(false) }
+    SideEffect { if (!active || host.loginVisible) coveredAbove = true }
+    val stops = kr.bjj_oss.ui.rememberStopCount(lifecycleOwner.lifecycle)
+    LaunchedEffect(host, collectionEnabled) {
+        if (!collectionEnabled) { loggedScreen[0] = null; shownScreens.clear() }
+    }
+    LaunchedEffect(host, host.entries.map { it.page }) {
+        // 닫히거나 다시 시도로 바뀐 문서는 다시 보일 일이 없다. 지운 WebView를 붙잡지 않게 기억에서 뺀다.
+        val alive = host.entries.mapTo(HashSet()) { it.page }
+        shownScreens.keys.retainAll(alive)
+        if (loggedScreen[0]?.first !in alive) loggedScreen[0] = null
+    }
     LaunchedEffect(host, topPage, screen, visible, lifecycleOwner) {
         if (visible && screen != null) {
-            var resumed = false
+            var loggedAt: Int? = null
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 kotlinx.coroutines.delay(500)
-                val source = when {
-                    resumed -> "resume"
-                    host.consumeBack(topPage) -> "back"
-                    enteredFromTab -> "tab_bar"
-                    else -> screen.parameters["from"]
+                val returnedFromBack = host.consumeBack(topPage)
+                val source = if (loggedAt != null) {
+                    // 권한 창 · 공유 시트 등으로 잠깐 멈춤(ON_PAUSE)만 있었으면 같은 화면이다.
+                    if (stops.intValue == loggedAt) return@repeatOnLifecycle
+                    "resume"
+                } else {
+                    val current = topPage to screen
+                    if (loggedScreen[0] == current && !coveredAbove && !returnedFromBack) {
+                        loggedAt = stops.intValue
+                        return@repeatOnLifecycle
+                    }
+                    when {
+                        shownScreens[topPage] != screen -> screen.parameters["from"]
+                        enteredFromTab -> "tab_bar"
+                        else -> "back"
+                    }
                 }
                 val params = screen.parameters.toMutableMap()
                 params["screen_class"] = "webview"
-                source?.let { params["from"] = it }
+                if (source != null) params["from"] = source else params.remove("from")
                 model.recordWebEvent(screen.name, params, screen.integers)
+                loggedScreen[0] = topPage to screen
+                shownScreens[topPage] = screen
                 enteredFromTab = false
-                resumed = true
+                coveredAbove = false
+                loggedAt = stops.intValue
             }
         }
     }
@@ -366,8 +398,14 @@ fun WebContentRoute(
                                         host.surface == null && host.fileRequest == null,
                                     loggedIn = loggedIn,
                                     hasUnread = hasUnread,
-                                    onNotifications = { host.openNativeSubview("/community/notifications") },
-                                    onSearch = { host.openNativeSubview("/community/search") },
+                                    onNotifications = {
+                                        model.recordUiClick("home.notification_button")
+                                        host.openNativeSubview("/community/notifications")
+                                    },
+                                    onSearch = {
+                                        model.recordUiClick("home.search_button")
+                                        host.openNativeSubview("/community/search")
+                                    },
                                 )
                             }
                             // 바깥 Column은 스크롤하지 않는다. 서브뷰에는 헤더가 없으므로
@@ -383,7 +421,23 @@ fun WebContentRoute(
                                     competition = index == 0 && competitionRoot,
                                     headerOverlapPx = if (glass) headerHeight else 0,
                                     headerTint = entry.page.headerTint?.let { Color(it) } ?: headerTint,
+                                    onRefreshStarted = {
+                                        // 탭 루트의 당겨서 새로고침만 이름 없는 누름으로 남긴다(iOS ui_click).
+                                        if (index == 0) when {
+                                            useCommunityRoot && initialPath == "/" -> "home.pull_refresh"
+                                            competitionRoot -> "competition.pull_refresh"
+                                            else -> null
+                                        }?.let(model::recordUiClick)
+                                    },
                                 ) { bandVisible ->
+                                    // 오류 화면이 사용자에게 보일 때 한 번 남긴다(iOS WebAnalytics.loadFailed). 미리 만든 탭의 실패는
+                                    // 그 탭을 열 때, 당겨서 새로고침 · 문서 이동 실패도 오류 화면이 뜨면 남는다.
+                                    if (visible && entry.page.failed) LaunchedEffect(entry.page, active) {
+                                        if (active && !entry.page.failureReported) {
+                                            entry.page.failureReported = true
+                                            model.recordWebLoadFailed(entry.page.failureCode)
+                                        }
+                                    }
                                     if (visible && entry.page.loading && !entry.page.loadingFromPull && !bandVisible) WebLoading()
                                     if (visible && entry.page.failed && !bandVisible) {
                                         WebFailure(stringResource(R.string.web_load_failed), { host.retry(entry.page) })
@@ -400,7 +454,9 @@ fun WebContentRoute(
                 )
             }
         }
-        if (active && host.loginVisible) Surface(Modifier.fillMaxSize()) { loginContent(host::completeLogin) }
+        if (active && host.loginVisible) Surface(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalWebLoginEntry provides host.loginEntry) { loginContent(host::completeLogin) }
+        }
     }
     if (active) WebNativeSurfaces(host)
 }

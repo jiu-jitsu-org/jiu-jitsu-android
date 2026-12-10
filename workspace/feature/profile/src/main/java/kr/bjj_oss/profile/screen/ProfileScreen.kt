@@ -199,8 +199,22 @@ fun ProfileScreen(
             }
         }
 
-    val ownerCertVisible = active && verification && sheet in listOf("image", "verification")
-    kr.bjj_oss.ui.ScreenExposure("my_profile_edit".takeIf { ownerCertVisible }, "owner_cert") {
+    // MY 위를 덮는 편집 시트 · 승급 축하 화면(iOS myScreen과 같은 순서). 한 항목 안에서 시트가 바뀌어도
+    // (사진 시트 → 자르기, 인증 시트 → 사진 고르기) section이 같으면 한 번만 남는다.
+    val overlay: Pair<String, String?>? = when {
+        !active -> null
+        showPromotion -> "belt_promotion" to null
+        sheet == "competition" -> "my_profile_edit" to "competition"
+        sheet == "pattern" -> "my_profile_edit" to "header_pattern"
+        cropUri != null && !verification -> "my_profile_edit" to "photo"
+        sheet == "belt" -> "my_profile_edit" to "belt"
+        verification && sheet in listOf("image", "verification") -> "my_profile_edit" to "owner_cert"
+        sheet == "image" -> "my_profile_edit" to "photo"
+        else -> null
+    }
+    // 사진 · 인증 사진은 이 화면이 사진 선택기 · 카메라(다른 앱 화면)를 띄우므로 돌아와도 resume으로 남기지 않는다.
+    kr.bjj_oss.ui.ScreenExposure(overlay?.first, overlay?.second,
+        logResume = overlay?.second != "photo" && overlay?.second != "owner_cert") {
         model.analytics.record("screen_view", it)
     }
     if (active && cameraDenied) AlertDialog(
@@ -380,7 +394,7 @@ fun ProfileScreen(
         })
     if (active) cropUri?.let { uri ->
         ProfileCropDialog(uri, onCancel = { cropUri = null }, onCropped = { output ->
-            cropUri = null; model.uploadImage(output, false)
+            cropUri = null; model.uploadImage(output, false, method)
         })
     }
     BackHandler(enabled = active && (state.imageOperation == ImageOperation.VERIFICATION || (onBackClick != null && state.busy))) {}

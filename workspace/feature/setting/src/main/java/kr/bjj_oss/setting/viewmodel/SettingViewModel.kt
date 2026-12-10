@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kr.bjj_oss.data.repository.recordErrorShown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -72,6 +73,7 @@ class SettingViewModel @Inject constructor(
                     when (val result = sessions.withdraw()) {
                         is AppResult.Failure -> {
                             val error = result.error
+                            analytics.recordErrorShown(error)
                             val code = error.serverCode ?: error.httpCode?.toString()
                             if (code != null) state.update { it.copy(lastError = code to System.currentTimeMillis()) }
                             val message = when {
@@ -83,6 +85,7 @@ class SettingViewModel @Inject constructor(
                             return@launch
                         }
                         is AppResult.Success -> if (!result.data) {
+                            analytics.recordErrorShown("server")
                             events.send(AccountEffect.Message(R.string.settings_generic_error))
                             return@launch
                         }
@@ -96,6 +99,7 @@ class SettingViewModel @Inject constructor(
                 throw cancelled
             } catch (_: Exception) {
                 state.update { it.copy(logoutFailed = !withdraw) }
+                analytics.recordErrorShown("unknown")
                 events.send(AccountEffect.Message(R.string.settings_generic_error))
             } finally {
                 state.update { it.copy(isLoggingOut = false, isWithdrawing = false) }
