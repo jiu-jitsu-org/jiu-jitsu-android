@@ -25,7 +25,7 @@ data class CompetitionEditorState(
     val uniform: String? = "GI", val belt: String? = null,
     val weight: String = "", val unlimited: Boolean = false, val absolute: Boolean = false,
     val competitionId: Int? = null, val fixedGroup: Boolean = false, val editing: Boolean = false,
-    val profileBelt: String? = null, val originalName: String = "",
+    val profileBelt: String? = null, val originalTitle: String = "",
     val savedDivision: Boolean = false, val celebrate: Boolean = false,
     val saving: Boolean = false, val error: Int? = null,
     val suggestions: List<CompetitionSuggestion> = emptyList(), val searchFailed: Boolean = false,
@@ -79,7 +79,7 @@ class ModifyCompetitionViewModel @Inject constructor(
         val lastDivision = group?.entries?.lastOrNull()?.value
         val defaults = CompetitionEditorState(
             name = first?.competitionName ?: webName.orEmpty(),
-            originalName = original?.competitionName.orEmpty(),
+            originalTitle = original?.let { competitionTitle(it.competitionName.orEmpty(), it.competitionYear) }.orEmpty(),
             profileBelt = profile?.beltRank?.name,
             completedEntries = group?.entries.orEmpty().map { it.value },
             year = first?.competitionYear ?: webYear ?: Year.now().value,
@@ -88,8 +88,8 @@ class ModifyCompetitionViewModel @Inject constructor(
                 ?: CompetitionUniform.GI).name,
             belt = if (original != null) original?.belt?.name else (lastDivision?.belt
                 ?: profile?.beltRank)?.name,
-            weight = (if (original != null) original?.weightLimit else latest?.weightLimit)?.toString()
-                .orEmpty(),
+            weight = (if (original != null) original?.weightLimit else latest?.weightLimit)
+                ?.let(::competitionWeightText).orEmpty(),
             unlimited = (if (original != null) original?.weightBound else latest?.weightBound) == CompetitionWeightBound.OVER,
             absolute = original?.absolute ?: false,
             competitionId = first?.competitionId ?: webId,
@@ -210,14 +210,10 @@ class ModifyCompetitionViewModel @Inject constructor(
     }
 
     fun weight(value: String) {
-        val normalized = value.replace(',', '.')
-        if (!Regex("[0-9]{0,3}(\\.[0-9]?)?").matches(normalized)) return
-        touched += "weight"; update {
-            it.copy(
-                weight = if (normalized.startsWith('.')) "0$normalized" else normalized,
-                error = null
-            )
-        }
+        // 붙여넣은 '76kg' 등도 버리지 않고 숫자만 남겨 받는다(iOS).
+        val sanitized = sanitizeWeightInput(value)
+        if (sanitized == state.value.weight) return
+        touched += "weight"; update { it.copy(weight = sanitized, error = null) }
     }
 
     fun unlimited(value: Boolean) {
@@ -305,7 +301,8 @@ class ModifyCompetitionViewModel @Inject constructor(
                     })
                     // 대회 추가는 대회 기록 저장과 MY 항목 저장을 함께 남긴다(iOS).
                     analytics.recordProfileEdit("competition", "add")
-                    webCompetitionId?.let { changes.competitionSaved(it) }
+                    // MY에서 등록 대회에 연결해 저장한 기록도 열린 웹의 '결과 남기기'를 바로 닫게 알린다(iOS).
+                    (webCompetitionId ?: entry.competitionId)?.let { changes.competitionSaved(it) }
                     if (entry.weightBound != null) {
                         saved["recentWeight"] = entry.weightLimit
                         saved["recentOver"] = entry.weightBound == CompetitionWeightBound.OVER
@@ -387,7 +384,7 @@ class ModifyCompetitionViewModel @Inject constructor(
                 step = CompetitionStep.RESULT,
                 fixedGroup = true,
                 absolute = false,
-                weight = saved.get<Double>("recentWeight")?.toString().orEmpty(),
+                weight = saved.get<Double>("recentWeight")?.let(::competitionWeightText).orEmpty(),
                 unlimited = saved["recentOver"] ?: false,
                 editing = false,
                 rank = "GOLD",

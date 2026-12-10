@@ -6,7 +6,7 @@
     <string name="profile_competition_title">대회 정보 추가</string>
     <string name="profile_competition_date_title">언제 출전했나요?</string>
     <string name="profile_competition_name_title">대회명을 입력해주세요</string>
-    <string name="profile_competition_result_title">결과는 어떠했나요?</string>
+    <string name="profile_competition_result_title">결과는 어땠나요?</string>
 
     <string name="profile_belt_rank_and_weight_info">벨트와 체급이 어떻게 되세요?</string>
     <string name="profile_belt_rank_and_weight_save">벨트/체급 등록하기</string>
@@ -238,7 +238,7 @@
     <string name="record_progress">%1$d단계 중 %2$d단계</string>
     <string name="record_done">완료</string>
     <string name="record_saved">기록했어요</string>
-    <string name="record_another">다른 부문도 나갔나요?</string>
+    <string name="record_belt_unselected">선택 안 함</string>
     <string name="record_more">대회명을 더 정확히 입력해 보세요</string>
     <string name="record_limit">kg 이하</string>
     <string name="record_skip">건너뛰기</string>

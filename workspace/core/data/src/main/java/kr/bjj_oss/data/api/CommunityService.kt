@@ -16,7 +16,7 @@ import retrofit2.http.POST
 
 interface CommunityService {
 
-    @GET("api/community/competitions")
+    @GET("api/competitions/autocomplete")
     suspend fun searchCompetitions(@Query("keyword") keyword: String): CompetitionSuggestionsResponse
 
     @GET("api/community/profile/{id}")

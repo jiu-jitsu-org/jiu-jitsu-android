@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
+import kr.bjj_oss.profile.model.competitionWeightText
+import kr.bjj_oss.profile.model.joinDivision
 import kr.bjj_oss.ui.theme.*
 
 internal fun BELT_RANK.beltBodyColor() = when (this) {
@@ -39,13 +41,12 @@ fun medalLabel(rank: COMPETITION_RANK?): String = stringResource(when (rank) {
 
 @Composable
 fun divisionLabel(entry: CompetitionInfo, includeBelt: Boolean = true): String {
-    val parts = mutableListOf<String>()
-    if (includeBelt && entry.belt != null) parts += beltLabel(entry.belt)
-    entry.uniform?.let { parts += stringResource(if (it == CompetitionUniform.GI) R.string.profile_gi else R.string.profile_no_gi) }
-    if (entry.absolute) parts += stringResource(R.string.profile_absolute)
-    else if (entry.weightBound == CompetitionWeightBound.OVER) parts += stringResource(R.string.profile_unlimited)
-    else entry.weightLimit?.let { parts += "-${if (it % 1 == 0.0) it.toInt().toString() else it.toString()}kg" }
-    return parts.joinToString(" · ").ifEmpty { medalLabel(entry.competitionRank) }
+    val belt = if (includeBelt && entry.belt != null) beltLabel(entry.belt) else null
+    val uniform = entry.uniform?.let { stringResource(if (it == CompetitionUniform.GI) R.string.profile_gi else R.string.profile_no_gi) }
+    val weight = if (entry.absolute) stringResource(R.string.profile_absolute)
+    else if (entry.weightBound == CompetitionWeightBound.OVER) stringResource(R.string.profile_unlimited)
+    else entry.weightLimit?.let { "-${competitionWeightText(it)}kg" }
+    return joinDivision(belt, uniform, weight) ?: medalLabel(entry.competitionRank)
 }
 
 fun styleLabelRes(wire: String?): Int = when (wire) {

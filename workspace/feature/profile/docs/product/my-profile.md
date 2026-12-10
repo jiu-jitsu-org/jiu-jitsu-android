@@ -101,8 +101,22 @@ Add proceeds through result, name/autocomplete, year, division, server save, and
 another division fixes the tournament name/year and reuses the last division's uniform/belt.
 Editing replaces one original division; editor deletion removes one division. Group deletion asks
 for confirmation and removes every division in that display group. The final deletion sends `[]`.
-Autocomplete is debounced/cancelable; editing the selected name/year clears the linked tournament ID.
+Autocomplete (`GET api/competitions/autocomplete`) is debounced/cancelable; a suggestion shows its
+year after the name unless the name already contains it, and choosing it preselects that year.
+Editing the selected name/year clears the linked tournament ID. Search failure is silent and typed
+names still save. Saving a new division linked to a registered tournament also sends
+`COMPETITION_RECORD_SAVED` with that ID to open WebViews (MY and web entry alike), after the
+repository's `PROFILE_UPDATED`, so the web result banner for that tournament closes at once.
 Unlimited weight and absolute are exclusive; legacy OVER kilograms survive unrelated edits.
+Weight input keeps digits only (three integer digits, one decimal; a comma is a decimal point) and
+prefilled weights drop a zero fraction ("76", "82.5"). Division text joins uniform and weight with a
+space ("도복 -76kg") and separates a belt with " · " ("퍼플 · 노기 -76kg").
+The completion step keeps the header title ("대회 정보 추가") without back/cancel, lists a tournament
+title line ("2026 서울 오픈", shown once per tournament) followed by one "division medal" line per
+saved division, and offers a tinted "+ 부문 추가" above Done. Belt-colored paper confetti keeps falling
+while the step is visible and resumed; with system animations disabled it is not drawn.
+The division-belt wheel covers the editor, header included, with a translucent plate titled
+"출전 벨트" (the editor behind it blurs on Android 12+).
 
 Tapping a division opens its action sheet. Options scroll independently of Cancel on short windows.
 Up to three tournament groups may be pinned. Reorder is available in the sheet when a block contains

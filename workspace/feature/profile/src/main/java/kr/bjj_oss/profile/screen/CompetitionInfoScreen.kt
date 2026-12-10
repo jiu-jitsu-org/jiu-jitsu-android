@@ -16,6 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -23,19 +26,27 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.components.*
+import kr.bjj_oss.profile.model.competitionTitle
 import kr.bjj_oss.profile.viewmodel.*
 import kr.bjj_oss.ui.components.picker.VerticalWheelPicker
+import kr.bjj_oss.ui.theme.ColorComponents
+import kr.bjj_oss.ui.theme.ColorSemantic
+import kr.bjj_oss.ui.R as UiR
+import android.os.Build
 import java.time.Year
 
 @Composable
@@ -54,22 +65,25 @@ fun CompetitionInfoScreen(
     val done = state.step == CompetitionStep.COMPLETE
     val division = state.step == CompetitionStep.DIVISION
     BackHandler(enabled = !deleting && !picking) { model.back(onBackClick) }
-    ProfilePane(modifier.fillMaxSize().background(Color.White).padding(padding).consumeWindowInsets(padding)
-        .imePadding()) {
+    ProfilePane(modifier.blur(if (picking) 16.dp else 0.dp).fillMaxSize().background(Color.White).padding(padding)
+        .consumeWindowInsets(padding).imePadding()) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!done) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ model.back(onBackClick) }, enabled = !state.saving) {
-                        Icon(painterResource(R.drawable.profile_icon_arrow_left), stringResource(R.string.profile_back))
-                    }
-                    Text(stringResource(if (state.editing) R.string.record_edit else if (state.fixedGroup)
-                        R.string.profile_division_add else R.string.profile_competition_title),
-                        Modifier.weight(1f), textAlign = TextAlign.Center)
-                    TextButton({ if (state.editing) deleting = true else onBackClick() }, enabled = !state.saving) {
-                        Text(stringResource(if (state.editing) R.string.profile_delete else R.string.profile_cancel))
-                    }
+            // 완료 화면은 이미 저장돼 되돌아갈 곳이 없으므로 제목만 남기고 뒤로 · 취소는 숨긴다(iOS).
+            // 자리는 그대로 두어 제목이 단계마다 움직이지 않게 한다.
+            val hidden = Modifier.alpha(if (done) 0f else 1f).semantics { if (done) hideFromAccessibility() }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ model.back(onBackClick) }, hidden, enabled = !done && !state.saving) {
+                    Icon(painterResource(R.drawable.profile_icon_arrow_left), stringResource(R.string.profile_back))
                 }
+                Text(stringResource(if (done) R.string.profile_competition_title else if (state.editing) R.string.record_edit
+                    else if (state.fixedGroup) R.string.profile_division_add else R.string.profile_competition_title),
+                    Modifier.weight(1f), textAlign = TextAlign.Center)
+                TextButton({ if (state.editing) deleting = true else onBackClick() }, hidden, enabled = !done && !state.saving) {
+                    Text(stringResource(if (state.editing) R.string.profile_delete else R.string.profile_cancel))
+                }
+            }
+            if (!done) {
                 val count = if (state.fixedGroup) 2 else 4
                 val current = if (division) count else state.step.ordinal + 1
                 val progress = stringResource(R.string.record_progress, count, current)
@@ -127,7 +141,14 @@ fun CompetitionInfoScreen(
                                 keyboardActions = KeyboardActions(onNext = { if (model.state.value.step == step) model.next() }))
                             state.suggestions.take(20).forEach { item ->
                                 TextButton({ model.suggestion(item) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                    Text(highlightSuggestion(item.name, state.name), Modifier.fillMaxWidth())
+                                    // 연도가 있는 대회는 고르면 그 해로 맞춰지므로 이름 뒤에 미리 보인다. 이름에 이미 있으면 반복하지 않는다(iOS).
+                                    val year = item.year?.toString()?.takeUnless { it in item.name }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text(highlightSuggestion(item.name, state.name), Modifier.weight(1f, fill = false))
+                                        if (year != null) Text(year, style = MaterialTheme.typography.bodySmall,
+                                            color = ColorSemantic.Text.TextTertiary)
+                                    }
                                 }
                             }
                             if (state.suggestions.size > 20) Text(stringResource(R.string.record_more))
@@ -140,8 +161,12 @@ fun CompetitionInfoScreen(
                                 }
                             }
                             Spacer(Modifier.height(((availableHeight - 360.dp) / 3).coerceAtLeast(0.dp)))
+                            // VM이 입력을 다듬어 글자가 바뀌면('.' → '0.') 커서를 끝으로 보낸다. 그대로면 사용자가 둔 커서를 지킨다.
+                            var typedWeight by remember { mutableStateOf(TextFieldValue(state.weight, TextRange(state.weight.length))) }
+                            val weightField = if (typedWeight.text == state.weight) typedWeight
+                                else TextFieldValue(state.weight, TextRange(state.weight.length))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(state.weight, model::weight, Modifier.width(150.dp),
+                                OutlinedTextField(weightField, { typedWeight = it; model.weight(it.text) }, Modifier.width(150.dp),
                                     shape = RoundedCornerShape(16.dp),
                                     textStyle = MaterialTheme.typography.displaySmall.copy(fontSize = 48.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                                     enabled = !state.unlimited && !state.absolute, singleLine = true,
@@ -158,37 +183,66 @@ fun CompetitionInfoScreen(
                                     Checkbox(checked, null)
                                 }
                             }
-                            TextButton({ focus.clearFocus(); picking = true }, Modifier.fillMaxWidth()) {
+                            val beltRank = state.belt.toBeltRank()
+                            val beltName = beltRank?.let { beltLabel(it) }
+                            TextButton({ focus.clearFocus(); picking = true },
+                                Modifier.fillMaxWidth().semantics { if (beltName != null) stateDescription = beltName }) {
                                 Text(stringResource(R.string.profile_competition_belt), Modifier.weight(1f))
-                                Text(beltLabel(state.belt.toBeltRank()))
+                                // 고른 띠는 휠과 같은 그림으로, 고르기 전에는 글자로 둔다. 꺾쇠는 휠이 열린다는 표시(iOS).
+                                if (beltRank != null) PickerBeltIcon(beltRank, true)
+                                else Text(stringResource(R.string.record_belt_unselected))
+                                Column(Modifier.padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy((-6).dp)) {
+                                    listOf(-90f, 90f).forEach { degrees ->
+                                        Icon(painterResource(UiR.drawable.ic_arow_right), null, Modifier.size(14.dp).rotate(degrees),
+                                            tint = ColorSemantic.Icon.IconSecondary)
+                                    }
+                                }
                             }
                         }
                         CompetitionStep.COMPLETE -> {
                             val last = state.completedEntries.lastOrNull()
                             CompetitionStage(last, state.profileBelt, state.celebrate)
                             Text(stringResource(R.string.record_saved), style = MaterialTheme.typography.headlineMedium)
-                            state.completedEntries.forEach { entry ->
-                                val name = entry.competitionName.orEmpty()
-                                val title = listOfNotNull(entry.competitionYear?.toString()?.takeUnless { it in name }, name).joinToString(" ")
-                                val rank = medalLabel(entry.competitionRank)
-                                Text(title + " · " + listOf(divisionLabel(entry, false), rank).distinct().joinToString(" "))
+                            // 대회 이름은 바뀔 때만 한 줄로 쓰고 부문마다 '도복 -76kg 은메달' 줄을 더한다. 읽을 때는 한 번에(iOS).
+                            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val entries = state.completedEntries
+                                val titles = entries.map { competitionTitle(it.competitionName.orEmpty(), it.competitionYear) }
+                                entries.forEachIndexed { index, entry ->
+                                    if (index == 0 || titles[index - 1] != titles[index]) Text(titles[index], textAlign = TextAlign.Center)
+                                    Text(listOf(divisionLabel(entry, false), medalLabel(entry.competitionRank)).distinct()
+                                        .joinToString(" "), textAlign = TextAlign.Center)
+                                }
                             }
-                            Text(stringResource(R.string.record_another))
                         }
                     }
                 }
             }
             }
             state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            if (done) OutlinedButton(model::anotherDivision, Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_division_add)) }
-            ProfileSubmit(stringResource(when {
-                division && keyboard -> R.string.profile_confirm
-                division || done -> R.string.record_done
-                else -> R.string.profile_next
-            }), !state.saving && (state.step != CompetitionStep.NAME || state.name.isNotBlank()) && state.error != R.string.profile_division_removed) {
-                if (done) onCompleteClick() else if (division && keyboard) focus.clearFocus() else if (division && state.editing) model.editOperation(false)?.let(onEditFinished) else model.next()
+            if (done) {
+                // 한 부문만 나간 대부분은 '완료'로 닫으므로 부문 추가는 옅은 색 면의 보조 버튼으로 둔다(iOS).
+                Button(model::anotherDivision, Modifier.fillMaxWidth().heightIn(min = 51.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ColorComponents.Button.Tint.DefaultBg,
+                        contentColor = ColorComponents.Button.Tint.DefaultText),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
+                    Icon(painterResource(R.drawable.profile_icon_plus), null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.profile_division_add))
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            if (division && !state.editing && !keyboard) TextButton({ model.save(true) }, enabled = !state.saving) { Text(stringResource(R.string.record_skip)) }
+            // 벨트 휠이 열리면 같은 자리에 '확인'이 뜬다. 뒤의 '완료'가 흐림 너머로 파랗게 번져 보이지 않게 숨긴다(iOS).
+            Column(Modifier.alpha(if (picking) 0f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                ProfileSubmit(stringResource(when {
+                    division && keyboard -> R.string.profile_confirm
+                    division || done -> R.string.record_done
+                    else -> R.string.profile_next
+                }), !state.saving && (state.step != CompetitionStep.NAME || state.name.isNotBlank()) && state.error != R.string.profile_division_removed) {
+                    if (done) onCompleteClick() else if (division && keyboard) focus.clearFocus() else if (division && state.editing) model.editOperation(false)?.let(onEditFinished) else model.next()
+                }
+                if (division && !state.editing && !keyboard) TextButton({ model.save(true) }, enabled = !state.saving) { Text(stringResource(R.string.record_skip)) }
+            }
             Spacer(Modifier.height(if (keyboard) 4.dp else 24.dp))
         }
         if (state.saving) Surface(Modifier.fillMaxSize().clickable(indication = null,
@@ -199,10 +253,18 @@ fun CompetitionInfoScreen(
         var draft by rememberSaveable { mutableStateOf(state.belt ?: "WHITE") }
         val belts = listOf("BLACK", "BROWN", "PURPLE", "BLUE", "WHITE")
         val labels = belts.map { beltLabel(it.toBeltRank()) }
-        ProfilePane(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding()) {
+        // 머리줄 · 진행 막대까지 흐리게 비치는 판으로 덮는다(iOS). 창을 검게 어둡게 하지 않고, 뒤 화면 흐림은
+        // Android 12부터라 그 전에는 판을 더 불투명하게 둔다.
+        val view = LocalView.current
+        SideEffect { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
+        val plate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) .6f else .92f
+        ProfilePane(Modifier.fillMaxSize().background(ColorSemantic.Surface.SurfaceContainer.copy(alpha = plate)).safeDrawingPadding()) {
         Column(Modifier.align(Alignment.Center).widthIn(max = 600.dp).fillMaxSize().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center) {
+                Text(stringResource(R.string.profile_competition_belt), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(24.dp))
                 VerticalWheelPicker(belts, belts.indexOf(draft), { _, belt -> draft = belt }, itemWidth = 200.dp,
                     rowContent = { value ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,7 +280,7 @@ fun CompetitionInfoScreen(
     }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text(stringResource(R.string.profile_competition_delete_title)) },
-        text = { Text(stringResource(R.string.record_delete_body, state.originalName)) },
+        text = { Text(stringResource(R.string.record_delete_body, state.originalTitle)) },
         confirmButton = { TextButton({ deleting = false; model.editOperation(true)?.let(onEditFinished) }) { Text(stringResource(R.string.profile_delete)) } },
         dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.profile_cancel)) } })
 }

@@ -22,6 +22,7 @@ import coil.compose.AsyncImage
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.competitionGroups
+import kr.bjj_oss.profile.model.competitionTitle
 import kr.bjj_oss.ui.theme.White
 import kr.bjj_oss.ui.theme.CoolGray900
 
@@ -113,9 +114,7 @@ private fun PublicCompetitions(profile: CommunityProfileInfo) {
             } else Modifier
             Column(Modifier.fillMaxWidth().then(toggle).padding(vertical = 8.dp)) {
                 val first = group.first
-                val name = first.competitionName.orEmpty()
-                val year = first.competitionYear?.toString().orEmpty()
-                Text(if (year.isEmpty() || year in name) name else "$year $name", style = MaterialTheme.typography.titleSmall)
+                Text(competitionTitle(first.competitionName.orEmpty(), first.competitionYear), style = MaterialTheme.typography.titleSmall)
                 if (multiple) Text(stringResource(if (open) R.string.profile_collapse else R.string.profile_expand))
                 if (!multiple || open) group.entries.forEach { (_, division) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {

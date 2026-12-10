@@ -22,9 +22,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kr.bjj_oss.model.BELT_RANK_LIST
 import kr.bjj_oss.model.CompetitionInfo
 import kr.bjj_oss.profile.components.MedalIcon
+import kr.bjj_oss.profile.components.beltBodyColor
 import kr.bjj_oss.profile.R
+import kr.bjj_oss.ui.theme.Black
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -82,17 +85,21 @@ internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, cel
     var frame by remember(pieces) { mutableIntStateOf(0) }
     LaunchedEffect(owner, motion, pieces) {
         if (!motion || pieces.isEmpty()) return@LaunchedEffect
+        val width = stageSize.width / density
         val bottom = stageSize.height / density + 16
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (frame == 0) delay(if (asset == null) 220 else 440)
             var previous = withFrameNanos { it }
             var remainder = 0f
-            while (pieces.any { it.y < bottom }) {
+            // 완료 화면에 있는 동안 계속 내린다. 화면을 떠나거나 앱이 가려지면 이 루프도 멈춘다(iOS).
+            while (true) {
                 val now = withFrameNanos { it }
+                // 계속 내리므로 120Hz 기기에서도 60번까지만 그린다. 계산 간격(1/120초)은 그대로라 움직임은 같다(iOS).
+                if (now - previous < 15_000_000L) continue
                 remainder += ((now - previous) / 1e9f).coerceIn(0f, .05f)
                 previous = now
                 while (remainder >= 1f / 120) {
-                    pieces.forEach { it.advance(1f / 120) }
+                    pieces.forEach { it.advance(1f / 120); it.recycle(width, bottom) }
                     remainder -= 1f / 120
                 }
                 frame++
@@ -143,15 +150,19 @@ internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, cel
             pieces.forEachIndexed { index, piece ->
                 val center = Offset(piece.x * density, piece.y * density)
                 rotate(piece.phase * 25, center) {
-                    drawRect(paperColors[index % paperColors.size], center,
-                        Size((3 + 4 * abs(cos(piece.phase))) * density, 10 * density))
+                    val facing = abs(cos(piece.phase))
+                    val paper = Size((3 + 4 * facing) * density, 10 * density)
+                    drawRect(paperColors[index % paperColors.size], center, paper)
+                    // 뒷면은 살짝 어둡고 기울수록 그늘이 져, 흰 띠 색 조각도 밝은 무대에서 보인다(iOS).
+                    drawRect(Black.copy(alpha = (if (cos(piece.phase) < 0) .14f else .02f) + (1 - facing) * .16f),
+                        center, paper)
                 }
             }
         }
     }
 }
 
-private val paperColors = listOf(Color(0xFFFFD152), Color(0xFF6499FA), Color(0xFFE99FAF), Color(0xFF92CFBA))
+private val paperColors = BELT_RANK_LIST.map { it.beltBodyColor() }
 
 private class Paper(var x: Float, var y: Float, var vx: Float, var vy: Float, var phase: Float, val mass: Float) {
     fun advance(dt: Float) {
@@ -161,6 +172,17 @@ private class Paper(var x: Float, var y: Float, var vx: Float, var vy: Float, va
         vy += (380 - drag * vy) * dt
         x += vx * dt
         y += vy * dt
+    }
+
+    /** Pieces leaving the bottom fall again from above so the confetti never runs out (iOS). */
+    fun recycle(width: Float, bottom: Float) {
+        if (x < -20) x = width + 20 else if (x > width + 20) x = -20f
+        if (y <= bottom) return
+        x = Random.nextFloat() * width
+        y = -(12 + Random.nextFloat() * 78)
+        vx = Random.nextFloat() * 16 - 8
+        vy = 380 / (5.5f / mass)
+        phase = Random.nextFloat() * 6.283f
     }
 }
 
