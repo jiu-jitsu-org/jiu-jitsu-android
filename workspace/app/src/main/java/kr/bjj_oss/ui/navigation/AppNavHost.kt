@@ -7,6 +7,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import kr.bjj_oss.webview.WebMessage
@@ -32,6 +33,12 @@ import kr.bjj_oss.profile.screen.ModifyMyStyleScreen
 import kr.bjj_oss.BuildConfig
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,7 +87,8 @@ fun AppNavHost(
         destination.hasRoute(NotificationDestination::class) -> "notification_settings"
         destination.hasRoute(PublicProfileDestination::class) -> "user_profile"
         destination.hasRoute(ProfileScreen::class) -> "my_profile"
-        destination.hasRoute(ModifyProfileScreen::class) -> "my_profile_edit"
+        // 홈 · 웹에서 연 내 프로필도 MY 화면 그대로다(iOS 홈에 쌓인 MY와 같음).
+        destination.hasRoute(ModifyProfileScreen::class) -> "my_profile"
         destination.hasRoute(EditNicknameDestination::class) -> "my_profile_edit"
         destination.hasRoute(ModifyAcademyScreen::class) -> "my_profile_edit"
         destination.hasRoute(ModifyMyStyleScreen::class) -> "my_profile_edit"
@@ -89,23 +97,54 @@ fun AppNavHost(
         else -> null
     }
     val document = if (screen == "policy") entry?.toRoute<DocumentDestination>()?.document else null
+    val styleSection = androidx.compose.runtime.remember(entry) {
+        entry?.takeIf { it.destination.hasRoute(ModifyMyStyleScreen::class) }?.savedStateHandle?.getStateFlow<String?>(STYLE_SECTION_KEY, null)
+    }?.collectAsState()?.value
     val section = when {
-        document != null -> document.name.lowercase()
+        // 사전 section은 약관 네 가지뿐이다(iOS policyScreen). 커뮤니티 가이드라인은 싣지 않는다.
+        document != null -> document.name.lowercase().takeUnless { document == SettingDocument.CommunityGuidelines }
         destination?.hasRoute(EditNicknameDestination::class) == true -> "nickname"
         destination?.hasRoute(ModifyAcademyScreen::class) == true -> "academy"
-        destination?.hasRoute(ModifyMyStyleScreen::class) == true -> entry?.toRoute<ModifyMyStyleScreen>()?.styleType
+        // 마이 스타일은 보이는 단계(포지션 · 기술 · 서브미션)가 section이다. 첫 설정(all)은 단계마다 바뀐다(iOS styleSection).
+        destination?.hasRoute(ModifyMyStyleScreen::class) == true -> styleSection
+            ?: entry?.toRoute<ModifyMyStyleScreen>()?.styleType?.takeIf { it in STYLE_SECTIONS } ?: STYLE_SECTIONS.first()
         else -> null
     }
-    kr.bjj_oss.ui.ScreenExposure(screen.takeUnless { analyticsObscured }, section, if (document == null) "native" else "webview",
+    // 홈 · 웹에서 연 MY(편집 목적지)의 시트 · 축하 화면도 MY 탭처럼 MY 기록을 가린다(시트는 ProfileScreen이 남긴다).
+    var obscuredProfileEntry by remember { mutableStateOf<NavBackStackEntry?>(null) }
+    // 다른 탭에서 MY 탭으로 다시 들어오면 tab_bar(iOS isTabSwitch). 웹 탭끼리는 WebContentRoute가 가른다.
+    val previousDestination = remember { arrayOfNulls<NavDestination>(1) }
+    val enteredFromTab = remember(entry) {
+        val previous = previousDestination[0]
+        destination?.hasRoute(ProfileScreen::class) == true && previous != null &&
+            (previous.hasRoute(HomeScreen::class) || previous.hasRoute(CompetitionDestination::class))
+    }
+    SideEffect { previousDestination[0] = destination }
+    val obscured = analyticsObscured || (entry != null && obscuredProfileEntry === entry)
+    val sessions = (context.applicationContext as kr.bjj_oss.App).sessions
+    val guest by androidx.compose.runtime.produceState<Boolean?>(null, sessions) {
+        sessions.revision.collect { value = !sessions.isLoggedIn() }
+    }
+    kr.bjj_oss.ui.ScreenExposure(screen.takeUnless { obscured }, section, if (document == null) "native" else "webview",
         identity = if (screen == "settings") screen else entry,
     ) {
         val current = entry
-        val seen = current?.savedStateHandle?.get<Boolean>("analyticsScreenSeen") == true
-        val parameters = if (seen && "from" !in it) it + ("from" to "back") else it
+        // 한 목적지 안에서 section이 바뀌면(마이 스타일 단계) 새 화면이다. 돌아간 단계는 다시 보임(back).
+        val seenKey = "analyticsScreenSeen" + (it["section"]?.let { value -> ":$value" } ?: "")
+        val seen = current?.savedStateHandle?.get<Boolean>(seenKey) == true
+        val parameters = if (seen && "from" !in it) it + ("from" to if (enteredFromTab) "tab_bar" else "back") else it
+        val previousScreen = analytics.lastScreenName
         analytics.record("screen_view", parameters)
+        // 게스트 MY 탭의 로그인 안내(iOS logMyTabLoginPrompt). 새로 보일 때만 — 다시 보임 · 앱 복귀는 뺀다.
+        if (screen == "my_profile" && current?.destination?.hasRoute(ProfileScreen::class) == true &&
+            parameters["from"] != "back" && parameters["from"] != "resume" && guest == true) {
+            analytics.record("login_prompt_view", mapOf("reason" to "my_tab", "from" to "my_profile"))
+        }
         if (!seen && current != null) {
-            current.savedStateHandle["analyticsScreenSeen"] = true
-            if (screen == "user_profile") analytics.record("profile_view", emptyMap())
+            current.savedStateHandle[seenKey] = true
+            if (screen == "user_profile") {
+                analytics.record("profile_view", kr.bjj_oss.profileViewEntry(previousScreen)?.let { from -> mapOf("from" to from) } ?: emptyMap())
+            }
             if (screen == "competition_record_add") {
                 val args = current.toRoute<CompetitionEditorDestination>()
                 if (args.originalIndex < 0) analytics.record("competition_record_start", buildMap {
@@ -126,7 +165,10 @@ fun AppNavHost(
     }, onDeviceGranted = { PushSyncWorker.enqueue(context) }) { allowed, enable ->
         kr.bjj_oss.profile.screen.AcademyFeedbackHost(padding) {
             AppNavigationGraph(nav, modifier, padding, onStartupAuthenticated, onProfileHeaderAppearanceChanged,
-                pendingPush, account, notifications, allowed, enable)
+                pendingPush, account, notifications, allowed, enable,
+                onProfileObscured = { profileEntry, value ->
+                    obscuredProfileEntry = if (value) profileEntry else obscuredProfileEntry.takeUnless { it === profileEntry }
+                })
         }
     }
 }
@@ -137,6 +179,7 @@ private fun AppNavigationGraph(
     onStartupAuthenticated: () -> Unit, onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
     pendingPush: String?, account: SettingViewModel, notifications: NotificationViewModel,
     allowed: Boolean?, enable: () -> Unit,
+    onProfileObscured: (NavBackStackEntry, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val operationScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -246,7 +289,7 @@ private fun AppNavigationGraph(
                     .padding(padding))
         }
         dialog<SettingsLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
-            WebLoginFlow(PaddingValues(), analyticsEntry = "settings", showBeltCrowd = false) { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
+            WebLoginFlow(PaddingValues(), analyticsEntry = "settings", analyticsReason = "my_tab", showBeltCrowd = false) { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
         }
         composable<BlockedUsersDestination> { entry ->
             MemberSettingsDetail(account, onGuest = { if (nav.currentBackStackEntry === entry) nav.popBackStack() }) {
@@ -266,9 +309,12 @@ private fun AppNavigationGraph(
                     // 스플래시와 같은 시작 배치에서 로그인 자체의 인트로가 이어진다.
                     if (initialState.destination.hasRoute(SplashScreen::class)) EnterTransition.None else null
                 },
-            ) {
+            ) { loginEntry ->
+                // 앱 첫 로그인 화면은 launch. 게스트 MY [로그인]처럼 같은 화면을 다른 곳에서 열면 연 곳이 입구를 적어 둔다.
+                val loginFrom = loginEntry.savedStateHandle.get<String>(LOGIN_ENTRY_KEY) ?: "launch"
                 LoginScreen(
-                    analyticsEntry = "launch",
+                    analyticsEntry = loginFrom,
+                    analyticsReason = loginEntry.savedStateHandle.get<String>(LOGIN_REASON_KEY),
                     showBeltCrowd = true,
                     serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) },
                     modifier = modifier,
@@ -284,6 +330,7 @@ private fun AppNavigationGraph(
                         nav.navigate(NickNameScreen(isMarketingAgreed)) {
                             launchSingleTop = true
                         }
+                        nav.currentBackStackEntry?.savedStateHandle?.set(LOGIN_ENTRY_KEY, loginFrom)
                     },
                 )
             }
@@ -295,6 +342,7 @@ private fun AppNavigationGraph(
                 modifier = modifier,
                 padding = padding,
                 isMarketingAgree = args.isMarketingAgreed,
+                analyticsEntry = backStackEntry.savedStateHandle.get<String>(LOGIN_ENTRY_KEY) ?: "launch",
                 onBackClick = { nav.popBackStack() },
                 goHome = {
                     nav.navigate(HomeGraph) {
@@ -344,7 +392,7 @@ private fun AppNavigationGraph(
                 onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() })
         }
         // Modify Profile
-        composable<ModifyProfileScreen> {
+        composable<ModifyProfileScreen> { profileEntry ->
             ModifyProfileScreen(
                 modifier = modifier,
                 padding = padding,
@@ -360,6 +408,7 @@ private fun AppNavigationGraph(
                 onEditCompetition = { index, key -> nav.navigate(CompetitionEditorDestination(index, key)) { launchSingleTop = true } },
                 onCommunityClick = { nav.navigate(ProfileCommunityDestination) { launchSingleTop = true } },
                 onHeaderAppearanceChanged = onProfileHeaderAppearanceChanged,
+                onRootObscured = { onProfileObscured(profileEntry, it) },
             )
         }
         // Modify Profile Academy
@@ -384,6 +433,7 @@ private fun AppNavigationGraph(
                 modifier = modifier,
                 padding = padding,
                 type = args.styleType,
+                onSectionChanged = { backStackEntry.savedStateHandle[STYLE_SECTION_KEY] = it },
                 onCompleteClick = {
                     if (nav.currentBackStackEntry == backStackEntry) nav.popBackStack()
                 },
@@ -395,6 +445,10 @@ private fun AppNavigationGraph(
 
     }
 }
+
+/** 로그인 화면(LoginGraph)을 앱 첫 화면 밖에서 열 때 그 entry에 적어 두는 입구 · 이유(sign_up from까지 이어진다). */
+internal const val LOGIN_ENTRY_KEY = "analyticsLoginEntry"
+internal const val LOGIN_REASON_KEY = "analyticsLoginReason"
 
 /** Only the WebView's current parent destination can place a profile above it. */
 internal fun NavHostController.openCompetitionRecord(record: WebMessage.OpenCompetitionRecord) {
@@ -411,3 +465,7 @@ internal fun NavHostController.openAuthorProfile(request: WebMessage.OpenUserPro
         else -> navigate(ProfileScreen) { popUpTo(HomeScreen); launchSingleTop = true }
     }
 }
+
+/** 마이 스타일 편집 단계 → screen_view section(iOS ProfileSection). 단계 번호 순서. */
+private val STYLE_SECTIONS = listOf("position", "technique", "submission")
+private const val STYLE_SECTION_KEY = "analyticsStyleSection"

@@ -4,7 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kr.bjj_oss.data.repository.AnalyticsRepository
 import kr.bjj_oss.data.repository.CommunityRepository
+import kr.bjj_oss.data.repository.recordErrorShown
+import kr.bjj_oss.data.repository.recordProfileEdit
 import kr.bjj_oss.model.CommunityProfileField
 import kr.bjj_oss.model.CommunityProfileUpdate
 import kr.bjj_oss.model.AppResult
@@ -35,6 +38,7 @@ data class StyleEditorState(
 class ModifyMyStyleViewModel @Inject constructor(
     private val repository: CommunityRepository,
     private val saved: SavedStateHandle,
+    private val analytics: AnalyticsRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(StyleEditorState())
     val state = mutableState.asStateFlow()
@@ -133,9 +137,18 @@ class ModifyMyStyleViewModel @Inject constructor(
                     favoriteSubmission = before.selected.toSubmission(),
                 )
             }
-            when (repository.modifyCommunityProfile(update)) {
-                is AppResult.Failure -> mutableState.update { it.copy(saving = false, error = true) }
-                is AppResult.Success -> advance(before.page)
+            val previous = currentSelection(before.page)
+            when (val result = repository.modifyCommunityProfile(update)) {
+                is AppResult.Failure -> {
+                    analytics.recordErrorShown(result.error)
+                    mutableState.update { it.copy(saving = false, error = true) }
+                }
+                is AppResult.Success -> {
+                    // 첫 설정(단계마다 하나씩)은 add, 바꾼 것은 edit(iOS register · edit).
+                    val section = when (before.page) { 0 -> "position"; 1 -> "technique"; else -> "submission" }
+                    analytics.recordProfileEdit(section, if (previous == null) "add" else "edit")
+                    advance(before.page)
+                }
             }
         }
     }

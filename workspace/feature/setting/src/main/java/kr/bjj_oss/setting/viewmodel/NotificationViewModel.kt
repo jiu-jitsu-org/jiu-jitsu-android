@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kr.bjj_oss.data.repository.recordErrorShown
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -127,7 +128,10 @@ class NotificationViewModel @Inject constructor(
                         draft.value = current.copy(competitionEnabled = result.data.competitionEnabled)
                     }
                 }
-                is AppResult.Failure -> fetchError.value = draft.value == null
+                is AppResult.Failure -> {
+                    if (draft.value == null) analytics.recordErrorShown(result.error)
+                    fetchError.value = draft.value == null
+                }
             }
         }
     }
@@ -167,7 +171,10 @@ class NotificationViewModel @Inject constructor(
                     if (includeCompetition && desired.competitionEnabled && result.data.competitionEnabled)
                         events.trySend(NoticeEffect.CompetitionEnabled)
                 }
-                is AppResult.Failure -> events.trySend(NoticeEffect.SaveFailed)
+                is AppResult.Failure -> {
+                    analytics.recordErrorShown(result.error)
+                    events.trySend(NoticeEffect.SaveFailed)
+                }
             }
             // Preserve input made during this request, including a change back to the old value.
             draft.value = edits.entries.fold(requireNotNull(saved)) { state, (field, value) -> field.write(state, value) }

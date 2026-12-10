@@ -24,7 +24,7 @@ class App: Application(), androidx.lifecycle.DefaultLifecycleObserver {
     private var firstLaunch = true
     private var waitingForEntry = false
     private var foreground = false
-    private var pendingEntry: Pair<String, String>? = null
+    private var pendingEntry: OpenEntry? = null
     private val reportOpen = Runnable {
         if (!waitingForEntry) return@Runnable
         waitingForEntry = false
@@ -32,18 +32,21 @@ class App: Application(), androidx.lifecycle.DefaultLifecycleObserver {
         pendingEntry = null
         val state = if (firstLaunch) "cold" else "warm"
         firstLaunch = false
-        val source = entry?.first ?: "icon"
+        val source = entry?.source ?: "icon"
         analytics.record("app_open", mapOf("from" to source, "app_state" to state))
         if (entry != null) {
-            val params = mutableMapOf("content_type" to entry.second, "app_state" to state)
+            val params = mutableMapOf("app_state" to state)
+            entry.content?.let { params["content_type"] = it }
+            entry.noticeType?.let { params["notice_type"] = it }
             if (source != "push") params["from"] = source
             analytics.record(if (source == "push") "push_open" else "deeplink_open", params)
         }
     }
 
-    fun noteEntry(source: String, content: String) {
+    /** [content]: 연 대상의 종류(모르면 null), [noticeType]: 푸시 알림 종류(사전 값만). */
+    fun noteEntry(source: String, content: String?, noticeType: String? = null) {
         if (foreground && !waitingForEntry) return
-        pendingEntry = source to content
+        pendingEntry = OpenEntry(source, content, noticeType)
         if (waitingForEntry) reportOpen.run()
     }
 
@@ -74,3 +77,5 @@ class App: Application(), androidx.lifecycle.DefaultLifecycleObserver {
         }
     }
 }
+
+private data class OpenEntry(val source: String, val content: String?, val noticeType: String?)

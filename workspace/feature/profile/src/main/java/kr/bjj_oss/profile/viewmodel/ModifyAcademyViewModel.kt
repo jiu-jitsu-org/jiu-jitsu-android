@@ -3,7 +3,10 @@ package kr.bjj_oss.profile.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kr.bjj_oss.data.repository.AnalyticsRepository
 import kr.bjj_oss.data.repository.CommunityRepository
+import kr.bjj_oss.data.repository.recordErrorShown
+import kr.bjj_oss.data.repository.recordProfileEdit
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kotlinx.coroutines.channels.Channel
@@ -18,7 +21,10 @@ data class AcademyResult(val message: Int? = null, val failed: Boolean = false,
                          val promotion: BeltPromotion? = null, val photo: String? = null)
 
 @HiltViewModel
-class ModifyAcademyViewModel @Inject constructor(private val repository: CommunityRepository) : ViewModel() {
+class ModifyAcademyViewModel @Inject constructor(
+    private val repository: CommunityRepository,
+    private val analytics: AnalyticsRepository,
+) : ViewModel() {
     private val mutableState = MutableStateFlow(AcademyEditorState())
     val state = mutableState.asStateFlow()
     private val results = Channel<AcademyResult>(Channel.BUFFERED)
@@ -55,6 +61,11 @@ class ModifyAcademyViewModel @Inject constructor(private val repository: Communi
             )) {
                 is AppResult.Success -> {
                     val saved = result.data
+                    analytics.recordProfileEdit("academy", when {
+                        normalized.isEmpty() -> "delete"
+                        oldName.isNullOrEmpty() -> "add"
+                        else -> "edit"
+                    })
                     val promotion = before?.let { BeltPromotion.from(it, saved) }
                     val message = when {
                         promotion != null -> null
@@ -68,6 +79,7 @@ class ModifyAcademyViewModel @Inject constructor(private val repository: Communi
                     results.send(AcademyResult(message, promotion = promotion, photo = saved.profileImageUrl))
                 }
                 is AppResult.Failure -> {
+                    analytics.recordErrorShown(result.error)
                     mutableState.update { it.copy(saving = false) }
                     results.send(AcademyResult(if (delete) R.string.academy_delete_failed else R.string.academy_failed, failed = true))
                 }

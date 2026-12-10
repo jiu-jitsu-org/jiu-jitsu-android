@@ -59,6 +59,8 @@ class PushNotifications @Inject constructor(@ApplicationContext private val cont
             data = Uri.Builder().scheme("oss-push").authority("notification").appendPath(key).build()
             putExtra("type", message.data["type"])
             putExtra("data", message.data["data"])
+            // 알림 종류(서버 FcmPushType). 앱을 연 기록(push_open notice_type)에만 쓴다.
+            putExtra("pushType", message.data["pushType"])
         }
         val click = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

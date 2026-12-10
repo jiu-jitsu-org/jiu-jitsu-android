@@ -53,7 +53,17 @@ class SplashViewModel @Inject constructor(
                 )
             }
 
-            is AppResult.Failure -> splashUiState = result.error.toUiError()
+            is AppResult.Failure -> {
+                // iOS는 버전 확인과 자동 로그인을 함께 돌려 버전 확인이 실패해도 세션 복원 결과를 남긴다.
+                // 안드는 자동 로그인을 시작하지 못하므로 같은 연결 실패로 남긴다(저장된 로그인이 없으면 guest).
+                val loggedIn = sessionRepository.isLoggedIn()
+                analytics.record("session_restore", mapOf("result" to when {
+                    !loggedIn -> "guest"
+                    result.error.isTimeout() -> "timeout"
+                    else -> "fail"
+                }))
+                splashUiState = result.error.toUiError()
+            }
         }
     }
 
@@ -79,7 +89,7 @@ class SplashViewModel @Inject constructor(
             }
             is AppResult.Failure -> {
                 val error = result.error
-                analytics.record("session_restore", mapOf("result" to if (error.httpCode == 408) "timeout" else "fail"))
+                analytics.record("session_restore", mapOf("result" to if (error.isTimeout()) "timeout" else "fail"))
                 // 세션 삭제는 요청 당시 계정을 확인하는 저장소에서만 수행한다.
                 autoLoginState = if (error.sessionExpired) {
                     UiState.Success(false)
@@ -96,3 +106,6 @@ class SplashViewModel @Inject constructor(
     /** Version comparison will use the bootstrap policy once the store-update flow is implemented. */
     fun isNeedAppUpdate(): Boolean = false
 }
+
+/** 응답을 기다리다 끊긴 실패(소켓 · 호출 시간 초과, 408). session_restore의 timeout. */
+internal fun kr.bjj_oss.model.AppError.isTimeout() = timedOut || httpCode == 408

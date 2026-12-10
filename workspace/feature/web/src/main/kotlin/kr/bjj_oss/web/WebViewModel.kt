@@ -3,6 +3,7 @@ package kr.bjj_oss.web
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kr.bjj_oss.data.repository.ProfileChanges
+import kr.bjj_oss.data.repository.recordErrorShown
 import kr.bjj_oss.data.repository.SessionRepository
 import kr.bjj_oss.data.repository.WebSessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,6 +51,17 @@ class WebViewModel @Inject constructor(
     fun competitionAlertsEnabled() = noticeRepository.invalidateSetting()
     val analyticsEnabled get() = analytics.enabled
     fun recordWebEvent(name: String, params: Map<String, String>, integers: Map<String, Long>) = analytics.recordWeb(name, params, integers)
+
+    fun recordWebLoadFailed(code: String?) = analytics.recordErrorShown("webview_load", code)
+
+    /** 로그인 안내가 뜸(`login_prompt_view`). 이유 · 화면을 모르면 싣지 않는다. */
+    fun recordLoginPrompt(reason: String?, from: String?) = analytics.record("login_prompt_view", buildMap {
+        reason?.let { put("reason", it) }
+        from?.let { put("from", it) }
+    })
+
+    /** 이름 붙은 이벤트가 없는 앱 버튼(사전 `element`, `화면.요소`). */
+    fun recordUiClick(element: String) = analytics.record("ui_click", mapOf("element" to element))
 
     fun recordLoad(screen: String?, duration: Long, result: String) {
         val bucket = when {

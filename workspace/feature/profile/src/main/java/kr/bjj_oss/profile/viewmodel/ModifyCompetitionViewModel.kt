@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.Year
 import javax.inject.Inject
+import kr.bjj_oss.data.repository.recordErrorShown
+import kr.bjj_oss.data.repository.recordProfileEdit
 
 enum class CompetitionStep { RESULT, NAME, YEAR, DIVISION, COMPLETE }
 data class CompetitionEditorState(
@@ -280,11 +282,14 @@ class ModifyCompetitionViewModel @Inject constructor(
             }
             val entry = submitted
             when (result) {
-                is AppResult.Failure -> update {
-                    it.copy(
-                        saving = false,
-                        error = R.string.profile_save_error
-                    )
+                is AppResult.Failure -> {
+                    analytics.recordErrorShown(result.error)
+                    update {
+                        it.copy(
+                            saving = false,
+                            error = R.string.profile_save_error
+                        )
+                    }
                 }
 
                 is AppResult.Success -> {
@@ -298,6 +303,8 @@ class ModifyCompetitionViewModel @Inject constructor(
                         entry.competitionRank?.let { put("medal", it.name.lowercase()) }
                         entry.competitionId?.let { put("competition_id", "comp_$it") }
                     })
+                    // 대회 추가는 대회 기록 저장과 MY 항목 저장을 함께 남긴다(iOS).
+                    analytics.recordProfileEdit("competition", "add")
                     webCompetitionId?.let { changes.competitionSaved(it) }
                     if (entry.weightBound != null) {
                         saved["recentWeight"] = entry.weightLimit
@@ -351,8 +358,14 @@ class ModifyCompetitionViewModel @Inject constructor(
                 }
             }
             val error = when (result) {
-                is AppResult.Failure -> R.string.profile_save_error
-                is AppResult.Success -> if (result.data == null) R.string.profile_division_removed else null
+                is AppResult.Failure -> {
+                    analytics.recordErrorShown(result.error)
+                    R.string.profile_save_error
+                }
+                is AppResult.Success -> if (result.data == null) R.string.profile_division_removed else {
+                    analytics.recordProfileEdit("competition", if (delete) "delete" else "edit")
+                    null
+                }
             }
             if (error != null) update { it.copy(saving = false, error = error) }
             error ?: if (delete) R.string.profile_competition_deleted else R.string.profile_competition_updated

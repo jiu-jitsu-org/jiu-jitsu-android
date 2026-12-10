@@ -34,6 +34,7 @@ class PublicProfileViewModel @Inject constructor(
     private val users: UserRepository,
     private val sessions: SessionRepository,
     private val hints: ProfileHintRepository,
+    private val analytics: AnalyticsRepository,
 ) : ViewModel() {
     val hasOpenedFavorites = hints.hasOpenedFavorites
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -62,9 +63,10 @@ class PublicProfileViewModel @Inject constructor(
                         if (viewer is AppResult.Success) mutableState.update { it.copy(viewerId = viewer.data.id?.takeIf { id -> id > 0 }) }
                     }
                     when (val response = profiles.get(id)) {
-                        is AppResult.Failure -> mutableState.update {
+                        is AppResult.Failure -> {
                             val missing = response.error.serverCode == "U0011"
-                            it.copy(failed = !missing, missing = missing)
+                            analytics.recordErrorShown(response.error, "not_found".takeIf { missing })
+                            mutableState.update { it.copy(failed = !missing, missing = missing) }
                         }
                         is AppResult.Success -> {
                             mutableState.update { it.copy(author = response.data) }
@@ -72,6 +74,7 @@ class PublicProfileViewModel @Inject constructor(
                                 val own = community.getCommunityProfile()
                                 if (own is AppResult.Success && own.data.beltRank == null) {
                                     mutableState.update { it.copy(promptBelt = true) }
+                                    recordBeltPrompt("view")
                                 }
                             }
                         }
@@ -88,6 +91,7 @@ class PublicProfileViewModel @Inject constructor(
     fun dismissBelt() {
         if (state.value.busy || !state.value.promptBelt) return
         mutableState.update { it.copy(promptBelt = false) }
+        recordBeltPrompt("later")
         viewModelScope.launch { hints.snoozeBeltPrompt() }
     }
 
@@ -96,8 +100,18 @@ class PublicProfileViewModel @Inject constructor(
         mutate {
             val result = community.modifyCommunityProfile(CommunityProfileUpdate(CommunityProfileField.BELT,
                 beltRank = rank, beltStripe = stripe))
-            if (result is AppResult.Success) mutableState.update { it.copy(promptBelt = false) }
-            else messages.send(R.string.profile_save_error)
+            when (result) {
+                is AppResult.Success -> {
+                    mutableState.update { it.copy(promptBelt = false) }
+                    recordBeltPrompt("save")
+                    // 띠가 없는 회원에게만 뜨므로 저장 전 띠는 없다(first_set).
+                    analytics.recordBeltUpdate(null, null, result.data.beltRank, result.data.beltStripe, "belt_prompt")
+                }
+                is AppResult.Failure -> {
+                    analytics.recordErrorShown(result.error)
+                    messages.send(R.string.profile_save_error)
+                }
+            }
         }
     }
 
@@ -105,6 +119,14 @@ class PublicProfileViewModel @Inject constructor(
         if (!state.value.canModerate) return
         mutate {
             val result = profiles.report(id, reason, detail)
+            // 이미 신고한 회원(U0008)도 신고를 낸 것으로 센다(iOS · 사전 "이미 신고한 것 포함").
+            if (result is AppResult.Success || (result as? AppResult.Failure)?.error?.serverCode == "U0008") {
+                analytics.record("report_submit", buildMap {
+                    put("content_type", "user")
+                    reason.lowercase().takeIf { it in REPORT_REASONS }?.let { put("reason", it) }
+                    put("from", "user_profile")
+                })
+            } else if (result is AppResult.Failure) analytics.recordErrorShown(result.error)
             messages.send(if (result is AppResult.Success) R.string.public_profile_reported else R.string.public_profile_action_failed)
         }
     }
@@ -113,11 +135,21 @@ class PublicProfileViewModel @Inject constructor(
         if (!state.value.canModerate || state.value.author?.isBlocked != !blocked) return
         mutate {
             when (val result = profiles.setBlocked(id, blocked)) {
-                is AppResult.Success -> mutableState.update { it.copy(author = it.author?.copy(isBlocked = result.data)) }
-                is AppResult.Failure -> messages.send(R.string.public_profile_action_failed)
+                is AppResult.Success -> {
+                    mutableState.update { it.copy(author = it.author?.copy(isBlocked = result.data)) }
+                    // 서버 차단은 토글이라 결과가 요청과 다를 수 있다 — 요청한 상태가 된 때만 센다.
+                    if (result.data == blocked) analytics.record("user_block", mapOf("state" to if (blocked) "on" else "off", "from" to "user_profile"))
+                }
+                is AppResult.Failure -> {
+                    analytics.recordErrorShown(result.error)
+                    messages.send(R.string.public_profile_action_failed)
+                }
             }
         }
     }
+
+    private fun recordBeltPrompt(action: String) =
+        analytics.record("belt_prompt", mapOf("action" to action, "from" to "user_profile"))
 
     private fun mutate(action: suspend () -> Unit) {
         if (state.value.busy) return
@@ -128,3 +160,8 @@ class PublicProfileViewModel @Inject constructor(
         }
     }
 }
+
+/** 신고 사유(사전 `reason`). 서버 사유 코드의 소문자, 모르는 값은 싣지 않는다(iOS ReportReason). */
+private val REPORT_REASONS = setOf(
+    "spam", "abuse", "adult", "harassment", "incitement", "rights_violation", "illegal_filming", "other",
+)
