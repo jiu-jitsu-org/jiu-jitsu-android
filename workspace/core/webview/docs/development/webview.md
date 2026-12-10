@@ -253,6 +253,7 @@ AndroidX WebKit의 메시지 리스너는 기존 `AppBridge.postMessage(String)`
 공개 조회는 `GET /api/community/profile/{userId}`를 사용한다. `U0011`은 없는 회원이며 다른 오류는 화면에서 재시도한다.
 신고·차단에는 별도로 조회한 로그인 회원 번호가 필요하다. 내 벨트 안내는 기기 기준 하루 한 번 확인하며 닫으면 7일 미룬다.
 성공한 프로필 변경은 열린 문서에 `PROFILE_UPDATED`, 차단 상태 변경은 `USER_BLOCK_CHANGED`와 정수 `userId`·불리언 `blocked`를 보낸다.
+등록 대회에 연결된 대회 기록을 새로 저장하면(웹의 기록 요청 · MY 추가 모두) `COMPETITION_RECORD_SAVED`와 문자열 `competitionId`도 보낸다.
 
 ## 2026-12-03 Android 브리지 계약 반영
 

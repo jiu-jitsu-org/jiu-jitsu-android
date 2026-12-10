@@ -430,11 +430,8 @@ private fun OptionIcon(resource: Int) {
     Icon(androidx.compose.ui.res.painterResource(resource), null, Modifier.size(18.dp))
 }
 
-private fun competitionTitle(group: CompetitionGroup): String {
-    val name = group.first.competitionName.orEmpty()
-    val year = group.first.competitionYear?.toString().orEmpty()
-    return if (year.isEmpty() || name.contains(year)) name else "$year $name"
-}
+private fun competitionTitle(group: CompetitionGroup): String =
+    competitionTitle(group.first.competitionName.orEmpty(), group.first.competitionYear)
 
 // Padding outside the sheet constrains both its surface and drag anchors in the dialog window.
 @Composable

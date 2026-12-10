@@ -29,7 +29,7 @@ Do not place real base URLs, OAuth secrets, Firebase configuration, or signing m
 | POST | `api/user/appInfo` | Bearer token | `PushRegistrationRemote` | Register device/application information (credential-only client) |
 | GET | `api/community/profile` | Bearer token | `CommunityService` | Read the community profile |
 | POST | `api/community/profile` | Bearer token | `CommunityService` | Update a named profile section; nested competitions replace the full list |
-| GET | `api/community/competitions?keyword=...` | Bearer token | `CommunityService` | Tournament autocomplete |
+| GET | `api/competitions/autocomplete?keyword=...` | Bearer token | `CommunityService` | Tournament autocomplete (registered tournaments, up to 20) |
 | PUT | `api/user/profile/nickname?nickname=...` | Bearer token | `UserService` | Save a checked nickname |
 | PUT | `api/user/owner?imageFileId=...` | Bearer token | `UserService` | Submit an owner-verification image |
 | DELETE | `api/image/{id}` | Bearer token | `ImageService` | Delete a profile image; successful body may be empty |
