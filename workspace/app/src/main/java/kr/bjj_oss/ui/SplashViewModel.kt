@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import kr.bjj_oss.data.repository.BootStrapRepository
 import kr.bjj_oss.data.repository.SessionRepository
-import kr.bjj_oss.data.repository.UserRepository
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.SplashModel
 import kotlinx.coroutines.flow.first
@@ -21,7 +20,6 @@ class SplashViewModel @Inject constructor(
     private val bootStrapRepository: BootStrapRepository,
     private val sessionRepository: SessionRepository,
     private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
-    private val userRepository: UserRepository,
 ) : ViewModel() {
 
     var splashUiState by mutableStateOf<UiState<SplashModel>>(UiState.Idle)
@@ -70,11 +68,8 @@ class SplashViewModel @Inject constructor(
         }
         when (val result = sessionRepository.refreshAccessToken(access)) {
             is AppResult.Success -> {
-                // 프로필 조회는 표시 정보 보강용이다. 조회 실패로 인증된 세션을 삭제하지 않는다.
-                val profile = userRepository.getUserProfileInfo()
-                if (profile is AppResult.Success) {
-                    sessionRepository.updateCachedProfile(profile.data.nickname, profile.data.profileImageUrl)
-                }
+                // 홈 전환은 갱신 결과로 결정한다. 프로필 캐시는 홈 진입 후 별도로 보강하므로
+                // 프로필 서버의 지연이나 403 U0001이 앱 시작을 막지 않는다.
                 val loggedIn = sessionRepository.isLoggedIn()
                 analytics.record("session_restore", mapOf("result" to if (loggedIn) "ok" else "fail"))
                 autoLoginState = UiState.Success(loggedIn)

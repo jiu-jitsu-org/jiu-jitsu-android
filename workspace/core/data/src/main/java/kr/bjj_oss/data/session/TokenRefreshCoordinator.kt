@@ -34,8 +34,7 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
     private val responseAdapter = moshi.adapter(SnsLoginResponse::class.java)
     private val url = BuildConfig.OSS_BASE_URL.toHttpUrl().newBuilder()
         .addPathSegments(NetworkConfig.Authentication.REFRESH).build()
-    private val invalidSessions = Channel<Expiration>(Channel.UNLIMITED)
-    internal data class Expiration(val revision: Long, val keepProvider: Boolean)
+    private val invalidSessions = Channel<Long>(Channel.UNLIMITED)
 
     internal val expirations = invalidSessions.receiveAsFlow()
     private val rotations = MutableSharedFlow<Long>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -51,7 +50,8 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
     suspend fun refresh(expiredAccessToken: String?, expectedRevision: Long = revision, webDelegated: Boolean = false): AppResult<String> {
         val result = gate.refresh(expiredAccessToken, expectedRevision, if (webDelegated) ::isUnexpired else null)
         if (result is AppResult.Failure && result.error.sessionExpired) {
-            invalidSessions.trySend(Expiration(expectedRevision, keepProvider = true))
+            // 만료 이벤트는 요청 당시 계정만 가리킨다. 최근 로그인 수단의 보존 정책은 저장소가 맡는다.
+            invalidSessions.trySend(expectedRevision)
         }
         return result
     }
@@ -86,10 +86,10 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
     }
 }
 
-// iOS와 동일하게 빈 403·429와 일시적 서버 오류는 보존한다. 2xx인데 새 토큰 쌍을
-// 읽지 못했다면 서버가 이미 일회용 토큰을 폐기했을 수 있어 재인증이 필요하다.
+// HTTP 상태만으로는 갱신 토큰의 폐기를 확정할 수 없다. 2xx라도 토큰 쌍이 누락되거나
+// 파싱에 실패하면 기존 값을 유지한다. 재시도에서 서버가 만료를 명시할 때만 세션을 종료한다.
 internal fun refreshFailure(status: Int, code: String?): AppError {
-    val expired = status in 200..299 || code in setOf("A0002", "A0003", "A0009", "U0002")
+    val expired = code in setOf("A0002", "A0003", "A0009", "U0002")
     return AppError(AppErrorKind.SERVER, httpCode = status, serverCode = code,
         retryable = !expired, sessionExpired = expired)
 }

@@ -94,7 +94,10 @@ class RefreshGateTest {
         for (status in listOf(401, 403, 429, 503)) {
             assertFalse(refreshFailure(status, null).sessionExpired)
         }
-        assertTrue(refreshFailure(200, null).sessionExpired)
+        val incomplete = refreshFailure(200, null)
+        assertFalse(incomplete.sessionExpired)
+        assertTrue(incomplete.retryable)
+        assertFalse(refreshFailure(403, "U0001").sessionExpired)
     }
 
     @Test fun closingWebViewDoesNotLoseRotatedCredentials() = runBlocking {

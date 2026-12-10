@@ -8,6 +8,7 @@ class ProfileForbiddenTest {
     @Test fun expiredProfileUsesTheSameRefreshPolicyAsOtherRequests() {
         assertTrue(isAccessTokenRejected(401) { error("No body required") })
         assertTrue(isAccessTokenRejected(403) { "A0003" })
+        assertFalse(isAccessTokenRejected(403) { "U0001" })
         assertFalse(isAccessTokenRejected(403) { "A0002" })
         assertFalse(isAccessTokenRejected(403) { null })
         assertFalse(isAccessTokenRejected(403) { throw java.io.IOException() })

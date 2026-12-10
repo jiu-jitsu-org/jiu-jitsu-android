@@ -79,10 +79,12 @@ internal class SessionRepositoryImpl @Inject constructor(
     }
 
     override suspend fun handleSessionExpirations() {
-        refreshCoordinator.expirations.collect { expiration ->
+        refreshCoordinator.expirations.collect { expiredRevision ->
             accountLock.withLock {
-                if (expiration.revision == localDataSource.revision.value && isLoggedIn())
-                    clearAccount(logoutOnServer = false, keepProvider = expiration.keepProvider, keepRecentProvider = expiration.keepProvider)
+                // 여러 요청이 같은 만료를 보고하거나 그 사이 재로그인해도 새 계정을 지우지 않는다.
+                if (expiredRevision == localDataSource.revision.value && isLoggedIn()) {
+                    clearAccount(logoutOnServer = false)
+                }
             }
         }
     }
@@ -103,12 +105,14 @@ internal class SessionRepositoryImpl @Inject constructor(
 
     override suspend fun clearSession(userInitiated: Boolean) = accountLock.withLock { clearAccount(recordLogout = userInitiated) }
 
-    private suspend fun clearAccount(logoutOnServer: Boolean = true, keepProvider: Boolean = logoutOnServer, keepRecentProvider: Boolean = true, withdrawn: Boolean = false, recordLogout: Boolean = false) {
+    private suspend fun clearAccount(logoutOnServer: Boolean = true, withdrawn: Boolean = false, recordLogout: Boolean = false) {
         // 웹/설정/자동 로그인 만료 모두 이 경계를 지나므로 별도 UI별 SDK 정리가 필요 없다.
         clearingSession.value = true
         try {
             push.changeSession(discard = { true }, logoutOnServer = logoutOnServer) {
-                localDataSource.clear(keepProvider = keepProvider, keepRecentProvider = keepRecentProvider)
+                // 서버 로그아웃 호출 여부와 배지 삭제는 독립적이다. 만료와 일반 로그아웃은
+                // 이전 버전의 PROVIDER 대체값도 보존하고, 탈퇴가 확정된 경우에만 둘 다 지운다.
+                localDataSource.clear(keepProvider = !withdrawn, keepRecentProvider = !withdrawn)
                 if (withdrawn) analytics.record("account_delete", emptyMap())
                 else if (recordLogout) analytics.record("logout", emptyMap())
                 communityRepository.clearCachedProfile()
