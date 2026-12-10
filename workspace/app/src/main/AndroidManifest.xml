@@ -20,9 +20,9 @@
         android:enableOnBackInvokedCallback="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_oss_launcher"
+        android:icon="@mipmap/belt_default"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_oss_launcher_round"
+        android:roundIcon="@mipmap/belt_default"
         android:supportsRtl="true"
         android:theme="@style/Theme.JiuJitsuPjt">
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
@@ -35,14 +35,94 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.JiuJitsuPjt">
+            android:theme="@style/Theme.JiuJitsuPjt" />
+
+        <!-- 별칭을 비활성화해도 실제 앱 태스크의 루트는 MainActivity로 유지한다. -->
+        <activity
+            android:name=".LauncherEntryActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="${applicationId}.launcher"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <activity-alias
+            android:name=".launcher.Default"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_oss_launcher_round"
+            android:targetActivity=".LauncherEntryActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity-alias>
 
-        </activity>
+        <activity-alias
+            android:name=".launcher.White"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_oss_launcher_white_round"
+            android:targetActivity=".LauncherEntryActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".launcher.Blue"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_oss_launcher_blue_round"
+            android:targetActivity=".LauncherEntryActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".launcher.Purple"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_oss_launcher_purple_round"
+            android:targetActivity=".LauncherEntryActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".launcher.Brown"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_oss_launcher_brown_round"
+            android:targetActivity=".LauncherEntryActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".launcher.Black"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_oss_launcher_black_round"
+            android:targetActivity=".LauncherEntryActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity"

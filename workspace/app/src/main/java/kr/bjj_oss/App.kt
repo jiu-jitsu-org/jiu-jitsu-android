@@ -16,6 +16,7 @@ import javax.inject.Inject
 class App: Application(), androidx.lifecycle.DefaultLifecycleObserver {
     @Inject lateinit var analytics: AppAnalytics
     @Inject lateinit var notifications: PushNotifications
+    @Inject lateinit var launcherIcon: LauncherIcon
     @Inject lateinit var sessions: SessionRepository
     // Application 수명의 관찰자다. Activity 재생성마다 세션 collector가 중복되지 않는다.
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -49,6 +50,7 @@ class App: Application(), androidx.lifecycle.DefaultLifecycleObserver {
 
     override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
         analytics.setUserProperty("push_enabled", notifications.canDisplay().toString())
+        launcherIcon.cancelPendingChange()
         foreground = true
         waitingForEntry = true
         if (pendingEntry != null) reportOpen.run() else entryHandler.postDelayed(reportOpen, 1000)
@@ -56,6 +58,7 @@ class App: Application(), androidx.lifecycle.DefaultLifecycleObserver {
 
     override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
         reportOpen.run()
+        launcherIcon.scheduleChange(applicationScope)
         foreground = false
         entryHandler.removeCallbacks(reportOpen)
     }
