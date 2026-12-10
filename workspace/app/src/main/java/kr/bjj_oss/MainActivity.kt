@@ -202,7 +202,8 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
     var scheduled by remember(destination, revision, clearingSession) { mutableStateOf<ContentPrompt?>(null) }
     var visiblePrompt by remember(destination, revision, clearingSession) { mutableStateOf<ContentPrompt?>(null) }
     fun canPrompt() = Build.VERSION.SDK_INT >= 33 && !sessions.isClearingSession.value &&
-        !permissionPending && !showNotificationSettings && !history.getBoolean("requested", false) &&
+        !permissionPending && !showNotificationSettings &&
+        (!history.getBoolean("requested", false) || history.getBoolean("home_follow_up", false)) &&
         !notifications.areNotificationsEnabled() && history.getInt("later_count", 0) < 3 &&
         System.currentTimeMillis() >= history.getLong("prompt_after", 0L)
 
@@ -220,6 +221,9 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
         permissionPending = false
         PushSyncWorker.enqueue(context)
         val enabled = notifications.areNotificationsEnabled()
+        if (permissionTrigger == null) {
+            history.edit().putBoolean("home_follow_up", !enabled).apply()
+        }
         analytics.setUserProperty("push_enabled", enabled.toString())
         permissionTrigger?.let {
             analytics.record("push_permission_result", mapOf("result" to if (enabled) "granted" else "denied", "trigger" to it))
@@ -229,7 +233,7 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
         replies.forEach { reply -> reply(enabled) }
         if (!enabled && replies.isNotEmpty()) showNotificationSettings = true
     }
-    fun requestNotifications(reply: ((Boolean) -> Unit)?, trigger: String? = null) {
+    fun requestNotifications(reply: ((Boolean) -> Unit)?, trigger: String?, fromContent: Boolean = false) {
         scheduled = null
         visiblePrompt = null
         if (permissionPending) {
@@ -238,25 +242,29 @@ fun AppRoot(pushNavigation: PushNavigationViewModel = hiltViewModel()) {
         }
         permissionTrigger = trigger
         val enabled = notifications.areNotificationsEnabled()
-        if (enabled || Build.VERSION.SDK_INT < 33 || history.getBoolean("requested", false)) {
+        // 홈에서 허용하지 않은 경우에만 사용자가 안내에서 직접 한 번 더 요청할 수 있다.
+        val followUp = fromContent && history.getBoolean("home_follow_up", false)
+        if (enabled || Build.VERSION.SDK_INT < 33 || (history.getBoolean("requested", false) && !followUp)) {
             reply?.invoke(enabled)
             if (!enabled && reply != null) showNotificationSettings = true
             return
         }
         reply?.let(permissionReplies::add)
-        history.edit().putBoolean("requested", true).apply()
+        history.edit().putBoolean("requested", true).remove("home_follow_up").apply()
         permissionPending = true
         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     LaunchedEffect(homeReady) {
-        if (homeReady && Build.VERSION.SDK_INT >= 33 && !notifications.areNotificationsEnabled() &&
-            !history.getBoolean("requested", false)) {
-            requestNotifications(null)
+        if (homeReady && !history.getBoolean("requested", false) && !notifications.areNotificationsEnabled() &&
+            Build.VERSION.SDK_INT >= 33 && !permissionPending && !showNotificationSettings &&
+            scheduled == null && visiblePrompt == null
+        ) {
+            requestNotifications(null, trigger = null)
         }
     }
     visiblePrompt?.takeIf { it.eligible() && !clearingSession }?.let { prompt ->
         ContentNotificationSheet(prompt.reason, onAllow = {
-            requestNotifications(null, prompt.reason.trigger)
+            requestNotifications(null, prompt.reason.trigger, fromContent = true)
         }, onLater = {
             visiblePrompt = null
             history.edit().putInt("later_count", history.getInt("later_count", 0) + 1)
