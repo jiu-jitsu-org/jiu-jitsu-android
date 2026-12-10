@@ -17,7 +17,7 @@ This repository contains a native Android client for a Jiu-Jitsu profile and com
 
 ### Authentication and signup
 
-- Select a supported social-login provider.
+- Select Kakao or Google. Both use the same [SNS login contract](../../../core/data/docs/architecture/contracts.md#sns-login).
 - Show the Belt Crowd scene on the standalone login screen. Adapt its layout to the current window and
   any separating fold while keeping the login actions reachable. [Belt Crowd implementation](../../../core/ui/docs/workstreams/belt-crowd.md)
 - Authenticate with the provider and exchange provider information with the backend.
@@ -72,7 +72,6 @@ See [Android FCM behavior and verification](../development/fcm.md). Real deliver
 
 The following gaps are visible in the current implementation and are not completed requirements:
 
-- Google login UI does not complete the full click-to-login flow.
 - Apple login is represented but not implemented.
 
 Architecture-only migration work is tracked separately in [the NIA migration workstream](../workstreams/nia-architecture-migration.md).

@@ -26,6 +26,8 @@ internal class SessionRepositoryImpl @Inject constructor(
     private val users: UserService,
     private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
 ) : SessionRepository {
+    private val signedOut = kotlinx.coroutines.flow.MutableStateFlow(false)
+    override val explicitlySignedOut: Flow<Boolean> = signedOut
     private val clearingSession = kotlinx.coroutines.flow.MutableStateFlow(false)
     override val isClearingSession: kotlinx.coroutines.flow.StateFlow<Boolean> = clearingSession
     private val accountLock = Mutex()
@@ -39,6 +41,8 @@ internal class SessionRepositoryImpl @Inject constructor(
     override val nickname: Flow<String?> = localDataSource.nickname
     override val profileImageUrl: Flow<String?> = localDataSource.profileImageUrl
 
+    override suspend fun rememberGuestBrowse() = localDataSource.rememberGuestBrowse()
+    override suspend fun isGuestBrowseRemembered(): Boolean = localDataSource.isGuestBrowseRemembered()
     override suspend fun isLoggedIn(): Boolean = localDataSource.isLoggedIn()
 
     override suspend fun updateSession(update: SessionUpdate) = accountLock.withLock {
@@ -49,6 +53,7 @@ internal class SessionRepositoryImpl @Inject constructor(
         push.changeSession(discard = { localDataSource.isLoggedIn() }) {
             communityRepository.clearCachedProfile()
             localDataSource.updateSession(update)
+            signedOut.value = false
             clearProfileProperties()
             analytics.setAccount(update.analyticsId, update.accountType, update.provider)
             notices.clearUnread()
@@ -108,6 +113,7 @@ internal class SessionRepositoryImpl @Inject constructor(
                 if (withdrawn) analytics.record("account_delete", emptyMap())
                 else if (recordLogout) analytics.record("logout", emptyMap())
                 communityRepository.clearCachedProfile()
+                if (withdrawn || recordLogout) signedOut.value = true
                 clearProfileProperties()
                 analytics.setAccount(null, null, null)
                 if (withdrawn) analytics.resetAccountData()

@@ -15,6 +15,8 @@ This guide applies to everything under `core/data/`. It extends the repository-r
 
 ## Module Contract
 
+SessionRepository는 시작 화면의 게스트 선택을 저장하고 조회한다. 저장 키는 [저장 계약](architecture/contracts.md)에 정의한다.
+
 - This module owns repository contracts and implementations, remote/local data sources, transport
   and persistence mapping, synchronization, session state, and data-layer dependency injection.
 - Public repository APIs expose only stable `:core:model` types, `AppResult`, Kotlin primitives,

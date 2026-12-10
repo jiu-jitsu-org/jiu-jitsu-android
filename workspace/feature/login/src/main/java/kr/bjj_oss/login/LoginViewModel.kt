@@ -29,7 +29,7 @@ import kr.bjj_oss.login.model.LoginType
 import kr.bjj_oss.login.model.SnsLoginSucceedType
 import kr.bjj_oss.model.AppError
 import kr.bjj_oss.model.AppResult
-import kr.bjj_oss.model.SessionUpdate
+import kr.bjj_oss.data.repository.SnsLoginRepository.Outcome
 import kr.bjj_oss.ui.state.UiState
 import kr.bjj_oss.ui.state.toUiError
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -116,6 +116,8 @@ class LoginViewModel @Inject constructor(
     fun startKakaoTestLogin() {
         if (BuildConfig.DEBUG && accepts(generation)) exchange(LoginType.KAKAO_ACCOUNT, "kakaoTest")
     }
+
+    suspend fun rememberGuestBrowse() = sessionRepository.rememberGuestBrowse()
 
     fun recordGuestStart() = analytics.record("guest_start", emptyMap())
 
@@ -206,35 +208,22 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             when (
                 val result = snsLoginRepository.login(
-                    snsProvider = loginType.type,
+                    snsProvider = provider.type,
                     token = credential,
                 )
             ) {
-                is AppResult.Success -> {
-                    val loginInfo = result.data
-                    if (loginInfo.isNewUser) {
-                        // The temporary token authorizes sign-up only and intentionally remains
-                        // memory-only until the backend returns a durable session.
-                        if (loginInfo.tempToken.isBlank()) { failed("server_error"); return@launch }
+                is AppResult.Success -> when (val outcome = result.data) {
+                    Outcome.SignupRequired -> {
                         signupOpen = true
-                        sessionRepository.setTransientAccessToken(loginInfo.tempToken)
                         loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_UP)
-                    } else {
-                        if (loginInfo.accessToken.isBlank() || loginInfo.refreshToken.isBlank()) { failed("server_error"); return@launch }
-                        sessionRepository.updateSession(
-                            SessionUpdate(
-                                accessToken = loginInfo.accessToken,
-                                refreshToken = loginInfo.refreshToken,
-                                nickname = loginInfo.userInfo?.nickname,
-                                profileImageUrl = loginInfo.userInfo?.profileImageUrl,
-                                userId = loginInfo.userInfo?.userId,
-                                analyticsId = loginInfo.userInfo?.analyticsId,
-                                accountType = loginInfo.userInfo?.accountType,
-                                provider = provider.type,
-                            ),
-                        )
-                        analytics.record("login", mapOf("method" to provider.type.lowercase(), "restored" to loginInfo.deactivatedWithinGrace.toString()) + listOfNotNull(loginEntry?.let { "from" to it }).toMap())
-                        restoredAccount = loginInfo.deactivatedWithinGrace
+                    }
+                    is Outcome.SignedIn -> {
+                        restoredAccount = outcome.restored
+                        analytics.record("login", buildMap {
+                            put("method", provider.type.lowercase())
+                            put("restored", outcome.restored.toString())
+                            loginEntry?.let { put("from", it) }
+                        })
                         loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_IN)
                     }
                 }

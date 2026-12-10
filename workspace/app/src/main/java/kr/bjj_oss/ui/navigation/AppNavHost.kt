@@ -192,10 +192,10 @@ private fun AppNavigationGraph(
         // Belt Crowd가 시작 화면의 브랜딩에서 이어지므로 스플래시에는 기본 퇴장 페이드를 적용하지 않는다.
         composable<SplashScreen>(exitTransition = { ExitTransition.None }) {
             SplashScreen(
-                enterLoginScreen = {
+                onUnauthenticated = { guestRemembered ->
                     // 초기화는 끝났지만 인증이 없으면 푸시 상세는 게스트 홈에서 연다.
                     // 콘텐츠 안의 로그인 필요 액션은 기존 웹 로그인 계약을 따른다.
-                    if (pendingPush != null) {
+                    if (guestRemembered || pendingPush != null) {
                         nav.navigate(HomeGraph) {
                             popUpTo(SplashScreen) { inclusive = true }
                             launchSingleTop = true
@@ -311,18 +311,29 @@ private fun AppNavigationGraph(
             ) { loginEntry ->
                 // 앱 첫 로그인 화면은 launch. 게스트 MY [로그인]처럼 같은 화면을 다른 곳에서 열면 연 곳이 입구를 적어 둔다.
                 val loginFrom = loginEntry.savedStateHandle.get<String>(LOGIN_ENTRY_KEY) ?: "launch"
+                val login = hiltViewModel<kr.bjj_oss.login.LoginViewModel>()
+                val goHome: () -> Unit = {
+                    nav.navigate(HomeGraph) {
+                        popUpTo(LoginGraph) { inclusive = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
                 LoginScreen(
                     analyticsEntry = loginFrom,
                     analyticsReason = loginEntry.savedStateHandle.get<String>(LOGIN_REASON_KEY),
                     showBeltCrowd = true,
                     serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) },
                     modifier = modifier,
-                    goHome = {
-                        nav.navigate(HomeGraph) {
-                            popUpTo(LoginGraph) { inclusive = true }
-
-                            launchSingleTop = true
-                            restoreState = true
+                    goHome = goHome,
+                    onSkip = {
+                        operationScope.launch {
+                            try {
+                                login.rememberGuestBrowse()
+                            } catch (_: java.io.IOException) {
+                                // 저장 실패 시에도 이번 실행에서는 게스트 홈을 연다.
+                            }
+                            if (nav.currentBackStackEntry === loginEntry) goHome()
                         }
                     },
                     goInputNickName = { isMarketingAgreed ->

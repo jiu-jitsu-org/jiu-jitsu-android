@@ -6,6 +6,8 @@ The root guide and accepted ADRs win if instructions conflict.
 
 ## Feature Ownership
 
+시작 로그인에서만 앱이 LoginViewModel.rememberGuestBrowse()를 호출한다. 웹 로그인 닫기에는 적용하지 않는다.
+
 - Own social-login presentation, provider launch coordination, login state, and the signup-agreement
   sheet. Do not absorb nickname entry or profile behavior.
 - Use `SnsLoginRepository`/`SessionRepository` public contracts and stable `:core:model` values. Never
@@ -78,3 +80,7 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 ## ViewModel 구현
 
 - [LoginViewModel](../src/main/java/kr/bjj_oss/login/LoginViewModel.kt)
+
+로그인 화면은 [SNS 로그인 계약](../../../core/data/docs/architecture/contracts.md#sns-login)에 따라
+`SignupRequired`이면 약관 시트를 열고 `SignedIn`이면 계정 복구 여부와 함께 로그인 완료를 전달한다.
+세션 저장은 저장소가 담당하며 약관 시트를 취소하면 임시 토큰을 해제한다.

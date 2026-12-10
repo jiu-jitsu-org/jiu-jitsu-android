@@ -18,7 +18,7 @@ import kr.bjj_oss.ui.belt.BeltSplash
 
 @Composable
 fun SplashScreen(
-    enterLoginScreen: () -> Unit,
+    onUnauthenticated: (guestRemembered: Boolean) -> Unit,
     enterHomeScreen: () -> Unit,
 ) {
     val viewModel = hiltViewModel<SplashViewModel>()
@@ -48,7 +48,7 @@ fun SplashScreen(
                             viewModel.tryAutoLogin()
                         }
                     } else {
-                        enterLoginScreen()
+                        onUnauthenticated(viewModel.isGuestBrowseRemembered())
                     }
                 }
             }
@@ -61,7 +61,7 @@ fun SplashScreen(
     val authentication = viewModel.autoLoginState
     LaunchedEffect(authentication) {
         if (authentication is UiState.Success) {
-            if (authentication.result) enterHomeScreen() else enterLoginScreen()
+            if (authentication.result) enterHomeScreen() else onUnauthenticated(false)
         }
     }
 

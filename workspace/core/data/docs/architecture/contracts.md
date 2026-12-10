@@ -55,6 +55,8 @@ Authentication assignments above describe the Retrofit client currently provided
 
 ## Local Storage
 
+The Boolean DataStore key `jjp_guest_browse` defaults to false. Only an explicit startup skip sets it. Writing a session token removes it in the same transaction.
+
 Current local persistence uses Preferences DataStore plus Android Keystore AES/GCM encryption. There is no Room database in the current module graph.
 
 | Preference key | Stored value | Sensitivity |
@@ -165,3 +167,13 @@ The full lifetime, current Android differences, and pending server agreements ar
 - The device-local analytics preference is independent of sign-in. The app applies it to Firebase on startup and filters both native and bridged events in one analytics repository.
 
 HTTP 오류 코드 U0017은 계정 이용 제한을 뜻한다. 선택 필드 `data.suspendedUntil`을 읽을 수 없으면 종료 시각 없이 전달한다.
+
+### 명시적 로그아웃 상태
+
+SessionRepository.explicitlySignedOut은 프로세스 시작 시 false이며 사용자 로그아웃 또는 탈퇴로 로컬 세션을 정리하면 true가 된다. 새 세션 저장 시 false로 돌아간다. 자동 만료는 이 값을 변경하지 않는다.
+
+## SNS login
+
+`POST api/auth/sns-login` sends `snsProvider` and `accessToken`. The latter carries the Kakao access token or Google ID token. The public client omits the stored Bearer token and never triggers session refresh.
+
+As on iOS, a successful HTTP response requires `success=true` and non-null `data` without requiring a particular success code. Only `isNewUser=true` enters signup. This requires a nonblank `tempToken` held in memory. Other responses require both nonblank session tokens. The repository normalizes placeholder profile images and saves the encrypted session before returning `SignedIn`.

@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
  * keeps encrypted persistence and request-header synchronization inside `core:data`.
  */
 interface SessionRepository {
+    /** True after explicit logout or withdrawal until a new session starts. */
+    val explicitlySignedOut: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
     val isClearingSession: kotlinx.coroutines.flow.StateFlow<Boolean>
     val revision: Flow<Long>
     suspend fun refreshAccessToken(expiredAccessToken: String?): AppResult<String>
@@ -23,6 +25,8 @@ interface SessionRepository {
     val nickname: Flow<String?>
     val profileImageUrl: Flow<String?>
 
+    suspend fun rememberGuestBrowse()
+    suspend fun isGuestBrowseRemembered(): Boolean
     suspend fun isLoggedIn(): Boolean
     suspend fun updateSession(update: SessionUpdate)
     suspend fun updateCachedProfile(nickname: String?, profileImageUrl: String?)

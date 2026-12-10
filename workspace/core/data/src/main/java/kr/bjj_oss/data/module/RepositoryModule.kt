@@ -50,8 +50,9 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideSnsLoginRepository(
-        loginService: LoginService
-    ): SnsLoginRepository = LoginUserRepositoryImpl(loginService)
+        loginService: LoginService,
+        session: SessionRepository,
+    ): SnsLoginRepository = LoginUserRepositoryImpl(loginService, session)
 
     @Provides
     @Singleton
