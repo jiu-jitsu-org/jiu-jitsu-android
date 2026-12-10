@@ -112,11 +112,11 @@ MainTabHost는 홈과 대회 탭의 WebView를 분리하고 탭 전환 시 열�
 
 ## Settings
 
-MY opens a native settings detail. Guests can read notices and policies, contact support, manage device-local analytics, check the installed version and open the login modal. Signed-in accounts also have notification preferences, blocked users, logout and withdrawal. The current provider appears when saved with the session.
+MY opens a native settings detail. Guests can read notices and policies, contact support, manage device-local analytics, check the installed version and open the login modal. When the server reports a newer version, the whole version row opens the Play Store and shows a small update label instead of a chevron. Signed-in accounts also have notification preferences, blocked users, logout and withdrawal. The current provider appears when saved with the session. While logout or withdrawal is running, a dim with a progress indicator blocks the screen and Back until it finishes or fails.
 
 Public documents have a separate WebView with retry and close. Blocked users use the authenticated community subview. Notification edits load from the server, debounce for 300 ms and finish after leaving the screen. OS delivery permission is independent. A confirmed competition alert opt-in can prompt for device notifications. Analytics preferences are restored at startup and gate both native and bridged events.
 
-Android supports withdrawal with a bodyless DELETE for its supported login providers. Apple reauthentication is unavailable in the Android login implementation. An identified Apple account receives an explanation and no DELETE is sent.
+Android supports withdrawal with a bodyless DELETE for its supported login providers. Apple reauthentication is unavailable in the Android login implementation. An identified Apple account receives an explanation and no DELETE is sent. After a completed withdrawal the login screen no longer marks the withdrawn provider as the recent login; logout keeps that hint.
 
 See the settings acceptance scenarios (`settings/README.md`, external handoff) and API contract (`settings/API.md`, external handoff). Runtime and visual acceptance on device are pending.
 

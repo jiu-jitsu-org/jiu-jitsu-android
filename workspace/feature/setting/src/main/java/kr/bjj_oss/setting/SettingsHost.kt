@@ -97,7 +97,8 @@ fun SettingsHost(
         content(allowed) { enable(false) }
         toast?.let { SettingsToast(it, padding, onDismiss = { toast = null }) }
     }
-    if (state.isWithdrawing) Dialog(onDismissRequest = {},
+    // 로그아웃도 서버 · 기기 알림 토큰 정리가 끝날 때까지 걸릴 수 있어 탈퇴와 같은 덮개로 조작과 뒤로가기를 막는다.
+    if (state.isWithdrawing || state.isLoggingOut) Dialog(onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false,
             usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         SettingsDim()
