@@ -85,6 +85,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableLongStateOf
 import kr.bjj_oss.ui.navigation.AppNavHost
+import kr.bjj_oss.ui.update.AppUpdateViewModel
+import kr.bjj_oss.ui.update.RequiredUpdateDialog
+import kr.bjj_oss.ui.update.openAppStore
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.bjj_oss.ui.routes.HomeGraph
 import kr.bjj_oss.ui.routes.LoginGraph
 import kr.bjj_oss.ui.routes.SplashScreen
@@ -177,6 +183,7 @@ class MainActivity : ComponentActivity() {
 fun AppRoot(
     pushNavigation: PushNavigationViewModel = hiltViewModel(),
     navigationAnalytics: NavigationAnalyticsViewModel = hiltViewModel(),
+    appUpdate: AppUpdateViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
     val fold by rememberWindowFold(LocalContext.current.findActivity() as? ComponentActivity)
@@ -213,10 +220,22 @@ fun AppRoot(
     var profileObscured by remember { mutableStateOf(false) }
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
-    val pendingPush by pushNavigation.pending.collectAsState()
+    val receivedPush by pushNavigation.pending.collectAsState()
+    val updateRequiredFrom by appUpdate.requiredFrom.collectAsStateWithLifecycle()
+    // 꼭 필요한 업데이트 안내 중엔 푸시를 홈 · 목적지에 넘기지 않고 남겨 둔다(안내 밑에서 상세가 열려 소비되지 않게).
+    val pendingPush = receivedPush.takeIf { updateRequiredFrom == null }
     val homeReady = destination?.hierarchy?.any { it.hasRoute(HomeGraph::class) } == true
     // 네이티브 설정 상세/프로필 편집 등 HomeGraph 밖에서도 클릭은 처리한다.
     // 부트스트랩과 진행 중인 로그인·가입만 완료를 기다려 사용자 입력을 보존한다.
+    // 켜 둔 앱이 다시 보일 때 꼭 필요한 업데이트만 다시 확인한다. 스플래시는 직접 확인하므로 건너뛴다(iOS와 같음).
+    // 첫 구성에서는 목적지가 아직 null이라, 목적지가 정해지는 순간에 한 번 더 본다 — 프로세스 복원으로 홈이
+    // 바로 열린 경우다. 스플래시에서 홈으로 넘어갈 때는 키가 그대로라 돌지 않는다.
+    val outsideSplash = destination != null && !destination.hasRoute(SplashScreen::class)
+    val currentOutsideSplash by rememberUpdatedState(outsideSplash)
+    LifecycleStartEffect(appUpdate, destination != null) {
+        if (currentOutsideSplash) appUpdate.recheckOnResume()
+        onStopOrDispose { }
+    }
     val canRoutePush = destination != null &&
         destination.hasRoute(SplashScreen::class) != true &&
         destination.hierarchy.none { it.hasRoute(LoginGraph::class) } &&
@@ -465,6 +484,7 @@ fun AppRoot(
                             modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
                             padding = innerPadding,
                             onStartupAuthenticated = startGreeting,
+                            onUpdateRequired = appUpdate::requiredOnLaunch,
                             onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
                             pendingPush = pendingPush, onPushConsumed = pushNavigation::consume,
                         )
@@ -515,6 +535,14 @@ fun AppRoot(
             }
         }
     }
+    // 꼭 필요한 업데이트(#19). 스플래시 · 쓰던 화면 위에 띄우고 닫을 수 없다. 뒤로 가기는 앱을 닫는다.
+    if (updateRequiredFrom != null) RequiredUpdateDialog(
+        onUpdate = {
+            appUpdate.updateTapped()
+            context.openAppStore()
+        },
+        onBack = { context.findActivity()?.finish() },
+    )
 }
 
 // 1) 화면별 E2E 정책
@@ -570,7 +598,7 @@ private fun EdgeToEdgeChrome(
     }
 }
 
-private fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

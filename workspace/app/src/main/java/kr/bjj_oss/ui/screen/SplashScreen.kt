@@ -1,88 +1,68 @@
 package kr.bjj_oss.ui.screen
 
+import kr.bjj_oss.findActivity
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.launch
-import kr.bjj_oss.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.bjj_oss.ui.SplashDialog
+import kr.bjj_oss.ui.SplashEffect
 import kr.bjj_oss.ui.SplashViewModel
-import kr.bjj_oss.ui.state.UiState
 import kr.bjj_oss.ui.belt.BeltSplash
+import kr.bjj_oss.ui.update.ConnectionFailedDialog
+import kr.bjj_oss.ui.update.RecommendedUpdateDialog
+import kr.bjj_oss.ui.update.openAppStore
 
 @Composable
 fun SplashScreen(
+    hasPendingPush: Boolean,
     onUnauthenticated: (guestRemembered: Boolean) -> Unit,
     enterHomeScreen: () -> Unit,
+    onUpdateRequired: () -> Unit,
 ) {
     val viewModel = hiltViewModel<SplashViewModel>()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val unauthenticated by rememberUpdatedState(onUnauthenticated)
+    val enterHome by rememberUpdatedState(enterHomeScreen)
+    val updateRequired by rememberUpdatedState(onUpdateRequired)
 
-    LaunchedEffect(Unit) {
-        // 재생성 시 ViewModel에 남은 부트스트랩 결과를 재사용한다. 이전 컴포지션과 함께
-        // 취소된 요청은 Loading일 수 있으므로 Idle과 함께 재시작 대상으로 둔다.
-        if (viewModel.splashUiState is UiState.Idle || viewModel.splashUiState is UiState.Loading) {
-            viewModel.startFirstLogic()
-        }
+    LaunchedEffect(hasPendingPush) {
+        if (hasPendingPush) viewModel.notePendingPush()
     }
-
-    LaunchedEffect(viewModel.splashUiState) {
-        val uiState = viewModel.splashUiState
-        when (uiState) {
-            is UiState.Success -> {
-                val (bootStrapInfo, autoLogin) = uiState.result
-
-                bootStrapInfo?.let { info ->
-                    info.appVersionInfo?.let { appVersion ->
-                        // TODO Check AppVersion
-                    }
-
-                    if (autoLogin) {
-                        // 인증이 이미 끝났다면 그 결과를 아래 전환 효과에서 처리한다.
-                        if (viewModel.autoLoginState is UiState.Idle || viewModel.autoLoginState is UiState.Loading) {
-                            viewModel.tryAutoLogin()
-                        }
-                    } else {
-                        onUnauthenticated(viewModel.isGuestBrowseRemembered())
-                    }
-                }
+    LaunchedEffect(viewModel) {
+        viewModel.start()
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                SplashEffect.EnterHome -> enterHome()
+                is SplashEffect.Unauthenticated -> unauthenticated(effect.guestRemembered)
+                SplashEffect.UpdateRequired -> updateRequired()
             }
-
-            is UiState.Loading -> Unit
-            else -> {}
         }
     }
 
-    val authentication = viewModel.autoLoginState
-    LaunchedEffect(authentication) {
-        if (authentication is UiState.Success) {
-            if (authentication.result) enterHomeScreen() else onUnauthenticated(false)
-        }
-    }
-
-    // 일시적인 통신 실패는 로그인 화면으로 보내지 않고 같은 세션에서 다시 시도한다.
-    val scope = rememberCoroutineScope()
-    val failure = (viewModel.splashUiState as? UiState.Error) ?: (authentication as? UiState.Error)
-    if (failure != null) {
-        AlertDialog(
-            onDismissRequest = {},
-            text = { Text(failure.message) },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        if (viewModel.splashUiState is UiState.Error) viewModel.startFirstLogic()
-                        else viewModel.tryAutoLogin()
-                    }
-                }) { Text(stringResource(R.string.splash_retry)) }
-            },
-        )
-    }
-
-    // 부트스트랩과 자동 인증을 기다리는 동안에는 로그인 인트로와 같은 시작 구도를 유지한다.
+    // 확인을 기다리는 동안과 안내를 띄운 동안에도 로그인 인트로와 같은 시작 구도를 유지한다.
     BeltSplash(Modifier.fillMaxSize())
+
+    // 뒤로 가기는 안내를 남긴 채 앱을 백그라운드로 보낸다(Android 12+ 첫 화면 뒤로 가기와 같게).
+    val toBackground = { context.findActivity()?.moveTaskToBack(true); Unit }
+    when (val dialog = state.dialog) {
+        // 저장된 로그인은 있는데 서버에 닿지 못함. 로그인 화면으로 보내면 로그아웃된 줄 알고
+        // 다른 소셜로 새 계정을 만들 수 있어, 로그인을 지킨 채 다시 시도하게 한다(iOS #367).
+        SplashDialog.ConnectionFailed -> ConnectionFailedDialog(onRetry = viewModel::retry, onBack = toBackground)
+        is SplashDialog.RecommendedUpdate -> RecommendedUpdateDialog(
+            onUpdate = {
+                context.openAppStore()
+                viewModel.recommendedUpdateTapped()
+            },
+            onLater = viewModel::recommendedLaterTapped,
+            onBack = toBackground,
+        )
+        null -> Unit
+    }
 }

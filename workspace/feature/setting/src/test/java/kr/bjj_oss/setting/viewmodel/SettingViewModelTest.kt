@@ -113,6 +113,8 @@ class SettingViewModelTest {
         object : BootStrapRepository {
             override val cachedInfo: BootStrapInfo? = null
             override suspend fun getBootStrapInfo(): AppResult<BootStrapInfo> = error("Unused")
+            override suspend fun dismissedRecommendedVersion(): String? = null
+            override suspend fun dismissRecommendedVersion(version: String) = Unit
         },
         object : AnalyticsRepository {
             override fun setAccount(analyticsId: String?, accountType: String?, method: String?) = Unit

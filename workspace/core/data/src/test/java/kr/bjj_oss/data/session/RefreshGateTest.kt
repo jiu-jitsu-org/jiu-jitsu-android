@@ -88,7 +88,7 @@ class RefreshGateTest {
         assertEquals(2, calls.get())
     }
     @Test fun onlyDefinitiveRefreshFailuresEndTheSession() {
-        for (code in listOf("A0002", "A0003", "A0009", "U0002")) {
+        for (code in listOf("A0002", "A0003", "A0009", "U0002", "U0018")) {
             assertTrue(refreshFailure(403, code).sessionExpired)
         }
         for (status in listOf(401, 403, 429, 503)) {
