@@ -185,6 +185,7 @@ fun WebContentRoute(
             openCompetition = { openCompetition(it) },
             openProfile = { request, fromScreen -> openProfile(request, fromScreen) },
             closeInitialSubview = onCloseInitialSubview,
+            closeStackOnHomeFeed = competitionRoot,
             notificationPermission = { trigger, reply -> notificationPermission(trigger, reply) },
             contentCreated = { kind, eligible -> contentCreated(kind, eligible) },
             chooseFile = { request ->
