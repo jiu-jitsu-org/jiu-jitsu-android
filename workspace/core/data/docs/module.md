@@ -152,3 +152,5 @@ by missing local configuration without revealing its values.
 복호화할 수 없는 세션은 최근 로그인까지 초기화한다. 푸시 저장소는 읽을 수 없는 토큰만 제거한다.
 
 `RecentErrorRepository`는 프로세스 메모리에 마지막 인증 실패 코드와 발생 시각을 보관한다. 코드 없는 실패는 이전 기록을 유지한다.
+
+웹 세션 쿠키 발급과 선행 토큰 갱신은 DNS 조회 실패와 시간 초과를 구분해 반환한다.

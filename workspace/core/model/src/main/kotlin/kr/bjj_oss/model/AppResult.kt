@@ -34,6 +34,7 @@ data class AppError(
     // 응답을 기다리다 시간이 지나 끊긴 실패(소켓 · 호출 시간 초과, HTTP 408). 세션 복원 기록의 timeout.
     // 판단은 core:data가 한다 — 위 계층은 HTTP 코드를 따로 해석하지 않는다.
     val timedOut: Boolean = false,
+    val hostLookupFailed: Boolean = false,
 )
 
 data class AccountSuspension(val until: java.time.Instant?)

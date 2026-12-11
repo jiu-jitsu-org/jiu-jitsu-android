@@ -1,5 +1,6 @@
 package kr.bjj_oss.webview
 
+import android.net.ConnectivityManager
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -42,7 +43,8 @@ class WebViewPage(
 ) {
     val document = WebDocument(UUID.randomUUID().toString())
     var loading by mutableStateOf(true); private set
-    var failed by mutableStateOf(false); private set
+    var failure by mutableStateOf<WebLoadFailure?>(null); private set
+    val failed get() = failure != null
     var backGuard by mutableStateOf(false); private set
     var canGoBack by mutableStateOf(false); private set
     var currentUrl by mutableStateOf(initialUrl); private set
@@ -222,7 +224,7 @@ class WebViewPage(
                 }
                 currentUrl = requireNotNull(url)
                 loading = true
-                failed = false
+                failure = null
                 val generation = document.generation
                 handler.postDelayed({
                     val waiting = if (bridgeEnabled) !document.ready else loading
@@ -265,8 +267,13 @@ class WebViewPage(
                 if (policy.isTrustedDocument(url)) currentUrl = requireNotNull(url)
             }
             override fun onReceivedError(v: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame && relevantError(request.url.toString())) fail(if (error.errorCode == WebViewClient.ERROR_TIMEOUT) "timeout" else "fail",
-                    if (error.errorCode == WebViewClient.ERROR_TIMEOUT) "TIMEOUT" else error.errorCode.toString())
+                if (!request.isForMainFrame || !relevantError(request.url.toString())) return
+                val code = error.errorCode
+                val timeout = code == WebViewClient.ERROR_TIMEOUT
+                val kind = classifyWebError(code) {
+                    context.getSystemService(ConnectivityManager::class.java)?.hasInternetNetwork() == false
+                }
+                fail(if (timeout) "timeout" else "fail", if (timeout) "TIMEOUT" else code.toString(), kind)
             }
             override fun onReceivedHttpError(v: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                 if (request.isForMainFrame && relevantError(request.url.toString())) fail(code = "HTTP_${response.statusCode}")
@@ -283,7 +290,7 @@ class WebViewPage(
                 rendererGone = true
                 (v.parent as? ViewGroup)?.removeView(v)
                 v.destroy()
-                failed = true
+                failure = WebLoadFailure.Other
                 loading = false
                 return true
             }
@@ -485,13 +492,13 @@ class WebViewPage(
         pendingBack = false
     }
 
-    private fun fail(result: String = "fail", code: String? = null) {
+    private fun fail(result: String = "fail", code: String? = null, kind: WebLoadFailure = WebLoadFailure.Other) {
         if (disposed || failed) return
         failureCode = code
         finishMeasurement(result)
         finishPull(false)
         endDocument()
-        failed = true
+        failure = kind
         loading = false
     }
 

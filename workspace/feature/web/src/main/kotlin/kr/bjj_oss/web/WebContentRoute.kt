@@ -1,5 +1,6 @@
 package kr.bjj_oss.web
 
+import android.net.ConnectivityManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -211,6 +212,24 @@ fun WebContentRoute(
         if (!collectionEnabled) host.clearAnalytics()
     }
     val topPage = host.top
+    val retryEntry = host.entries.lastOrNull()
+    val retryPreparation = host.preparationFailure == WebLoadFailure.Connection && !host.preparationAutoRetried
+    val retryDocument = !host.preparing && !host.preparationFailed &&
+        retryEntry?.page?.failure == WebLoadFailure.Connection && !retryEntry.autoRetried
+    if (active && !screenObscured && !host.loginVisible && (retryPreparation || retryDocument)) {
+        LaunchedEffect(host, retryEntry, retryPreparation, lifecycleOwner) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                val network = context.getSystemService(ConnectivityManager::class.java) ?: return@repeatOnLifecycle
+                network.awaitStableConnection()
+                if (retryPreparation && host.preparationFailure == WebLoadFailure.Connection && !host.preparationAutoRetried) {
+                    host.prepare(automatic = true)
+                } else if (retryDocument && retryEntry != null && host.top === retryEntry.page &&
+                    retryEntry.page.failure == WebLoadFailure.Connection && !retryEntry.autoRetried) {
+                    host.retry(retryEntry.page, automatic = true)
+                }
+            }
+        }
+    }
     val screen = topPage?.let { host.screens[it] }
     val visible = collectionEnabled && active && !screenObscured && pushRequest == null && !host.loginVisible && host.surface == null && host.fileRequest == null
     var previousSelection by remember(host) { mutableStateOf(selectedTab) }
@@ -439,7 +458,7 @@ fun WebContentRoute(
                                     }
                                     if (visible && entry.page.loading && !entry.page.loadingFromPull && !bandVisible) WebLoading()
                                     if (visible && entry.page.failed && !bandVisible) {
-                                        WebFailure(stringResource(R.string.web_load_failed), { host.retry(entry.page) })
+                                        WebFailure(failureMessage(entry.page.failure), { host.retry(entry.page) })
                                     }
                                 }
                             }
@@ -448,8 +467,8 @@ fun WebContentRoute(
                 }
                 if (host.preparing) WebLoading()
                 if (host.preparationFailed) WebFailure(
-                    stringResource(R.string.web_load_failed),
-                    host::prepare
+                    failureMessage(host.preparationFailure),
+                    { host.prepare() }
                 )
             }
         }
@@ -473,6 +492,11 @@ private fun WebLoading() {
         }
     }
 }
+
+@Composable
+private fun failureMessage(kind: WebLoadFailure?) = stringResource(
+    if (kind == WebLoadFailure.Connection) R.string.web_connection_error else R.string.web_document_error
+)
 
 @Composable
 private fun WebFailure(message: String, retry: () -> Unit, modifier: Modifier = Modifier) {

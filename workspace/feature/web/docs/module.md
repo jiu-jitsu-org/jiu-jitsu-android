@@ -35,3 +35,5 @@ WebView 이미지 입력과 `PICK_PHOTOS`는 AndroidX Photo Picker로 사진을 
 ## 로그인 세션 복원
 
 웹 갱신 위임 시 AppError.sessionExpired가 참일 때만 AUTH_SESSION_EXPIRED를 보낸다. 일시 실패는 다음 요청에서 다시 갱신할 수 있다.
+
+홈·대회·상세의 문서 또는 세션 준비가 연결 문제로 실패하면 “연결이 불안정해요”를 표시한다. 선택된 최상단 화면이 RESUMED 상태에서 인터넷 연결을 1초 유지하면 한 번 재시도한다. 다른 실패는 “잠시 문제가 생겼어요”와 수동 재시도를 제공한다.

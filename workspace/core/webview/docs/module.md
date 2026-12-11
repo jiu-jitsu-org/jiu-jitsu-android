@@ -20,3 +20,5 @@
 - [공통 WebView 도입: 분석과 작업 계획](workstreams/shared-webview.md)
 
 웹 브리지의 `CONTENT_CREATED.kind`는 `POST`, `COMMENT`, `VOTE`를 지원한다.
+
+WebViewPage.failure는 메인 문서의 DNS 조회 실패와 오프라인 실패를 Connection으로 구분한다. 시간 초과, HTTP, SSL, READY 실패 및 렌더러 종료는 Other다.

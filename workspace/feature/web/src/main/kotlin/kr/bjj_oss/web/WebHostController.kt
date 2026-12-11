@@ -1,5 +1,6 @@
 package kr.bjj_oss.web
 
+import android.net.ConnectivityManager
 import android.content.Context
 import android.net.Uri
 import android.view.inputmethod.InputMethodManager
@@ -7,6 +8,7 @@ import kr.bjj_oss.model.ProfileChange
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.compose.runtime.*
+import kr.bjj_oss.model.AppErrorKind
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.webview.*
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +40,9 @@ internal val LOGIN_REASONS = setOf(
     "info_report", "record", "report", "block", "my_tab", "profile", "session_expired",
 )
 internal class FileRequest(val target: ReplyTarget, val callback: ValueCallback<Array<Uri>>, val multiple: Boolean, val limit: Int = if (multiple) 3 else 1)
-internal class WebEntry(val page: WebViewPage, val presentation: String)
+internal class WebEntry(val page: WebViewPage, val presentation: String) {
+    var autoRetried = false
+}
 
 /** Composition-owned orchestration; the data layer owns tokens and HTTP. */
 internal class WebHostController(
@@ -68,7 +72,9 @@ internal class WebHostController(
     val top get() = entries.lastOrNull()?.page
     var rootPath by mutableStateOf(rootUrl.removePrefix(policy.origin)); private set
     var preparing by mutableStateOf(true); private set
-    var preparationFailed by mutableStateOf(false); private set
+    var preparationFailure by mutableStateOf<WebLoadFailure?>(null); private set
+    val preparationFailed get() = preparationFailure != null
+    var preparationAutoRetried = false; private set
     var surface by mutableStateOf<WebSurface?>(null); private set
     var loginVisible by mutableStateOf(false); private set
     var fileRequest by mutableStateOf<FileRequest?>(null); private set
@@ -87,11 +93,12 @@ internal class WebHostController(
     // 본문 보존은 비활성 문서에 화면 전환 권한을 주는 뜻이 아니다. Route가 표시 상태를 전달한다.
     var active: Boolean = true
 
-    fun prepare() {
+    fun prepare(automatic: Boolean = false) {
+        preparationAutoRetried = automatic
+        preparing = true
+        preparationFailure = null
         preparation?.cancel()
         preparation = scope.launch {
-            preparing = true
-            preparationFailed = false
             val revision = model.revision()
             val result = model.prepare()
             if (disposed || model.revision() != revision) return@launch
@@ -105,7 +112,12 @@ internal class WebHostController(
                         if (initialUrl != rootUrl) open(initialUrl)
                     }
                 }
-                is AppResult.Failure -> preparationFailed = true
+                is AppResult.Failure -> {
+                    val error = result.error
+                    val connection = error.kind == AppErrorKind.NETWORK && !error.timedOut &&
+                        (error.hostLookupFailed || context.getSystemService(ConnectivityManager::class.java)?.hasInternetNetwork() == false)
+                    preparationFailure = if (connection) WebLoadFailure.Connection else WebLoadFailure.Other
+                }
             }
         }
     }
@@ -133,7 +145,7 @@ internal class WebHostController(
         prepare()
     }
 
-    fun retry(page: WebViewPage) {
+    fun retry(page: WebViewPage, automatic: Boolean = false) {
         val index = entries.indexOfFirst { it.page == page }
         if (index < 0) return
         val url = page.currentUrl
@@ -142,7 +154,7 @@ internal class WebHostController(
         val initializeOnFinished = page.initializeBridgeOnPageFinished
         entries.removeAt(index)
         page.destroy()
-        entries.add(index, createEntry(url, style, initializeOnFinished, detail = index > 0))
+        entries.add(index, createEntry(url, style, initializeOnFinished, detail = index > 0).also { it.autoRetried = automatic })
     }
 
     private fun createEntry(url: String, style: String, initializeOnFinished: Boolean = false, detail: Boolean = entries.isNotEmpty()): WebEntry = WebEntry(
@@ -311,11 +323,14 @@ internal class WebHostController(
                 else -> Unit
             }
             WebMessage.PageReady -> Unit
-            WebMessage.Ready -> if (target.key !in refreshing && target.key !in lastTokens) {
-                scope.launch {
-                    val epoch = model.revision()
-                    val result = model.validToken()
-                    if (model.revision() == epoch && target.alive() && result is AppResult.Success) sendAuth(target, result.data)
+            WebMessage.Ready -> {
+                entries.firstOrNull { it.page === page }?.autoRetried = false
+                if (target.key !in refreshing && target.key !in lastTokens) {
+                    scope.launch {
+                        val epoch = model.revision()
+                        val result = model.validToken()
+                        if (model.revision() == epoch && target.alive() && result is AppResult.Success) sendAuth(target, result.data)
+                    }
                 }
             }
             is WebMessage.Login -> {

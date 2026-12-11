@@ -1,5 +1,6 @@
 package kr.bjj_oss.data.repository.impl
 
+import kr.bjj_oss.data.session.webSessionError
 import kr.bjj_oss.data.session.jwtExpirySeconds
 import android.webkit.CookieManager
 import kr.bjj_oss.data.BuildConfig
@@ -66,8 +67,9 @@ internal class WebSessionRepositoryImpl @Inject constructor(
                 val request = Request.Builder().url(url.newBuilder().encodedPath("/api/auth/session").build())
                     .post(adapter.toJson(mapOf("accessToken" to access)).toRequestBody("application/json".toMediaType())).build()
                 client.newCall(request).execute().use { response ->
+                    require(response.code == 200)
                     val body = response.body?.string()?.let(adapter::fromJson)
-                    require(response.code == 200 && body?.get("success") == true &&
+                    require(body?.get("success") == true &&
                         (body["data"] as? Map<*, *>)?.get("authenticated") == true)
                     response.headers("Set-Cookie").also { headers ->
                         require(headers.isNotEmpty())
@@ -98,8 +100,8 @@ internal class WebSessionRepositoryImpl @Inject constructor(
             throw cancelled
         } catch (_: com.squareup.moshi.JsonDataException) {
             AppResult.Failure(AppError(AppErrorKind.SERIALIZATION))
-        } catch (_: IOException) {
-            AppResult.Failure(AppError(AppErrorKind.NETWORK, retryable = true))
+        } catch (e: IOException) {
+            AppResult.Failure(e.webSessionError())
         } catch (_: IllegalArgumentException) {
             failure()
         } catch (_: IllegalStateException) {

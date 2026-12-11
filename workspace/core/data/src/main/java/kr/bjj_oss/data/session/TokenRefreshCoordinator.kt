@@ -22,7 +22,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
-import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -83,7 +82,7 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
                 } else AppResult.Success(requireNotNull(data?.accessToken) to requireNotNull(data?.refreshToken))
             }
         } catch (e: IOException) {
-            AppResult.Failure(AppError(AppErrorKind.NETWORK, retryable = true, timedOut = e is InterruptedIOException))
+            AppResult.Failure(e.webSessionError())
         }
     }
 }
