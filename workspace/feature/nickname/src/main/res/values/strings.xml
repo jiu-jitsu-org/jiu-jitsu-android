@@ -4,6 +4,7 @@
     <string name="nickname_title_default">어떻게 불러 드리면 될까요?</string>
     <string name="nickname_title_validate_error">한글/영문/숫자,\n2~12자로 작성해 주세요</string>
     <string name="nickname_title_duplicate_error">이미 사용 중인 닉네임이에요</string>
+    <string name="nickname_title_forbidden_error">사용할 수 없는 단어가\n들어 있어요</string>
     <string name="nickname_title_duplicate_success">사용할 수 있는 닉네임이에요</string>
 
     <string name="nickname_edit">닉네임 수정</string>

@@ -12,7 +12,6 @@ import kr.bjj_oss.model.AppErrorKind
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.SessionUpdate
 import kr.bjj_oss.nickname.model.NickNameState
-import kr.bjj_oss.ui.state.toUiError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,17 +119,16 @@ class NickNameViewModel @Inject constructor(
 
                     is AppResult.Failure -> {
                         val error = result.error
-                        val duplicate = error.httpCode == 409 || error.message?.contains("중복") == true ||
-                            error.message?.contains("이미 사용") == true
-                        val rejected = !(uncertainNickname == inputNickName && (duplicate || error.httpCode == 500)) &&
-                            error.serverCode != "A0003" && (duplicate || error.httpCode == 400)
-                        if (rejected) analytics.recordNicknameRejected(error.serverCode) else analytics.recordErrorShown(error)
+                        val rejection = nicknameRejection(error.serverCode)
+                        // 응답을 못 받은 가입을 다시 보낸 경우 R0003은 내 가입이 이미 끝났다는 뜻일 수 있다.
+                        val possiblyComplete = uncertainNickname == inputNickName &&
+                            (rejection == NicknameRejection.Duplicate || error.httpCode == 500)
+                        if (rejection != null && !possiblyComplete) analytics.recordNicknameRejected(error.serverCode)
+                        else analytics.recordErrorShown(error)
                         when {
                             error.serverCode == "A0003" -> restart(R.string.signup_expired)
-                            uncertainNickname == inputNickName && (duplicate || error.httpCode == 500) ->
-                                restart(R.string.signup_possibly_complete)
-                            duplicate -> mutableValidateNickNameState.value = NickNameState.DuplicateError
-                            error.httpCode == 400 -> mutableValidateNickNameState.value = NickNameState.ValidationError
+                            possiblyComplete -> restart(R.string.signup_possibly_complete)
+                            rejection != null -> mutableValidateNickNameState.value = rejection.toState()
                             else -> {
                                 if (error.kind in setOf(AppErrorKind.NETWORK, AppErrorKind.SERIALIZATION) ||
                                     error.httpCode in 502..504) uncertainNickname = inputNickName
@@ -165,14 +163,14 @@ class NickNameViewModel @Inject constructor(
 
                 is AppResult.Failure -> {
                     if (generation != checkGeneration) return@launch
-                    val error = result.error.toUiError()
-                    if (error.serverCode != "A0003" && error.code == 400) analytics.recordNicknameRejected(result.error.serverCode)
-                    else analytics.recordErrorShown(result.error)
-                    if (error.serverCode == "A0003") restart(R.string.signup_expired)
-                    else if (error.code == 400) {
-                        mutableValidateNickNameState.value = NickNameState.DuplicateError
-                    } else {
-                        mutableErrorUiState.value = true
+                    val error = result.error
+                    val rejection = nicknameRejection(error.serverCode)
+                    if (rejection != null) analytics.recordNicknameRejected(error.serverCode)
+                    else analytics.recordErrorShown(error)
+                    when {
+                        error.serverCode == "A0003" -> restart(R.string.signup_expired)
+                        rejection != null -> mutableValidateNickNameState.value = rejection.toState()
+                        else -> mutableErrorUiState.value = true
                     }
                 }
             }
@@ -189,6 +187,12 @@ class NickNameViewModel @Inject constructor(
         mutableLoadingUiState.value = true
         mutableErrorUiState.value = false
     }
+}
+
+private fun NicknameRejection.toState(): NickNameState = when (this) {
+    NicknameRejection.Duplicate -> NickNameState.DuplicateError
+    NicknameRejection.Invalid -> NickNameState.ValidationError
+    NicknameRejection.Forbidden -> NickNameState.ForbiddenError
 }
 
 /** 닉네임 입력칸 아래 안내(형식 · 금칙어 · 중복)가 뜸 — 입력 검사 실패(iOS logNicknameRejected). [code]: 서버가 거절한 코드. */

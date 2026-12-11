@@ -76,4 +76,10 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 - [EditNicknameViewModel](../src/main/java/kr/bjj_oss/nickname/EditNicknameViewModel.kt)
 - [NickNameViewModel](../src/main/java/kr/bjj_oss/nickname/NickNameViewModel.kt)
 
+서버 거절 코드는 가입 · 수정이 같은 규칙([NicknameRejection](../src/main/java/kr/bjj_oss/nickname/NicknameRejection.kt))으로
+안내한다: `R0003` 이미 사용 중 · `R0004` 형식 · `C0016` 금칙어. 이 셋은 해당 문구를 띄우고 버튼을 막으며 입력 글자를
+회색으로 둔다(입력을 고치면 풀림). 수정 화면은 확인된 닉네임도 비워 다음 누름이 다시 확인부터 하게 한다. 그 밖의 코드 ·
+네트워크 · 5xx는 일시 오류다(수정: '잠시 문제가 생겼어요'를 그 자리에, 버튼 유지 / 가입: 토스트). '이미 사용 중' 판단에
+HTTP 상태나 서버 메시지 글자를 쓰지 않는다.
+
 MY 닉네임 편집에서 U0017을 받으면 기존 닉네임을 유지하고 화면을 닫은 뒤 계정 제한 토스트를 표시한다.

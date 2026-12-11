@@ -84,8 +84,6 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
                 }
             }
         }
-        val invalid = state.error == R.string.nickname_title_duplicate_error ||
-            state.error == R.string.nickname_title_validate_error
         val saving = state.busy && state.checked != null
         NicknameForm(
             editing = true,
@@ -93,7 +91,7 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
             onInput = model::input,
             feedback = state.error ?: if (state.checked == state.input)
                 R.string.nickname_title_duplicate_success else R.string.nickname_edit_prompt,
-            invalid = invalid,
+            invalid = state.rejected,
             saving = saving,
             onSubmit = model::submit,
             onBack = onBackClick,
@@ -156,9 +154,11 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
                 NickNameState.ValidationSuccess -> R.string.nickname_title_duplicate_success
                 NickNameState.ValidationError -> R.string.nickname_title_validate_error
                 NickNameState.DuplicateError -> R.string.nickname_title_duplicate_error
+                NickNameState.ForbiddenError -> R.string.nickname_title_forbidden_error
                 else -> R.string.nickname_title_default
             },
-            invalid = state is NickNameState.ValidationError || state is NickNameState.DuplicateError,
+            invalid = state is NickNameState.ValidationError || state is NickNameState.DuplicateError ||
+                state is NickNameState.ForbiddenError,
             saving = submitting,
             onSubmit = {
                 model.onAction(
