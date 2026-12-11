@@ -7,4 +7,8 @@ import kr.bjj_oss.model.BootStrapInfo
 interface BootStrapRepository {
     val cachedInfo: BootStrapInfo?
     suspend fun getBootStrapInfo(): AppResult<BootStrapInfo>
+
+    /** Latest version whose recommended-update prompt the user answered with "later". */
+    suspend fun dismissedRecommendedVersion(): String?
+    suspend fun dismissRecommendedVersion(version: String)
 }

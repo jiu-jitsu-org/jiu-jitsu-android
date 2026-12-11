@@ -57,8 +57,9 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideBootStrapRepository(
-        bootStrapService: BootStrapService
-    ): BootStrapRepository = BootStrapInfoRepository(bootStrapService)
+        bootStrapService: BootStrapService,
+        @ApplicationContext context: Context,
+    ): BootStrapRepository = BootStrapInfoRepository(bootStrapService, context)
 
     @Provides
     @Singleton

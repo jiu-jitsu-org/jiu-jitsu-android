@@ -12,6 +12,7 @@
 
 - [PushNavigationViewModel](../src/main/java/kr/bjj_oss/push/PushNavigationViewModel.kt)
 - [SplashViewModel](../src/main/java/kr/bjj_oss/ui/SplashViewModel.kt)
+- [AppUpdateViewModel](../src/main/java/kr/bjj_oss/ui/update/AppUpdateViewModel.kt)
 
 ## 관련 문서
 
@@ -23,11 +24,29 @@ Android 13 이상에서 홈 최초 진입 시 미요청 상태라면 알림 권�
 
 시작 로그인에서 직접 둘러보기를 선택하면 다음 실행부터 인증 인사 없이 게스트 홈을 연다. 푸시 진입과 웹 로그인 닫기는 선택을 변경하지 않는다. 로그인 성공 시 선택을 지우며 세션 만료 시에는 기억한 선택을 적용하지 않는다.
 
-앱 재시작 시 저장된 세션을 갱신하면 곧바로 홈으로 이동한다. 루트의 [StartupProfileViewModel](../src/main/java/kr/bjj_oss/ui/StartupProfileViewModel.kt)이 새 토큰으로 프로필을 조회하며, 계정이 바뀌면 늦게 도착한 결과를 캐시에 쓰지 않는다. 갱신이 일시적으로 실패하면 스플래시에서 재시도하고, 세션 만료가 확정되면 로그인 경로로 이동한다.
+앱 재시작 시 저장된 세션을 갱신하면 곧바로 홈으로 이동한다. 루트의 [StartupProfileViewModel](../src/main/java/kr/bjj_oss/ui/StartupProfileViewModel.kt)이 새 토큰으로 프로필을 조회하며, 계정이 바뀌면 늦게 도착한 결과를 캐시에 쓰지 않는다. 세션 만료가 확정되면(갱신 응답 `A0002` · `A0003` · `A0009` · `U0002`, 영구 정지 `U0018` 포함 — 차단 안내 화면은 아직 없음) 로그인 경로로 이동한다.
+
+### 시작 확인 순서 (iOS `SplashFeature`와 같음, #20)
+
+[SplashViewModel](../src/main/java/kr/bjj_oss/ui/SplashViewModel.kt)은 버전 확인과 저장된 세션 갱신을 동시에 시작하고, 둘 다 끝나면 [decideStartup](../src/main/java/kr/bjj_oss/ui/StartupDecision.kt)으로 한 번만 판단한다: 꼭 필요한 업데이트 → 연결 실패 → 권장 업데이트 → 진행.
+
+- 버전 확인은 최대 3초. 실패 · 초과(운영 서버에 ANDROID 값이 없어 400 `V0001`인 경우 포함)는 최신으로 보고 안내 없이 진행한다.
+- 세션 갱신은 최대 10초 기다린다. 갱신 토큰은 서버에서 1회용으로 바뀌므로 요청은 앱 수명 scope(`@ApplicationScope`)에서 끝까지 돌리고 기다림만 끊는다. 다시 시도는 아직 도는 요청에 합류한다.
+- 세션 만료가 아닌 실패(망 없음 · 5xx · 408 · 시간 초과)는 토큰을 지우지 않고 '서버에 연결하지 못했어요' 안내와 [다시 시도]를 띄운다. 다시 시도는 버전 확인과 갱신을 둘 다 다시 한다.
+- 안내가 떠 있는 동안 [NetworkMonitor](../src/main/java/kr/bjj_oss/system/NetworkMonitor.kt)(`registerDefaultNetworkCallback`, `ACCESS_NETWORK_STATE`)로 망을 보고, 끊김을 본 뒤 다시 연결되면 1초 뒤 한 번 다시 시도한다. 연결된 채 실패했으면 끊김 → 연결을 볼 때까지 기다린다. 안내가 닫히면 콜백을 해제한다.
+- 시작 안내는 바깥 터치로 닫히지 않는다. 연결 실패 · 권장 안내에서 뒤로 가기는 안내를 남긴 채 `moveTaskToBack(true)`로 백그라운드로 보낸다(Android 12 이상 첫 화면 뒤로 가기와 같게).
+
+## 앱 업데이트 안내 (#19)
+
+서버 `GET /api/bootstrap/info`의 `minVersion` · `nowVersion`을 `BuildConfig.VERSION_NAME`과 마디별 숫자로 비교한다(`:core:model` `AppVersionPolicy`, 설정의 업데이트 표시도 같은 규칙). `needForceUpdate`는 쓰지 않는다.
+
+- 꼭 필요(설치 < min): 앱 루트의 [AppUpdateViewModel](../src/main/java/kr/bjj_oss/ui/update/AppUpdateViewModel.kt)이 스플래시 · 쓰던 화면 위에 닫을 수 없는 안내를 띄운다. 뒤로 가기는 앱을 닫고, [업데이트]는 스토어(`SETTINGS_STORE_URL`)를 열고 안내를 남긴다. 안내 중엔 푸시 이동을 하지 않는다. 스플래시는 백 스택에서 빠지므로, 앱이 다시 보일 때(ON_START) 스플래시가 아니면 저장소의 6시간 캐시로 다시 확인한다. 프로세스 복원으로 홈이 바로 열리면 목적지가 정해질 때 새로 받는다. 스플래시에서 홈으로 넘어갈 때는 확인하지 않는다(iOS와 같음).
+- 권장(min ≤ 설치 < now): 스플래시가 한 번 안내한다. [나중에]는 그 버전을 저장해 같은 버전으로는 다시 묻지 않고, [업데이트]는 스토어를 열고 진행한다. 푸시로 연 실행은 건너뛴다.
+- 분석 `app_update_prompt`: `update_type`(force · optional) · `action`(view · update · later) · `from`(launch · resume), iOS와 같은 시점.
 
 ## 시작 화면
 
-MainActivity의 시작 창은 BeltSplash와 같은 파란색을 사용한다. Android 12 이상에서는 투명 벡터로 시스템의 기본 아이콘을 대체한다. 로고와 패턴은 Compose가 그리며, 연결 오류와 업데이트 안내를 표시할 수 있도록 시스템 시작 창을 연장하지 않는다. BrandBlue 변경 시 앱의 splash_background도 함께 갱신한다.
+MainActivity의 시작 창은 BeltSplash와 같은 파란색을 사용한다. Android 12 이상에서는 투명 벡터로 시스템의 기본 아이콘을 대체한다. 로고와 패턴은 Compose가 그리며, 연결 실패와 업데이트 안내를 표시할 수 있도록 시스템 시작 창을 연장하지 않는다. BrandBlue 변경 시 앱의 splash_background도 함께 갱신한다.
 
 ## 화면 방향
 

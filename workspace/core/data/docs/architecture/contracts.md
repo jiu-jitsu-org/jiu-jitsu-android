@@ -45,7 +45,7 @@ Authentication assignments above describe the Retrofit client currently provided
 - Authenticated requests add an `Authorization: Bearer <token>` header.
 - An empty credential is omitted rather than sent as `Authorization: Bearer `.
 - Authenticated requests including profile reads refresh once on HTTP 401 or HTTP 403 with A0003. A profile response alone never clears credentials.
-- Startup uses the same rotation gate as WebView and REST. Once sent, a rotation completes token storage even if its caller is cancelled. Missing refresh credentials or refresh error A0002/A0003/A0009/U0002 require reauthentication. Other failures, including an incomplete 2xx token pair, preserve credentials for manual retry.
+- Startup uses the same rotation gate as WebView and REST. Once sent, a rotation completes token storage even if its caller is cancelled. Missing refresh credentials or refresh error A0002/A0003/A0009/U0002/U0018 (permanent ban) require reauthentication. Other failures, including an incomplete 2xx token pair, preserve credentials for manual retry.
 - `TokenRefreshCoordinator` serializes REST/WebView refresh attempts, reuses a token refreshed by another request, and commits only to the same session revision. For startup or a delegated WebView refresh of the current token, a successfully committed rotation may be reused for less than 30 seconds when its session revision and stored access token still match and its JWT expiry is in the future. `TokenRefreshInterceptor` retries each original REST request at most once.
 - `SessionRepository` is the public session boundary used by app and feature ViewModels.
 - Starting or clearing a session also clears repository-owned user profile memory so one account's profile cannot flash for the next account.
@@ -69,6 +69,11 @@ Current local persistence uses Preferences DataStore plus Android Keystore AES/G
 The separate `profile_hints` DataStore keeps the non-sensitive `favoriteStyleCardsOpened`
 boolean across sessions. Opening a stacked deck sets it. It suppresses the introductory motion
 for every profile on the device. Each navigation entry keeps its own current deck position.
+
+The separate `app_update` DataStore keeps the string `dismissed_recommended`: the latest version
+whose recommended-update prompt was answered with "later" (`BootStrapRepository`). It survives
+logout and is included in backup. A read failure returns null (the prompt shows again) and a write
+failure is ignored for that launch.
 
 Canonical implementation:
 
@@ -161,7 +166,7 @@ The full lifetime, current Android differences, and pending server agreements ar
 
 ## MY settings
 
-- Settings shares the process-local six-hour bootstrap cache with splash. Public documents use the configured web origin. Support email and Play Store URL accept build overrides.
+- Settings shares the process-local six-hour bootstrap cache with splash and the app-root update re-check. `BootStrapRepository` also stores the recommended-update version the user answered with "later" in the `app_update` Preferences DataStore (device value, kept across logout and included in backup like `profile_hints`). Public documents use the configured web origin. Support email and Play Store URL accept build overrides.
 - Authenticated notice GET/POST require the four original booleans. Only an explicitly edited competition preference travels on POST. Its missing/null response value defaults to false. A serialized writer above the settings navigation entries keeps the draft scoped to its session revision.
 - Login saves provider and user ID with the encrypted session. Logout and session expiration retain the recent provider hint. Successful withdrawal (including U0004) clears it. A rejected or failed withdrawal keeps the session.
 - The device-local analytics preference is independent of sign-in. The app applies it to Firebase on startup and filters both native and bridged events in one analytics repository.
