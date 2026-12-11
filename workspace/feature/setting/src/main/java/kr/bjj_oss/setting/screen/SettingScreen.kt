@@ -30,14 +30,19 @@ internal fun SettingScreen(
             SettingItem(stringResource(R.string.settings_terms), R.drawable.settings_file_text, { onDocument(SettingDocument.Terms) })
             SettingItem(stringResource(R.string.settings_privacy), R.drawable.settings_shield_check, { onDocument(SettingDocument.Privacy) })
             SettingItem(stringResource(R.string.settings_marketing_consent), R.drawable.settings_mail_check, { onDocument(SettingDocument.Marketing) })
-            SettingItem(stringResource(R.string.settings_community_guidelines), R.drawable.settings_file_text, { onDocument(SettingDocument.CommunityGuidelines) })
+            SettingItem(stringResource(R.string.settings_community_guidelines), R.drawable.settings_documents, { onDocument(SettingDocument.CommunityGuidelines) })
             SettingItem(stringResource(R.string.settings_analytics), R.drawable.settings_chart_pie, onAnalytics)
         }
         if (onInquiry != null) SettingCard { SettingItem(stringResource(R.string.settings_inquiry), R.drawable.settings_headset, onInquiry) }
         SettingCard {
-            SettingItem(stringResource(R.string.settings_version), R.drawable.settings_version) {
+            // 새 버전이 있으면 줄 전체가 스토어로 간다. 화살표 대신 버전 옆 작은 표시만 두어 다른 줄과 무게를 맞춘다.
+            val update = state.updateAvailable
+            SettingItem(stringResource(R.string.settings_version), R.drawable.settings_version,
+                onClick = if (update) onUpdate else null, chevron = false,
+                description = if (update) stringResource(R.string.settings_version_update_description, versionName) else null,
+                clickLabel = if (update) stringResource(R.string.settings_version_update_action) else null) {
                 Text(versionName, style = labelStyle(12), color = colorResource(R.color.settings_secondary_text))
-                if (state.updateAvailable) SettingButton(R.string.settings_update, onUpdate)
+                if (update) SettingCapsule(R.string.settings_update)
             }
         }
         if (state.isLoggedIn != null) SettingCard {

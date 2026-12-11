@@ -75,6 +75,8 @@ fun LoginScreen(
     onSkip: () -> Unit = goHome,
     showBeltCrowd: Boolean = false,
     analyticsEntry: String = "web_modal",
+    // login_start의 reason(사전 "로그인 안내"). 모달을 띄운 이유를 알 때만.
+    analyticsReason: String? = null,
 ) {
     val context = LocalContext.current
     val viewModel = hiltViewModel<LoginViewModel>()
@@ -87,11 +89,12 @@ fun LoginScreen(
 
     val policy = serviceTermsType
     val section = if (policy == AgreementPolicyType.Service) "terms" else policy?.name?.lowercase()
+    val screenName = when { policy != null -> "policy"; open -> "signup_terms"; else -> "login" }
+    // 입구(from)는 로그인 화면에만 싣는다(iOS). 다시 보임(back) 판정은 LoginViewModel.recordScreen.
     kr.bjj_oss.ui.ScreenExposure(
-        when { policy != null -> "policy"; open -> "signup_terms"; else -> "login" },
-        section, if (policy == null) "native" else "webview",
-        analyticsEntry,
-    ) { viewModel.recordScreen(it) }
+        screenName, section, if (policy == null) "native" else "webview",
+        analyticsEntry.takeIf { screenName == "login" },
+    ) { parameters -> viewModel.recordScreen(parameters) }
 
     DisposableEffect(viewModel) {
         viewModel.enterLogin(open)
@@ -160,7 +163,7 @@ fun LoginScreen(
                             if (active) CircularProgressIndicator(Modifier.size(22.dp), color = foreground, strokeWidth = 2.dp)
                             else Image(painterResource(icon), null, Modifier.size(22.dp))
                         },
-                        onClick = { viewModel.startSnsLogin(context, provider, analyticsEntry) },
+                        onClick = { viewModel.startSnsLogin(context, provider, analyticsEntry, analyticsReason) },
                     )
                     if (recent) Surface(
                         modifier = Modifier.align(Alignment.TopEnd).offset(x = (-12).dp, y = (-11).dp).clearAndSetSemantics {},

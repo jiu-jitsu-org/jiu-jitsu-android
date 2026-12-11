@@ -63,7 +63,13 @@ The empty MY layout shows four decorative cards and offers registration to signe
 ## Reads and saves
 
 Community and user profile reads run independently on entry and resume. Partial failure preserves
-successful data. Community load failure has Retry; background refresh preserves existing content.
+successful data. Community load failure shows only the belt card's Retry (no toast); a failed
+background refresh silently preserves existing content.
+Profile saves and photo upload/delete run as separate jobs, so belt or competition edits stay
+available while a photo uploads. Edit actions stay enabled: during a profile save or the initial
+read they show '아직 처리 중이에요…', without a loaded profile '프로필 정보를 불러오지 못했어요', and
+the avatar shows '사진을 바꾸는 중이에요…' during photo work. A MY pushed from community keeps its
+Back enabled and shows the in-progress toast instead of leaving while either job runs.
 Repository reads and community mutations are serialized. Session generation invalidates pending
 cache writes and queued work after an account changes. Nickname changes invalidate older profile
 reads. The repository remains the shared community source of truth for every editor.
@@ -71,7 +77,9 @@ reads. The repository remains the shared community source of truth for every edi
 Belt saves use `BELT`, without prompting for gender or weight. Other sections retain gender, weight,
 visibility, best styles, and owner teaching data. Academy deletion sends an empty string. Favorite
 selection may be cleared; its edited JSON key is explicitly null. Style registration saves position,
-technique, and submission separately; Skip leaves previously saved steps intact. A failed save keeps
+technique, and submission separately; Skip leaves previously saved steps intact and names the saved
+categories ('포지션 · 기술을 저장했어요'), or closes silently when none are saved. An unchanged edit
+closes without saving or a toast, and registration ending with all three 'none' closes silently. A failed save keeps
 the editor and its draft. Nickname edit checks the exact 2–12 character Hangul/ASCII-letter/digit
 input, then requires a second tap to save the same checked value. Stale checks are canceled/discarded.
 
@@ -100,13 +108,32 @@ The old flat `competitionInfoList` is accepted only as a read fallback.
 Add proceeds through result, name/autocomplete, year, division, server save, and completion. Adding
 another division fixes the tournament name/year and reuses the last division's uniform/belt.
 Editing replaces one original division; editor deletion removes one division. Group deletion asks
-for confirmation and removes every division in that display group. The final deletion sends `[]`.
-Autocomplete is debounced/cancelable; editing the selected name/year clears the linked tournament ID.
+for confirmation and removes every division in that display group ('… 기록이 삭제돼요.' for a single
+division). The final deletion sends `[]`. A failed deletion, or one whose record changed elsewhere,
+shows '삭제하지 못했어요. 다시 시도해 주세요'; pin and order use the save-failure text instead.
+Autocomplete (`GET api/competitions/autocomplete`) is debounced/cancelable; a suggestion shows its
+year after the name unless the name already contains it, and choosing it preselects that year.
+Editing the selected name/year clears the linked tournament ID. Search failure is silent and typed
+names still save. Saving a new division linked to a registered tournament also sends
+`COMPETITION_RECORD_SAVED` with that ID to open WebViews (MY and web entry alike), after the
+repository's `PROFILE_UPDATED`, so the web result banner for that tournament closes at once.
 Unlimited weight and absolute are exclusive; legacy OVER kilograms survive unrelated edits.
+Weight input keeps digits only (three integer digits, one decimal; a comma is a decimal point) and
+prefilled weights drop a zero fraction ("76", "82.5"). Division text joins uniform and weight with a
+space ("도복 -76kg") and separates a belt with " · " ("퍼플 · 노기 -76kg").
+The completion step keeps the header title ("대회 정보 추가") without back/cancel, lists a tournament
+title line ("2026 서울 오픈", shown once per tournament) followed by one "division medal" line per
+saved division, and offers a tinted "+ 부문 추가" above Done. Belt-colored paper confetti keeps falling
+while the step is visible and resumed; with system animations disabled it is not drawn.
+The division-belt wheel covers the editor, header included, with a translucent plate titled
+"출전 벨트" (the editor behind it blurs on Android 12+).
 
 Tapping a division opens its action sheet. Options scroll independently of Cancel on short windows.
 Up to three tournament groups may be pinned. Reorder is available in the sheet when a block contains
-at least two groups. Its drag handle and accessibility actions move groups within the same pin block.
+at least two groups. Its ≡ handle drags immediately (no long press) and, with accessibility actions,
+moves groups within the same pin block; the rest of a row scrolls the screen. Pinned rows use a bold
+name without a pin icon, multi-division rows show a small chevron beside the detail line, tappable
+rows end with ›, and Cancel/Done are small neutral/primary buttons.
 Cancel discards the draft. Done updates the changed blocks. Competition mutations fetch the latest
 profile, apply the change and post the complete list under the repository mutex.
 A failed order save reveals the unchanged repository snapshot. Refresh reconciles current rows with

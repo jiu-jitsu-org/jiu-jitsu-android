@@ -23,8 +23,20 @@ internal sealed interface WebSurface {
     val target: ReplyTarget
     class Confirm(override val target: ReplyTarget, val request: ConfirmRequest) : WebSurface
     class Select(override val target: ReplyTarget, val request: SelectRequest) : WebSurface
-    class Login(override val target: ReplyTarget, val reason: String?) : WebSurface
+    /** [record]: 비로그인으로 누른 '내 기록에 남기기'. iOS는 안내 없이 바로 로그인 모달을 열어 로그인 안내로 세지 않는다. */
+    class Login(override val target: ReplyTarget, val reason: String?, val analyticsReason: String? = reason, val record: Boolean = false) : WebSurface
 }
+
+/** 웹 화면이 연 로그인 모달의 입구 · 이유(login_start · login · sign_up의 from, login_start의 reason). */
+data class WebLoginEntry(val from: String = "web_modal", val reason: String? = null)
+
+val LocalWebLoginEntry = staticCompositionLocalOf { WebLoginEntry() }
+
+/** 로그인 안내 이유(사전 "로그인 안내"). 웹이 보낸 값은 이 목록에 있는 것만 싣는다(iOS LoginReason). */
+internal val LOGIN_REASONS = setOf(
+    "write", "comment", "reply", "like", "save", "vote", "interest", "interest_filter", "alert",
+    "info_report", "record", "report", "block", "my_tab", "profile", "session_expired",
+)
 internal class FileRequest(val target: ReplyTarget, val callback: ValueCallback<Array<Uri>>, val multiple: Boolean, val limit: Int = if (multiple) 3 else 1)
 internal class WebEntry(val page: WebViewPage, val presentation: String)
 
@@ -43,8 +55,10 @@ internal class WebHostController(
     private val contentCreated: (ContentCreatedKind, () -> Boolean) -> Unit,
     private val chooseFile: (FileRequest) -> Unit,
     private val openCompetition: (WebMessage.OpenCompetitionRecord) -> Unit,
-    private val openProfile: (WebMessage.OpenUserProfile) -> Unit,
+    private val openProfile: (WebMessage.OpenUserProfile, fromScreen: String?) -> Unit,
     private val closeInitialSubview: (() -> Unit)? = null,
+    // 대회 탭은 홈 피드로 보낼 때 쌓인 화면을 닫는다(iOS AppTabFeature+HomeFeed). 홈 탭은 홈 웹이 직접 닫는다.
+    private val closeStackOnHomeFeed: Boolean = false,
 ) {
     val entries = mutableStateListOf<WebEntry>()
     private val pendingLoads = mutableMapOf<WebViewPage, Long>()
@@ -58,6 +72,7 @@ internal class WebHostController(
     var surface by mutableStateOf<WebSurface?>(null); private set
     var loginVisible by mutableStateOf(false); private set
     var fileRequest by mutableStateOf<FileRequest?>(null); private set
+    var loginEntry by mutableStateOf(WebLoginEntry()); private set
     private val loginTargets = linkedMapOf<String, ReplyTarget>()
     private var nativeLoginTarget: ReplyTarget? = null
     private val lastTokens = mutableMapOf<String, String?>()
@@ -175,8 +190,13 @@ internal class WebHostController(
     /** 루트 탭은 push가 아니다. 문서를 교체해 탭 클릭 이력을 Back 스택에 쌓지 않는다. */
     fun showHomeFeed(path: String) {
         if (preparing || entries.isEmpty()) return
-        while (entries.size > 1) entries.removeAt(entries.lastIndex).page.destroy()
+        closeToRoot()
         selectRootPath(path)
+    }
+
+    /** 첫 entry만 남긴다. 첫 문서는 다시 불러오지 않아 목록 스크롤이 그대로다. */
+    private fun closeToRoot() {
+        while (entries.size > 1) entries.removeAt(entries.lastIndex).page.destroy()
     }
 
     fun selectRootPath(path: String) {
@@ -260,7 +280,10 @@ internal class WebHostController(
                 }
                 notificationPermission(trigger) { enabled -> target.send(NativeMessage.alerts(message.content, message.requestId, enabled)) }
             }
-            is WebMessage.HomeFeed -> if (page.detail && canOpenProfile(target)) openHome(message.path)
+            is WebMessage.HomeFeed -> if (page.detail && canOpenProfile(target)) {
+                if (closeStackOnHomeFeed) closeToRoot()
+                openHome(message.path)
+            }
             is WebMessage.HeaderTint, is WebMessage.TopGlass -> Unit
             is WebMessage.Photos -> {
                 if (!page.detail || message.limit <= 0 || !canOpenProfile(target)) {
@@ -327,7 +350,7 @@ internal class WebHostController(
                     if (!canOpenProfile(target)) return@launch
                     if (loggedIn) openCompetition(message) else {
                         pendingRecord = target to message
-                        showSurface(WebSurface.Login(target, null))
+                        showSurface(WebSurface.Login(target, null, analyticsReason = "record", record = true))
                     }
                 }
             }
@@ -336,10 +359,12 @@ internal class WebHostController(
                 context.getSystemService(InputMethodManager::class.java)
                     ?.hideSoftInputFromWindow(page.view.windowToken, 0)
                 page.view.clearFocus()
+                // 프로필을 연 화면(profile_view from). 웹은 누른 곳을 따로 알리지 않아 그 페이지가 알린 화면으로 정한다.
+                val fromScreen = screens[page]?.parameters?.get("screen_name")
                 openingProfile = scope.launch {
                     val needsLogin = message.isMe && !model.isLoggedIn()
                     if (!canOpenProfile(target)) return@launch
-                    if (needsLogin) showSurface(WebSurface.Login(target, null)) else openProfile(message)
+                    if (needsLogin) showSurface(WebSurface.Login(target, null, analyticsReason = "profile")) else openProfile(message, fromScreen)
                 }
             }
             is WebMessage.Confirm -> if (page.document.claim(message.request.requestId)) {
@@ -372,6 +397,13 @@ internal class WebHostController(
     }
 
     fun startLogin() {
+        // 안내 창의 [로그인]이면 login_prompt(+그 이유), 기록 요청이면 record, 웹이 바로 연 모달이면 web_modal(iOS).
+        val prompt = surface as? WebSurface.Login
+        if (!loginVisible) loginEntry = when {
+            prompt == null -> WebLoginEntry()
+            prompt.record -> WebLoginEntry("record", "record")
+            else -> WebLoginEntry("login_prompt", prompt.analyticsReason?.takeIf { it in LOGIN_REASONS })
+        }
         // A native guest prompt has no pending web login request. Sync auth only on success.
         nativeLoginTarget = (surface as? WebSurface.Login)?.target?.takeIf { it.key !in loginTargets }
         surfaceTimeout?.cancel()
@@ -408,6 +440,10 @@ internal class WebHostController(
 
     private fun showSurface(value: WebSurface) {
         surface = value
+        // 로그인 안내가 뜬 순간(iOS login_prompt_view). from은 안내가 뜬 웹 화면 이름.
+        if (value is WebSurface.Login && !value.record && model.analyticsEnabled.value) {
+            model.recordLoginPrompt(value.analyticsReason?.takeIf { it in LOGIN_REASONS }, top?.let { screens[it] }?.parameters?.get("screen_name"))
+        }
         surfaceTimeout?.cancel()
         surfaceTimeout = scope.launch { delay(295_000); if (surface === value) dismissSurface() }
     }

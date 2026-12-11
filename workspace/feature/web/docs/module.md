@@ -16,6 +16,12 @@ WebView 이미지 입력과 `PICK_PHOTOS`는 AndroidX Photo Picker로 사진을 
 - Distinguish ordinary back navigation, which prioritizes web history after applying guards, from an explicit CLOSE_SUBVIEW request, which closes the top entry.
 - The contracts for avoiding duplicate web headers and for notification/more behavior and visibility remain unresolved. Do not invent bridge messages or add buttons that do nothing.
 
+## 분석 연결
+
+- 앱이 넣는 로그인 slot에는 입구 · 이유를 `WebLoginEntry`(`LocalWebLoginEntry`)로 전달한다(`login_start`의 from · reason).
+- `onOpenProfile`은 프로필을 연 웹 화면 이름(그 페이지가 알린 `screen_name`)을 함께 넘긴다. 앱이 `profile_view` from으로 쓴다.
+- 웹 오류 화면 기록(`error_shown` webview_load)은 `WebViewModel`이 문서 id · 세대마다 한 번만 남긴다. WebView는 ViewModel에 두지 않는다.
+
 ## ViewModel 구현
 
 - [WebViewModel](../src/main/kotlin/kr/bjj_oss/web/WebViewModel.kt)

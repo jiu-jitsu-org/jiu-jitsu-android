@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.components.style.*
 import kr.bjj_oss.profile.components.styleLabelRes
+import kr.bjj_oss.profile.model.MyStyleSection
 import kr.bjj_oss.profile.viewmodel.ModifyMyStyleViewModel
 import kr.bjj_oss.ui.belt.FoldAwarePane
 import kr.bjj_oss.ui.belt.rememberBeltMotionEnabled
@@ -36,15 +37,25 @@ import kr.bjj_oss.ui.components.button.PrimaryButton
 fun ModifyMyStyleScreen(
     modifier: Modifier, padding: PaddingValues, type: String,
     onCompleteClick: () -> Unit, onBackClick: () -> Unit,
+    onSectionChanged: (String) -> Unit = {},
 ) {
     val model = hiltViewModel<ModifyMyStyleViewModel>()
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val complete by rememberUpdatedState(onCompleteClick)
     LaunchedEffect(type) { model.initialize(type) }
+    // 화면 기록 section은 보이는 단계(첫 설정은 포지션 → 기술 → 서브미션으로 바뀐다).
+    // 처음 그릴 때부터 알린다 — 준비(프로필 응답) 전에는 연 단계로, 앱의 화면 기록이 기다리지 않게.
+    val section by rememberUpdatedState(onSectionChanged)
+    LaunchedEffect(type, state.ready, state.page) {
+        section(if (state.ready) MyStyleSection.of(state.page) else MyStyleSection.initial(type))
+    }
     LaunchedEffect(model) {
-        model.events.collect {
-            Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show()
+        model.events.collect { result ->
+            result.message?.let { message ->
+                val text = context.getString(message, result.categories.joinToString(" · ") { context.getString(it) })
+                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            }
             complete()
         }
     }
@@ -71,10 +82,7 @@ fun ModifyMyStyleScreen(
                             val shape = RoundedCornerShape(50)
                             Box(Modifier.align(Alignment.CenterEnd).clip(shape).background(Color(0x7314092A))
                                 .border(1.dp, Color.White.copy(alpha = .18f), shape)
-                                .clickable(enabled = !state.saving) {
-                                    Toast.makeText(context, R.string.profile_style_skip_message, Toast.LENGTH_SHORT).show()
-                                    onBackClick()
-                                }.heightIn(min = 32.dp).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                                .clickable(enabled = !state.saving, onClick = model::skip).heightIn(min = 32.dp).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
                                 Text(stringResource(R.string.public_profile_later), color = Color.White, fontSize = 13.sp)
                             }
                         }

@@ -17,6 +17,7 @@ fun ModifyProfileScreen(
     onEditCompetition: (Int, String?) -> Unit = { _, _ -> },
     onCommunityClick: () -> Unit = {},
     onHeaderAppearanceChanged: (Boolean) -> Unit = {},
+    onRootObscured: (Boolean) -> Unit = {},
 ) {
     ProfileScreen(
         modifier,
@@ -28,6 +29,7 @@ fun ModifyProfileScreen(
         onEditCompetition = onEditCompetition,
         onCommunityClick = onCommunityClick,
         onHeaderAppearanceChanged = onHeaderAppearanceChanged,
-        onBackClick = onBackClick
+        onBackClick = onBackClick,
+        onRootObscured = onRootObscured,
     )
 }

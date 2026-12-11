@@ -29,7 +29,7 @@ Do not place real base URLs, OAuth secrets, Firebase configuration, or signing m
 | POST | `api/user/appInfo` | Bearer token | `PushRegistrationRemote` | Register device/application information (credential-only client) |
 | GET | `api/community/profile` | Bearer token | `CommunityService` | Read the community profile |
 | POST | `api/community/profile` | Bearer token | `CommunityService` | Update a named profile section; nested competitions replace the full list |
-| GET | `api/community/competitions?keyword=...` | Bearer token | `CommunityService` | Tournament autocomplete |
+| GET | `api/competitions/autocomplete?keyword=...` | Bearer token | `CommunityService` | Tournament autocomplete (registered tournaments, up to 20) |
 | PUT | `api/user/profile/nickname?nickname=...` | Bearer token | `UserService` | Save a checked nickname |
 | PUT | `api/user/owner?imageFileId=...` | Bearer token | `UserService` | Submit an owner-verification image |
 | DELETE | `api/image/{id}` | Bearer token | `ImageService` | Delete a profile image; successful body may be empty |
@@ -148,6 +148,10 @@ registration through a single coordinator. No data-to-app dependency was added.
   Repository-owned unread state applies results only to the original session revision and clears on account changes.
 - Click `type`/`data` are strings. BOARD_DETAIL, BALANCE_DETAIL, COMPETITION_DETAIL map to positive ASCII
   numeric detail paths and pass the common same-origin URL allowlist. No notice-read API is invented.
+- Click extras may also carry `pushType` (server FcmPushType string), used only for the `push_open`
+  `notice_type` analytics value. It marks the intent as a push tap even without a destination, is
+  lowercased and recorded only when it is a known dictionary value, never selects a destination, and is
+  removed together with `type`/`data` after reading.
 - `push_registration` Preferences DataStore holds encrypted SDK token, `pending_deletion`, and installation
   UUID. It survives session clear and is excluded from backup/device transfer. Permission request history
   uses separate local preferences, also excluded from transfer.

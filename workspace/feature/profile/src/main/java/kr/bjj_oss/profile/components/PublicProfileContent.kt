@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -90,37 +91,29 @@ internal fun PublicProfileContent(
     }
 }
 
+/** 대회 기록 — MY와 같은 줄을 읽기만 한다(iOS UserProfileCompetitionSection). 기록이 없어도 자리는 둔다. */
 @Composable
 private fun PublicCompetitions(profile: CommunityProfileInfo) {
     var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.profile_competitions), style = MaterialTheme.typography.titleLarge)
-        val medals = profile.medalCount
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(COMPETITION_RANK.GOLD() to medals.gold, COMPETITION_RANK.SILVER() to medals.silver,
-                COMPETITION_RANK.BRONZE() to medals.bronze).filter { it.second > 0 }.forEach { (rank, count) ->
-                MedalIcon(rank)
-                Text(count.toString())
-            }
+        Row(Modifier.heightIn(min = 32.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.profile_competitions), style = MaterialTheme.typography.titleLarge)
+            MedalCounts(profile.medalCount)
         }
         val groups = remember(profile) { profile.competitions.orEmpty().competitionGroups() }
-        if (groups.isEmpty()) Text(stringResource(R.string.public_profile_no_records))
-        groups.forEach { group ->
-            val multiple = group.entries.size > 1
-            val open = group.key in expanded
-            val toggle = if (multiple) Modifier.clickable {
-                expanded = if (open) expanded - group.key else expanded + group.key
-            } else Modifier
-            Column(Modifier.fillMaxWidth().then(toggle).padding(vertical = 8.dp)) {
-                val first = group.first
-                val name = first.competitionName.orEmpty()
-                val year = first.competitionYear?.toString().orEmpty()
-                Text(if (year.isEmpty() || year in name) name else "$year $name", style = MaterialTheme.typography.titleSmall)
-                if (multiple) Text(stringResource(if (open) R.string.profile_collapse else R.string.profile_expand))
-                if (!multiple || open) group.entries.forEach { (_, division) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MedalIcon(division.competitionRank)
-                        Text(divisionLabel(division), Modifier.padding(start = 6.dp))
+        Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFFF5F6F8)) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                if (groups.isEmpty()) Text(stringResource(R.string.public_profile_no_records),
+                    Modifier.fillMaxWidth().padding(vertical = 20.dp), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall)
+                groups.forEachIndexed { position, group ->
+                    if (position > 0 && groups[position - 1].pinned != group.pinned) Spacer(Modifier.height(12.dp))
+                    key(group.key) {
+                        val open = group.key in expanded
+                        CompetitionGroupRow(group, open,
+                            onToggle = { expanded = if (open) expanded - group.key else expanded + group.key },
+                            onEntry = null)
                     }
                 }
             }

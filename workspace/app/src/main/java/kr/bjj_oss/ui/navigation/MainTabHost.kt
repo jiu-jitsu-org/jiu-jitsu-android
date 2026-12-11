@@ -104,9 +104,9 @@ fun MainTabHost(
                                 onFullscreenChanged = { onWebFullscreenChanged(tab, it) },
                                 loginContent = { done -> WebLoginFlow(padding, onFinished = done) },
                                 onOpenCompetition = { if (nav.currentDestination?.hasRoute(destination) == true) nav.openCompetitionRecord(it) },
-                                onOpenProfile = { request ->
+                                onOpenProfile = { request, fromScreen ->
                                     if (nav.currentDestination?.hasRoute(destination) == true) {
-                                        nav.openAuthorProfile(request)
+                                        nav.openAuthorProfile(request, fromScreen)
                                     }
                                 },
                                 refreshHeaderToken = headerRefreshToken,
@@ -127,7 +127,14 @@ fun MainTabHost(
                             onEditCompetition = { index, key -> nav.navigate(CompetitionEditorDestination(index, key)) { launchSingleTop = true } },
                             onSettingsClick = { nav.navigate(SettingScreen) { launchSingleTop = true } },
                             onCommunityClick = { nav.navigate(ProfileCommunityDestination) { launchSingleTop = true } },
-                            onLoginClick = { nav.navigate(LoginGraph) { launchSingleTop = true } },
+                            onLoginClick = {
+                                nav.navigate(LoginGraph) { launchSingleTop = true }
+                                // 게스트 MY의 [로그인]은 첫 실행 로그인(launch)과 나눈다(iOS my_profile · my_tab, guest_start 아님).
+                                nav.currentBackStackEntry?.savedStateHandle?.apply {
+                                    set(LOGIN_ENTRY_KEY, "my_profile")
+                                    set(LOGIN_REASON_KEY, "my_tab")
+                                }
+                            },
                             onHeaderAppearanceChanged = onProfileHeaderAppearanceChanged,
                         )
                     }

@@ -100,6 +100,11 @@ class RefreshGateTest {
         assertFalse(refreshFailure(403, "U0001").sessionExpired)
     }
 
+    @Test fun refreshRequestTimeoutIsMarked() {
+        assertTrue(refreshFailure(408, null).timedOut)
+        assertFalse(refreshFailure(503, null).timedOut)
+    }
+
     @Test fun closingWebViewDoesNotLoseRotatedCredentials() = runBlocking {
         var state = TokenSnapshot(0, "FAKE_OLD", "FAKE_REFRESH")
         val started = CompletableDeferred<Unit>()

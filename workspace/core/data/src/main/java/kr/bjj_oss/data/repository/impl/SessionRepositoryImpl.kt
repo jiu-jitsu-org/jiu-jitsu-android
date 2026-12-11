@@ -73,6 +73,7 @@ internal class SessionRepositoryImpl @Inject constructor(
         val result = safeApiCall { users.withdraw() }.mapEnvelope(requireSuccessCode = false) { it }
         if ((result is AppResult.Success && result.data) ||
             (result is AppResult.Failure && result.error.serverCode == "U0004")) {
+            // 탈퇴한 계정의 수단을 로그인 화면에서 '최근 로그인'으로 계속 권하지 않는다.
             clearAccount(logoutOnServer = false, withdrawn = true)
             AppResult.Success(true)
         } else result

@@ -39,7 +39,9 @@ class ProfileViewModel @Inject constructor(
     private val messages = Channel<Int>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
     private var refresh: Job? = null
+    // 프로필 저장과 사진 작업은 서버 자원이 달라 따로 돈다 — 사진을 올리는 동안에도 벨트 · 대회를 저장할 수 있다(iOS #155).
     private var mutation: Job? = null
+    private var imageMutation: Job? = null
     private var profileRevision = 0L
     private var sessionGeneration = 0L
 
@@ -64,7 +66,7 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             sessionRepository.revision.collect {
                 sessionGeneration++
-                refresh?.cancel(); mutation?.cancel()
+                refresh?.cancel(); mutation?.cancel(); imageMutation?.cancel()
                 val loggedIn = sessionRepository.isLoggedIn()
                 mutableState.value = ProfileUiState(avatarSession = sessionGeneration, isGuest = !loggedIn, sessionReady = true,
                     sessionNickname = sessionRepository.nickname.first().orEmpty(),
@@ -85,8 +87,10 @@ class ProfileViewModel @Inject constructor(
             launch {
                 val result = communityRepository.getCommunityProfile()
                 if (generation == sessionGeneration && result is AppResult.Failure) {
+                    // 처음 불러오기 실패는 벨트 카드 자리의 안내 · 다시 시도만 보인다(같은 말을 토스트로 하지 않음).
+                    // 이미 보이는 프로필의 재조회 실패는 화면을 그대로 둔다.
                     mutableState.update { it.copy(loadFailed = true) }
-                    if (initial) messages.send(R.string.profile_load_error)
+                    if (initial) analytics.recordErrorShown(result.error)
                 }
             }
             launch {
@@ -100,11 +104,34 @@ class ProfileViewModel @Inject constructor(
         } }
     }
 
+    /** 프로필을 고치는 화면 · 시트를 열어도 되는지. 안 되면 이유를 토스트로 알린다(iOS savingInProgress · profileUnavailable). */
+    fun allowProfileEdit(): Boolean {
+        val current = state.value
+        return when {
+            current.profileBusy -> { notifyBusy(); false }
+            !current.isGuest && current.community == null -> {
+                messages.trySend(R.string.profile_image_unavailable); false
+            }
+            else -> true
+        }
+    }
+
+    /** 사진을 바꿔도 되는지. 올리기 · 지우기 중이면 앞 응답이 새 사진을 덮으므로 알리고 막는다. */
+    fun allowImageEdit(): Boolean {
+        if (state.value.imageOperation == null) return true
+        messages.trySend(R.string.profile_image_busy)
+        return false
+    }
+
+    fun notifyBusy() {
+        messages.trySend(R.string.profile_busy)
+    }
+
     private fun save(
         update: CommunityProfileUpdate,
         onSaved: suspend (CommunityProfileInfo) -> Unit = {},
     ) {
-        if (state.value.busy || state.value.isGuest || state.value.community == null) return
+        if (state.value.saving || state.value.isGuest || state.value.community == null) return
         refresh?.cancel()
         val generation = sessionGeneration
         mutation = viewModelScope.launch {
@@ -114,7 +141,10 @@ class ProfileViewModel @Inject constructor(
                 if (generation != sessionGeneration) return@launch
                 when (result) {
                     is AppResult.Success -> onSaved(result.data)
-                    is AppResult.Failure -> messages.send(R.string.profile_save_error)
+                    is AppResult.Failure -> {
+                        analytics.recordErrorShown(result.error)
+                        messages.send(R.string.profile_save_error)
+                    }
                 }
             } finally {
                 if (generation == sessionGeneration) mutableState.update {
@@ -131,20 +161,20 @@ class ProfileViewModel @Inject constructor(
 
     fun changeHeaderPattern(pattern: String) {
         val current = state.value
-        if (current.busy || current.isGuest) return
-        val profile = current.community
-        if (profile == null) {
-            messages.trySend(R.string.profile_load_error)
-            return
-        }
+        if (current.isGuest || !allowProfileEdit()) return
+        val profile = current.community ?: return
         if (profile.beltRank == null || profile.backgroundPattern == pattern) return
-        save(CommunityProfileUpdate(CommunityProfileField.BACKGROUND_PATTERN, backgroundPattern = pattern))
+        save(CommunityProfileUpdate(CommunityProfileField.BACKGROUND_PATTERN, backgroundPattern = pattern)) {
+            analytics.recordProfileEdit("header_pattern", "edit")
+        }
     }
 
     fun changeBelt(rank: BELT_RANK, stripe: BELT_STRIPE) {
         val profile = state.value.community ?: return
         if (profile.beltRank == rank && profile.beltStripe == stripe) return
         save(CommunityProfileUpdate(CommunityProfileField.BELT, beltRank = rank, beltStripe = stripe)) { saved ->
+            analytics.recordProfileEdit("belt", if (profile.beltRank == null) "add" else "edit")
+            analytics.recordBeltUpdate(profile.beltRank, profile.beltStripe, saved.beltRank, saved.beltStripe, "my_profile")
             val promotion = BeltPromotion.from(profile, saved)
             if (promotion != null) {
                 mutableState.update { it.copy(beltPromotion = promotion) }
@@ -158,15 +188,28 @@ class ProfileViewModel @Inject constructor(
         mutableState.update { it.copy(beltPromotion = null, promotionDismissals = it.promotionDismissals + 1) }
     }
 
-    private fun changeCompetitions(success: Int?, transform: (List<CompetitionInfo>) -> List<CompetitionInfo>?) {
-        if (state.value.busy || state.value.isGuest) return
+    /** [action]: 저장에 성공했을 때 남길 profile_edit(competition) 종류. 고정 해제처럼 사전에 없는 것은 null. */
+    /** [failure]: 저장 실패 · 그사이 기록이 바뀌어 저장하지 않았을 때의 안내(삭제는 삭제 실패 문구). */
+    private fun changeCompetitions(
+        success: Int?, action: String?, failure: Int = R.string.profile_save_error,
+        transform: (List<CompetitionInfo>) -> List<CompetitionInfo>?,
+    ) {
+        if (state.value.isGuest) return
+        if (state.value.saving) { notifyBusy(); return }
         refresh?.cancel()
         mutation = viewModelScope.launch {
             mutableState.update { it.copy(saving = true) }
             try {
                 val message = when (val result = communityRepository.updateCompetitions(transform)) {
-                    is AppResult.Failure -> R.string.profile_save_error
-                    is AppResult.Success -> if (result.data == null) R.string.profile_division_removed else success
+                    is AppResult.Failure -> {
+                        analytics.recordErrorShown(result.error)
+                        failure
+                    }
+                    // 바꿀 기록을 최신 목록에서 못 찾음 — 목록은 저장소가 최신으로 바꿔 두었다.
+                    is AppResult.Success -> if (result.data == null) failure else {
+                        action?.let { analytics.recordProfileEdit("competition", it) }
+                        success
+                    }
                 }
                 message?.let { messages.send(it) }
             } finally {
@@ -176,7 +219,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun deleteGroup(group: CompetitionGroup) {
-        changeCompetitions(R.string.profile_competition_deleted) { entries ->
+        changeCompetitions(R.string.profile_competition_deleted, "delete", R.string.profile_delete_error) { entries ->
             group.matchIndices(entries)?.let { indices -> entries.filterIndexed { i, _ -> i !in indices } }
         }
     }
@@ -187,7 +230,7 @@ class ProfileViewModel @Inject constructor(
             messages.trySend(R.string.profile_pin_limit)
             return
         }
-        changeCompetitions(if (pin) R.string.profile_pinned else R.string.profile_unpinned) { entries ->
+        changeCompetitions(if (pin) R.string.profile_pinned else R.string.profile_unpinned, "pin".takeIf { pin }) { entries ->
             val indices = group.matchIndices(entries) ?: return@changeCompetitions null
             val others = entries.competitionGroups().filter { it.pinned && it.key != group.key }
             if (pin && others.size >= 3) {
@@ -206,7 +249,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun moveGroup(key: String, direction: Int) {
-        if (state.value.busy) return
+        if (state.value.saving) return
         val groups = state.value.community?.competitions.orEmpty().competitionGroups()
         val keys = (state.value.orderDraft ?: groups.map { it.key }).toMutableList()
         val from = keys.indexOf(key); val to = from + direction
@@ -217,7 +260,7 @@ class ProfileViewModel @Inject constructor(
         mutableState.update { it.copy(orderDraft = keys) }
     }
     fun beginOrder() {
-        if (!state.value.busy) mutableState.update { it.copy(orderDraft = it.community?.competitions.orEmpty().competitionGroups().map { group -> group.key }) }
+        if (!state.value.saving) mutableState.update { it.copy(orderDraft = it.community?.competitions.orEmpty().competitionGroups().map { group -> group.key }) }
     }
     fun cancelOrder() { mutableState.update { it.copy(orderDraft = null) } }
     fun saveOrder() {
@@ -228,7 +271,7 @@ class ProfileViewModel @Inject constructor(
             draft.filter { key -> groups.any { it.key == key && it.pinned == pin } } != groups.filter { it.pinned == pin }.map { it.key }
         }.toSet()
         if (changed.isEmpty()) { cancelOrder(); return }
-        changeCompetitions(null) { latest ->
+        changeCompetitions(null, "reorder") { latest ->
             val fresh = latest.competitionGroups()
             if (groups.any { it.matchIndices(latest) == null } || fresh.any { group ->
                     groups.any { it.key == group.key && it.pinned != group.pinned }
@@ -256,11 +299,12 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun uploadImage(uri: String, verification: Boolean, method: String? = null) {
-        if (state.value.busy || state.value.isGuest || state.value.user == null) return
+        if (state.value.imageOperation != null || state.value.isGuest || state.value.user == null) return
         if (verification) profileRevision++
         refresh?.cancel()
         val generation = sessionGeneration
-        mutation = viewModelScope.launch {
+        val hadImage = state.value.user?.profileImageUrl != null
+        imageMutation = viewModelScope.launch {
             mutableState.update { it.copy(
                 avatarPreview = if (verification) it.avatarPreview else uri,
                 imageOperation = if (verification) ImageOperation.VERIFICATION else ImageOperation.UPLOAD,
@@ -279,11 +323,13 @@ class ProfileViewModel @Inject constructor(
                             if (verification) user.copy(ownerVerification = OwnerVerification(VerificationStatus.PENDING, image.imageUrl, requestedAt = java.time.Instant.now().toString()))
                             else user.copy(profileImageUrl = image.imageUrl, profileImageFileId = image.id)
                         }) }
-                        if (verification && method != null) analytics.record("profile_edit", mapOf("section" to "owner_cert", "action" to "add", "method" to method))
+                        if (verification) analytics.recordProfileEdit("owner_cert", "add", method)
+                        else analytics.recordProfileEdit("photo", if (hadImage) "edit" else "add", method)
                         if (!verification) sessionRepository.updateCachedProfile(state.value.nickname, image.imageUrl)
                         messages.send(if (verification) R.string.profile_verification_sent else R.string.profile_image_updated)
                     }
                     is AppResult.Failure -> {
+                        analytics.recordErrorShown(result.error, ErrorShownType.UPLOAD)
                         val suspension = result.error.accountSuspension
                         if (!verification && suspension != null) {
                             suspensions.send(suspension)
@@ -294,7 +340,10 @@ class ProfileViewModel @Inject constructor(
                             messages.send(message)
                         }
                     }
-                    null -> messages.send(if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error)
+                    null -> {
+                        analytics.recordErrorShown(ErrorShownType.UPLOAD)
+                        messages.send(if (verification) R.string.cert_upload_error else R.string.profile_image_upload_error)
+                    }
                 }
             } finally {
                 if (generation == sessionGeneration) mutableState.update { it.copy(
@@ -307,11 +356,11 @@ class ProfileViewModel @Inject constructor(
 
     fun deleteImage() {
         val user = state.value.user ?: return
-        val id = user.profileImageFileId ?: run { viewModelScope.launch { messages.send(R.string.profile_image_unavailable) }; return }
-        if (state.value.busy || state.value.isGuest) return
+        val id = user.profileImageFileId ?: run { viewModelScope.launch { messages.send(R.string.profile_image_delete_unavailable) }; return }
+        if (state.value.imageOperation != null || state.value.isGuest) return
         refresh?.cancel()
         val generation = sessionGeneration
-        mutation = viewModelScope.launch {
+        imageMutation = viewModelScope.launch {
             mutableState.update { it.copy(imageOperation = ImageOperation.DELETE) }
             try {
                 val result = imageRepository.deleteProfileImage(id)
@@ -320,9 +369,11 @@ class ProfileViewModel @Inject constructor(
                     is AppResult.Success -> {
                         mutableState.update { it.copy(avatarPreview = null, user = user.copy(profileImageUrl = null, profileImageFileId = null)) }
                         sessionRepository.updateCachedProfile(state.value.nickname, null)
+                        analytics.recordProfileEdit("photo", "delete")
                         messages.send(R.string.profile_image_deleted)
                     }
                     is AppResult.Failure -> {
+                        analytics.recordErrorShown(result.error)
                         val suspension = result.error.accountSuspension
                         if (suspension == null) messages.send(R.string.profile_image_save_error)
                         else suspensions.send(suspension)

@@ -111,7 +111,7 @@ internal fun ProfileAvatar(
                 val editLabel = stringResource(R.string.avatar_edit)
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp)
                     .alpha(1f - .4f * busyFraction)
-                    .clickable(enabled = !state.busy, role = Role.Button, onClick = onEdit)
+                    .clickable(role = Role.Button, onClick = onEdit)
                     .semantics { contentDescription = editLabel }, contentAlignment = Alignment.BottomCenter) {
                     Box(Modifier.fillMaxWidth().height(26.dp).background(if (hasPhoto) BlackOpacity40 else CoolGray75),
                         contentAlignment = Alignment.Center) {

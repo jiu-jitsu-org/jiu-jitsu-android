@@ -1,10 +1,9 @@
 package kr.bjj_oss.profile.model
 
 import kr.bjj_oss.model.BELT_RANK
-import kr.bjj_oss.model.BELT_RANK_LIST
-import kr.bjj_oss.model.BELT_STRIPE
-import kr.bjj_oss.model.BELT_STRIPE_LIST
+import kr.bjj_oss.model.BeltChange
 import kr.bjj_oss.model.CommunityProfileInfo
+import kr.bjj_oss.model.beltStripeCount
 
 data class BeltPromotion private constructor(
     val previousRank: BELT_RANK,
@@ -15,16 +14,13 @@ data class BeltPromotion private constructor(
     val rankChanged get() = previousRank != rank
 
     companion object {
+        /** 띠가 오르거나 같은 띠에서 그랄이 늘었을 때만 축하한다([BeltChange], 분석 belt_update와 같은 기준). */
         fun from(previous: CommunityProfileInfo, saved: CommunityProfileInfo): BeltPromotion? {
             val oldRank = previous.beltRank ?: return null
             val newRank = saved.beltRank ?: return null
-            val rankChange = BELT_RANK_LIST.indexOf(newRank) - BELT_RANK_LIST.indexOf(oldRank)
-            val oldCount = stripeCount(previous.beltStripe)
-            val newCount = stripeCount(saved.beltStripe)
-            if (rankChange < 0 || (rankChange == 0 && newCount <= oldCount)) return null
-            return BeltPromotion(oldRank, newRank, oldCount, newCount)
+            val change = BeltChange.of(oldRank, previous.beltStripe, newRank, saved.beltStripe)
+            if (change != BeltChange.PROMOTION && change != BeltChange.STRIPE_UP) return null
+            return BeltPromotion(oldRank, newRank, beltStripeCount(previous.beltStripe), beltStripeCount(saved.beltStripe))
         }
-
-        private fun stripeCount(stripe: BELT_STRIPE?) = BELT_STRIPE_LIST.indexOf(stripe).coerceAtLeast(0)
     }
 }

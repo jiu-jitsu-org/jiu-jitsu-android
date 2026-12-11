@@ -43,6 +43,7 @@ fun SettingsHost(
     val showToast: (Int) -> Unit = { toast = it; sequence++ }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed = notifications.canDisplay()
+        notifications.recordPermissionResult(granted, enabled = allowed == true, competition = competitionRequest)
         if (granted) onDeviceGranted()
         if (competitionRequest && allowed == false) competitionDialog = true
         competitionRequest = false
@@ -96,7 +97,8 @@ fun SettingsHost(
         content(allowed) { enable(false) }
         toast?.let { SettingsToast(it, padding, onDismiss = { toast = null }) }
     }
-    if (state.isWithdrawing) Dialog(onDismissRequest = {},
+    // 로그아웃도 서버 · 기기 알림 토큰 정리가 끝날 때까지 걸릴 수 있어 탈퇴와 같은 덮개로 조작과 뒤로가기를 막는다.
+    if (state.isWithdrawing || state.isLoggingOut) Dialog(onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false,
             usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         SettingsDim()
@@ -105,8 +107,15 @@ fun SettingsHost(
     if (completed && state.isLoggedIn == false) SettingsDialog(R.string.settings_withdraw_complete,
         R.string.settings_withdraw_complete_hint, R.string.settings_ok, { completed = false })
     if (competitionDialog && state.isLoggedIn == true) SettingsDialog(R.string.settings_device_off, R.string.settings_competition_device_off_hint,
-        R.string.settings_system_settings, { competitionDialog = false; systemSettings() },
-        R.string.settings_later, { competitionDialog = false })
+        R.string.settings_system_settings, {
+            competitionDialog = false
+            notifications.recordSettingsPrompt(openSettings = true)
+            systemSettings()
+        },
+        R.string.settings_later, {
+            competitionDialog = false
+            notifications.recordSettingsPrompt(openSettings = false)
+        })
 }
 
 @Composable

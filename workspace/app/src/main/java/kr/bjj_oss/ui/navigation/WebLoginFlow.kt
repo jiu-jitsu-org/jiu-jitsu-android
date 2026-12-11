@@ -24,7 +24,14 @@ internal val LocalWebBeltLoginEntry = staticCompositionLocalOf<MutableState<NavB
 
 /** App composes the two native features while feature:web retains the requesting document. */
 @Composable
-internal fun WebLoginFlow(padding: PaddingValues, analyticsEntry: String = "web_modal", showBeltCrowd: Boolean = true, onFinished: (Boolean) -> Unit) {
+internal fun WebLoginFlow(
+    padding: PaddingValues,
+    // 웹 화면이 연 모달은 웹 컨테이너가 알려 준 입구 · 이유를 쓴다(안내 창 · 기록 요청 · 웹이 바로 연 모달).
+    analyticsEntry: String = kr.bjj_oss.web.LocalWebLoginEntry.current.from,
+    analyticsReason: String? = kr.bjj_oss.web.LocalWebLoginEntry.current.reason,
+    showBeltCrowd: Boolean = true,
+    onFinished: (Boolean) -> Unit,
+) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = LoginDestination, modifier = Modifier.fillMaxSize()) {
         composable<LoginDestination> { entry ->
@@ -36,7 +43,7 @@ internal fun WebLoginFlow(padding: PaddingValues, analyticsEntry: String = "web_
                 }
             }
             BackHandler { onFinished(false) }
-            LoginScreen(Modifier.fillMaxSize(), showBeltCrowd = showBeltCrowd, analyticsEntry = analyticsEntry, serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(true) }, onSkip = { onFinished(false) }, goInputNickName = {
+            LoginScreen(Modifier.fillMaxSize(), showBeltCrowd = showBeltCrowd, analyticsEntry = analyticsEntry, analyticsReason = analyticsReason, serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(true) }, onSkip = { onFinished(false) }, goInputNickName = {
                 nav.navigate(NicknameDestination(it))
             })
         }

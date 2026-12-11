@@ -4,9 +4,13 @@ import kr.bjj_oss.data.repository.*
 import kr.bjj_oss.model.BootStrapInfo
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.SessionUpdate
+import kr.bjj_oss.setting.R
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.After
 import org.junit.Assert.*
@@ -63,6 +67,39 @@ class SettingViewModelTest {
         assertEquals(false, model.uiState.value.isLoggedIn)
     }
 
+    // 설정 덮개는 isLoggingOut을 따른다. 서버 · 기기 토큰 정리가 오래 걸려도 끝날 때까지 켜져 있어야 한다.
+    @Test fun slowLogoutStaysBlockingUntilSessionIsCleared() = runTest(dispatcher) {
+        val sessions = FakeSessions("test-session")
+        val clearing = CompletableDeferred<Unit>()
+        sessions.clearGate = clearing
+        val model = createModel(sessions)
+        val effects = mutableListOf<AccountEffect>()
+        backgroundScope.launch { model.effects.toList(effects) }
+        runCurrent()
+        model.logout()
+        runCurrent()
+        assertTrue(model.uiState.value.isLoggingOut)
+        assertEquals(true, model.uiState.value.isLoggedIn)
+        assertTrue(effects.isEmpty())
+        clearing.complete(Unit)
+        runCurrent()
+        assertFalse(model.uiState.value.isLoggingOut)
+        assertEquals(listOf<AccountEffect>(AccountEffect.GuestHome(withdrawn = false)), effects)
+    }
+
+    @Test fun failedLogoutLiftsBlockingAndShowsError() = runTest(dispatcher) {
+        val sessions = FakeSessions("test-session")
+        sessions.failClear = true
+        val model = createModel(sessions)
+        val effects = mutableListOf<AccountEffect>()
+        backgroundScope.launch { model.effects.toList(effects) }
+        runCurrent()
+        model.logout()
+        runCurrent()
+        assertFalse(model.uiState.value.isLoggingOut)
+        assertEquals(listOf<AccountEffect>(AccountEffect.Message(R.string.settings_generic_error)), effects)
+    }
+
     @Test fun guestCannotInvokeLogout() = runTest(dispatcher) {
         val sessions = FakeSessions()
         val model = createModel(sessions)
@@ -107,6 +144,7 @@ class SettingViewModelTest {
         override suspend fun withdraw(): AppResult<Boolean> = error("Unused")
         var failClear = false
         var clearCalls = 0
+        var clearGate: CompletableDeferred<Unit>? = null
         override suspend fun rememberGuestBrowse() = Unit
         override suspend fun isGuestBrowseRemembered(): Boolean = false
         override suspend fun isLoggedIn() = !accessToken.value.isNullOrBlank()
@@ -114,6 +152,7 @@ class SettingViewModelTest {
         override suspend fun applyProfileAnalytics(revision: Long, profile: kr.bjj_oss.model.UserProfileInfo) = Unit
         override suspend fun clearSession(userInitiated: Boolean) {
             clearCalls++
+            clearGate?.await()
             if (failClear) error("Test persistence failure")
             accessToken.value = null
         }

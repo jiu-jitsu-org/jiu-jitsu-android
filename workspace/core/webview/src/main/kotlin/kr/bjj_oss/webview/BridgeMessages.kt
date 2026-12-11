@@ -167,52 +167,13 @@ object BridgeCodec {
         }
     }.getOrNull()
 
-    private val webParameters = mapOf(
-        "balance_vote" to setOf("game_id", "choice", "action", "from"),
-        "banner_click" to setOf("banner", "category", "competition_id", "action"),
-        "banner_view" to setOf("banner", "category", "competition_id"),
-        "belt_prompt" to setOf("action", "from"),
-        "belt_update" to setOf("change", "belt", "stripes", "from"),
-        "category_select" to setOf("category", "from"),
-        "comment_create" to setOf("content_type", "content_id", "is_reply", "is_own_post", "has_mention", "from"),
-        "comment_delete" to setOf("action", "is_reply"),
-        "comment_sort_change" to setOf("sort"),
-        "competition_filter_apply" to setOf("filter", "state", "region"),
-        "competition_info_report" to setOf("competition_id", "reason"),
-        "competition_interest" to setOf("state", "competition_id", "from", "reg_status"),
-        "competition_link_click" to setOf("competition_id", "link_type", "reg_status", "from"),
-        "competition_story_more" to setOf("competition_id", "story_count"),
-        "competition_view_change" to setOf("view", "action"),
-        "content_alert_toggle" to setOf("content_type", "state", "from", "competition_id"),
-        "content_hide" to setOf("content_id", "action", "from"),
-        "content_like" to setOf("content_type", "content_id", "state", "from"),
-        "content_save" to setOf("content_id", "state", "from"),
-        "error_shown" to setOf("error_type", "error_code", "field", "content_type"),
-        "feature_interest" to setOf("feature", "from"),
-        "feed_competition_filter" to setOf("competition_id", "action", "from"),
-        "link_open" to setOf("content_type", "link_host"),
-        "list_load_more" to setOf("page"),
-        "login_prompt_view" to setOf("reason", "from"),
-        "notification_read_all" to emptySet(),
-        "open_app_click" to setOf("content_type", "from", "result"),
-        "photo_attach" to setOf("method", "photo_count", "result"),
-        "post_create" to setOf("from", "category", "has_photo", "photo_count", "tag_count", "has_competition", "competition_id", "competition_pick", "body_len"),
-        "post_delete" to setOf("content_id", "from", "has_comments"),
-        "post_edit" to setOf("content_id", "category", "from"),
-        "post_write_cancel" to setOf("from", "has_input"),
-        "post_write_start" to setOf("from", "category", "competition_id"),
-        "report_submit" to setOf("content_type", "reason", "from"),
-        "screen_view" to setOf("screen_name", "screen_class", "from", "section"),
-        "search" to setOf("result_bucket", "from"),
-        "select_content" to setOf("content_type", "content_id", "from", "competition_id", "notice_type", "position", "was_unread"),
-        "share" to setOf("content_type", "content_id", "method"),
-        "ui_click" to setOf("element"),
-        "user_block" to setOf("state", "from"),
-        "web_vital" to setOf("metric", "rating", "metric_value"),
-    )
+    /**
+     * 이름은 형식만 본다 — 이벤트 이름 사전은 앱 기록 단계(AppAnalytics) 한 곳에 둔다(iOS WebBridgeMessage와 같음).
+     * 이벤트별 꼬리표 목록은 두지 않는다. 웹이 꼬리표를 더해도 앱 배포 없이 기록되게 한다(#62).
+     */
     private fun decodeAnalytics(payload: JsonObject): WebMessage.Analytics? {
         val name = payload.requiredString("name")
-        val allowed = webParameters[name] ?: return null
+        if (!parameterName.matches(name)) return null
         val strings = mutableMapOf<String, String>()
         val integers = mutableMapOf<String, Long>()
         val params = payload["params"]
@@ -220,7 +181,7 @@ object BridgeCodec {
         val values = (params as? JsonObject).orEmpty()
         if (values.size > 24) return null
         for ((key, raw) in values) {
-            if (key !in allowed || !parameterName.matches(key) || key in reservedKeys || reservedPrefixes.any(key::startsWith)) return null
+            if (!parameterName.matches(key) || key in reservedKeys || reservedPrefixes.any(key::startsWith)) return null
             val value = raw as? JsonPrimitive ?: return null
             if (value.isString) {
                 if (value.content.codePointCount(0, value.content.length) > 100) return null

@@ -68,6 +68,7 @@
 - AppBridge.postMessage(String)를 모든 인스턴스에 로드 전에 등록한다.
 - JSON 필드 타입을 검증하고 JSON serializer로 JS 문자열을 escape한다. 전체 payload를 로그에 쓰지 않는다.
 - `OPEN_USER_PROFILE`의 payload에는 JSON 정수 `userId`(Kotlin `Int`)와 Boolean `isMe`가 모두 필요하다. 필드가 누락되거나 타입이 잘못되면 메시지를 무시한다.
+- `ANALYTICS_EVENT`는 이름 형식, 키 규칙 · 예약 키(`surface` · `search_term` · `user_id` · `analytics_id`) · 예약 접두어, 값(문자열 100자 이하 · ±2^53 정수), 꼬리표 24개 이하만 검사한다. 이벤트별 꼬리표 목록은 두지 않는다 — 웹이 꼬리표를 더해도 앱 배포 없이 기록된다. 이벤트 이름 사전은 app `AppAnalytics` 한 곳에 둔다(iOS와 같음). 키 규칙 · 개수 · 길이는 `AppAnalytics.isRecordable`과 같게 유지한다.
 - 문서 시작마다 generation/ready/guard/대기 결과를 초기화한다. READY 전 요청은 수신하고 응답만 대기한다.
 - onPageFinished 자체를 READY나 인증 ACK로 간주하지 않는다. 아래 임시 예외에서는 동일한 준비 검사를 시도하는 계기로만 사용한다. 반복 READY에 토큰/reload를 반복하지 않는다.
 - 결과는 webViewId + generation + requestId에 묶는다. 재생성·닫힘 이후 결과는 폐기한다.
@@ -106,7 +107,7 @@ bash scripts/check-architecture.sh
 ## 출시 전 공동 조치
 
 웹의 세션 GET/POST/DELETE 경쟁, 로그인 후 SSR 갱신, 목록 복귀 이벤트,
-민감 로그, 없는 수정 경로, 신고 customText, 태그, Android 설치 fallback은 앱만으로 고칠 수 없다.
+민감 로그, 신고 customText, 태그, Android 설치 fallback은 앱만으로 고칠 수 없다.
 명시적 복귀/세션 ACK/capabilities는 현재 계약에 없으므로 임의 메시지를 추가하지 않는다.
 계정 전환은 기존 WebView를 폐기하고 새 쿠키를 준비한다. 이미 서버에서 진행 중인 웹 세션
 쓰기의 완전한 취소는 보장할 수 없으므로 웹의 세대 검사/직렬화 완료가 출시 조건이다.
@@ -242,6 +243,8 @@ Home WebView의 하단 software Bitmap 추출/배율·좌표 재배치/80ms 지�
 MY 커뮤니티 활동에서 본인을 누르면 MY 루트로 돌아간다. 게스트 본인 요청은 현재 문서의 로그인 안내를 연다.
 대회 탭도 동일한 작성자 브리지를 사용한다. `initialPath = "/competition", useCommunityRoot = false`로
 목록을 첫 entry로 열며, 대회 전용 네이티브 상단 바 구현 전까지 본문이 상태 바 아래부터 표시된다.
+대회 탭에서 본인을 누르면 MY를 쌓지 않고 MY 탭으로 전환한다. 대회 탭의 열린 상세는 그대로 남는다(iOS와 같음).
+대회 탭 상세가 `OPEN_HOME_FEED`를 보내면 대회 탭의 쌓인 entry를 닫고(첫 목록은 재로드하지 않음) 홈 피드로 보낸다.
 
 AndroidX WebKit의 메시지 리스너는 기존 `AppBridge.postMessage(String)` 이름을 사용한다.
 허용 origin의 메인 프레임과 활성 문서만 프로필을 열 수 있다. 리스너 미지원 WebView의
@@ -252,6 +255,7 @@ AndroidX WebKit의 메시지 리스너는 기존 `AppBridge.postMessage(String)`
 공개 조회는 `GET /api/community/profile/{userId}`를 사용한다. `U0011`은 없는 회원이며 다른 오류는 화면에서 재시도한다.
 신고·차단에는 별도로 조회한 로그인 회원 번호가 필요하다. 내 벨트 안내는 기기 기준 하루 한 번 확인하며 닫으면 7일 미룬다.
 성공한 프로필 변경은 열린 문서에 `PROFILE_UPDATED`, 차단 상태 변경은 `USER_BLOCK_CHANGED`와 정수 `userId`·불리언 `blocked`를 보낸다.
+등록 대회에 연결된 대회 기록을 새로 저장하면(웹의 기록 요청 · MY 추가 모두) `COMPETITION_RECORD_SAVED`와 문자열 `competitionId`도 보낸다.
 
 ## 2026-12-03 Android 브리지 계약 반영
 

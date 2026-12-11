@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kr.bjj_oss.data.repository.recordErrorShown
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -50,6 +51,21 @@ class NotificationViewModel @Inject constructor(
     private val device: kr.bjj_oss.data.repository.PushTokenClient,
 ) : ViewModel() {
     internal fun canDisplay() = device.canDisplayNotifications()
+
+    /** 설정 › 알림에서 물은 기기 알림 권한의 답(`push_permission_result`, iOS settings_device · settings_competition). */
+    internal fun recordPermissionResult(granted: Boolean, enabled: Boolean, competition: Boolean) {
+        analytics.setUserProperty("push_enabled", enabled.toString())
+        analytics.record("push_permission_result", mapOf(
+            "result" to if (granted) "granted" else "denied",
+            "trigger" to if (competition) "settings_competition" else "settings_device",
+        ))
+    }
+
+    /** 관심 대회 알림을 켜려는데 기기 알림이 꺼져 있어 띄운 안내에서 고른 것(`push_settings_prompt`). */
+    internal fun recordSettingsPrompt(openSettings: Boolean) = analytics.record("push_settings_prompt", mapOf(
+        "action" to if (openSettings) "open_settings" else "later",
+        "trigger" to "settings_competition",
+    ))
 
     private val draft = MutableStateFlow<NoticeSettingInfo?>(null)
     internal val setting = draft.asStateFlow()
@@ -127,7 +143,10 @@ class NotificationViewModel @Inject constructor(
                         draft.value = current.copy(competitionEnabled = result.data.competitionEnabled)
                     }
                 }
-                is AppResult.Failure -> fetchError.value = draft.value == null
+                is AppResult.Failure -> {
+                    if (draft.value == null) analytics.recordErrorShown(result.error)
+                    fetchError.value = draft.value == null
+                }
             }
         }
     }
@@ -167,7 +186,10 @@ class NotificationViewModel @Inject constructor(
                     if (includeCompetition && desired.competitionEnabled && result.data.competitionEnabled)
                         events.trySend(NoticeEffect.CompetitionEnabled)
                 }
-                is AppResult.Failure -> events.trySend(NoticeEffect.SaveFailed)
+                is AppResult.Failure -> {
+                    analytics.recordErrorShown(result.error)
+                    events.trySend(NoticeEffect.SaveFailed)
+                }
             }
             // Preserve input made during this request, including a change back to the old value.
             draft.value = edits.entries.fold(requireNotNull(saved)) { state, (field, value) -> field.write(state, value) }

@@ -71,3 +71,9 @@ Compile all affected producers and consumers after a public model change.
 ## 로그인 세션 복원
 
 AppError.sessionExpired는 세션 갱신 결과 재인증이 필요하다고 확정된 경우에만 참이다.
+AppError.timedOut은 응답을 기다리다 시간이 지나 끊긴 실패(소켓 · 호출 시간 초과 InterruptedIOException, HTTP 408)일 때만 참이다. `:core:data`가 정하며 위 계층은 HTTP 코드를 따로 보지 않는다. 세션 복원 기록의 timeout과 오류 기록의 timeout(네트워크 실패일 때)을 가른다.
+
+## 띠 변화
+
+[BeltChange](../src/main/kotlin/kr/bjj_oss/model/BeltChange.kt)는 띠 저장 전후를 첫 설정 · 승급 · 그랄 올림 · 수정으로 가른다.
+MY 승급 축하(`:feature:profile` `BeltPromotion`)와 분석 `belt_update`의 change가 이 기준 하나를 같이 쓴다.

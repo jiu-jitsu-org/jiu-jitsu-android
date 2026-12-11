@@ -168,9 +168,10 @@ Debug와 Release는 각각 `app/src/debug/google-services.json`과
 신규 로그인·회원가입 이벤트 이름은 `login_start`, `login_fail`, `sign_up`이며
 로그인 제공자는 `method`로 기록한다. GA4의 기존 퍼널은 배포 시 이 이름으로 갱신한다.
 
-이용 통계 설정은 네이티브와 WebView에 공통으로 적용된다. WebView 이벤트의 허용 키는
-`BridgeCodec`에서 검증하며, 새 이벤트를 추가할 때는 웹 배포 전에 Android 수용 범위를 갱신한다.
-`screen_load`의 성공 시점은 `PAGE_READY`다. `load_ms`와 `metric_value`는 숫자로 전송한다.
+이용 통계 설정은 네이티브와 WebView에 공통으로 적용된다. WebView 이벤트는 `BridgeCodec`이 형식(이름 · 키 규칙,
+값, 개수, 길이)만 검증하고, 이벤트 이름은 `AppAnalytics`의 사전 하나로 거른다(iOS와 같음). 웹이 이미 있는 이벤트에
+꼬리표를 더하는 것은 앱 배포 없이 기록되며, 새 이벤트 **이름**은 웹 배포 전에 사전에 더한다.
+`screen_load`의 성공 시점은 `PAGE_READY`다. `load_ms`와 `metric_value`는 숫자로 전송한다(숫자가 아닌 값이 오면 기록을 버리지 않고 문자열로 남긴다).
 개발 속성 수신 검증은 `adb shell setprop debug.firebase.analytics.app kr.bjj_oss`를 실행하고
 앱을 다시 연 뒤 DebugView에서 진행한다. 검증 후에는 같은 명령의 마지막 인자를 `.none.`으로 바꾼다.
 
@@ -178,6 +179,19 @@ Debug와 Release는 각각 `app/src/debug/google-services.json`과
 MY 조회 응답은 요청 당시 세션 revision이 일치할 때 적용한다. 가입 경로는 `sign_up.from`에,
 대회 기록 성공은 `competition_record_save`에 기록한다. 사용자 정의 화면 조회는
 500ms 노출 후 전송하므로 Activity 자동 화면 보고는 비활성화했다.
+
+이벤트 이름 · 값은 iOS(develop `c85aeba`의 `AnalyticsEvent`)와 같은 사전 값을 쓴다. 여러 화면이 같이 쓰는
+값 규칙(`error_shown`의 종류 · 코드, `belt_update`의 change, `profile_edit`)은 `core:data`의
+`AnalyticsEvents.kt`에 모은다(`error_type` 값은 `ErrorShownType`). 앱 네비게이션 화면 · 도크 버튼 기록은
+`NavigationAnalyticsViewModel`이 주입받은 저장소로 남긴다. `profile_view`의 from은 프로필을 연 웹 페이지가 알린
+화면으로 정해 목적지 인자(`PublicProfileDestination.from`)로 넘긴다. 화면 조회는 맨 위 화면이 바뀔 때만 남긴다. 위에 뜬 화면(네이티브 화면 ·
+로그인 모달 · 다른 탭)이 닫혀 같은 화면이 다시 보이면 `from=back`(탭 전환이면 `tab_bar`)으로 남기고,
+확인 · 선택 시트 · 로그인 안내 · 사진 선택처럼 잠깐 가렸다 닫히는 것은 다시 남기지 않는다.
+`from=resume`은 화면이 보이는 동안 ON_STOP을 거쳐(백그라운드 복귀) 돌아온 때만 남긴다.
+
+광고 식별자는 쓰지 않는다. 매니페스트에서 `com.google.android.gms.permission.AD_ID`를 빼고
+광고 저장 · 광고 사용자 데이터 · 광고 개인화 동의 기본값을 거부로 둔다. Play Console의 광고 ID 신고와
+데이터 보안 항목도 이에 맞춘다.
 
 로컬 검증은 `./gradlew :app:assembleDebug :app:assembleRelease testDebugUnitTest`와
 `bash scripts/check-architecture.sh`로 수행한다. 실제 수신 검수에서는 개발 속성에서
