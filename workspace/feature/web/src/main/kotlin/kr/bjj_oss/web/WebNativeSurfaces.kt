@@ -68,24 +68,10 @@ internal fun WebNativeSurfaces(controller: WebHostController) {
         }
         is WebSurface.Login -> AlertDialog(
             onDismissRequest = controller::dismissSurface,
-            title = { Text(stringResource(R.string.web_login_title)) },
-            text = { Text(stringResource(when (surface.reason) {
-                "like" -> R.string.web_login_like
-                "save" -> R.string.web_login_save
-                "write" -> R.string.web_login_write
-                "comment", "reply" -> R.string.web_login_comment
-                "vote" -> R.string.web_login_vote
-                "interest", "interest_filter" -> R.string.web_login_interest
-                "alert" -> R.string.web_login_alert
-                "info_report", "report" -> R.string.web_login_report
-                "record" -> R.string.web_login_record
-                "block" -> R.string.web_login_block
-                "profile", "my_tab" -> R.string.web_login_profile
-                "session_expired" -> R.string.web_login_expired
-                else -> R.string.web_login_message
-            })) },
+            title = { Text(stringResource(loginPromptTitle(surface.reason))) },
+            text = { Text(stringResource(R.string.web_login_message)) },
             confirmButton = { TextButton(onClick = controller::startLogin) { Text(stringResource(R.string.web_login)) } },
-            dismissButton = { TextButton(onClick = controller::dismissSurface) { Text(stringResource(R.string.web_cancel)) } },
+            dismissButton = { TextButton(onClick = controller::dismissSurface) { Text(stringResource(R.string.web_close)) } },
         )
         null -> Unit
     }

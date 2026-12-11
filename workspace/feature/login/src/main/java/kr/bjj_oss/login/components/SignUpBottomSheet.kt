@@ -2,6 +2,7 @@ package kr.bjj_oss.login.components
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,11 +31,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kr.bjj_oss.login.R
 import kr.bjj_oss.model.AgreementPolicyType
 import kr.bjj_oss.ui.components.button.PrimaryCTAButton
 import kr.bjj_oss.ui.theme.ColorComponents
+import kr.bjj_oss.ui.theme.ColorSemantic
 import kr.bjj_oss.ui.theme.Typography
 
 sealed class SignUpAgreeType(
@@ -101,7 +106,7 @@ fun SignUpBottomSheet(
             "GOOGLE" -> "Google"
             else -> null
         }
-        if (providerName != null) Text(stringResource(R.string.signup_previous, providerName))
+        if (providerName != null) PreviousProviderNotice(providerName)
         // Agree List
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
@@ -149,6 +154,32 @@ fun SignUpBottomSheet(
                     selectedCodes = ArrayList(agreementTypes.map { it.code })
                 }
             }
+        )
+    }
+}
+
+/** 같은 사람도 수단마다 다른 계정이라, 다른 수단으로 새 계정을 만들기 전에 한 번 더 보게 한다(iOS recentLoginNotice). */
+@Composable
+private fun PreviousProviderNotice(providerName: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_warning_fill),
+            contentDescription = stringResource(R.string.signup_previous_caution),
+            modifier = Modifier.size(15.dp),
+            tint = ColorComponents.Toast.Icon.Warning,
+        )
+        Text(
+            stringResource(R.string.signup_previous, providerName),
+            style = Typography.bodySmall,
+            color = ColorSemantic.Text.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
