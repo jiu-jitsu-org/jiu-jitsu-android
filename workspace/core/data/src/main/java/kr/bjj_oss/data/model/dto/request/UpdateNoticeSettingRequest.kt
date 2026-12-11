@@ -9,4 +9,6 @@ data class UpdateNoticeSettingRequest(
     val communityEnabled: Boolean,
     val marketingEnabled: Boolean,
     val competitionEnabled: Boolean? = null,
+    /** null이면 키를 빼서 서버 값을 그대로 둔다. */
+    val balanceResultEnabled: Boolean? = null,
 )

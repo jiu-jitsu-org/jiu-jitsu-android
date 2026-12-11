@@ -167,7 +167,7 @@ The full lifetime, current Android differences, and pending server agreements ar
 ## MY settings
 
 - Settings shares the process-local six-hour bootstrap cache with splash and the app-root update re-check. `BootStrapRepository` also stores the recommended-update version the user answered with "later" in the `app_update` Preferences DataStore (device value, kept across logout and included in backup like `profile_hints`). Public documents use the configured web origin. Support email and Play Store URL accept build overrides.
-- Authenticated notice GET/POST require the four original booleans. Only an explicitly edited competition preference travels on POST. Its missing/null response value defaults to false. A serialized writer above the settings navigation entries keeps the draft scoped to its session revision.
+- Authenticated notice GET/POST require the four original booleans. Only explicitly edited competition and balance-result preferences travel on POST; an omitted key keeps the server value. A missing/null competition response value defaults to false, and a missing/null `balanceResultEnabled` defaults to true. Balance-result push is filtered by `balanceResultEnabled` only, independent of `communityEnabled`. A serialized writer above the settings navigation entries keeps the draft scoped to its session revision.
 - Login saves provider and user ID with the encrypted session. Logout and session expiration retain the recent provider hint. Successful withdrawal (including U0004) clears it. A rejected or failed withdrawal keeps the session.
 - The device-local analytics preference is independent of sign-in. The app applies it to Firebase on startup and filters both native and bridged events in one analytics repository.
 

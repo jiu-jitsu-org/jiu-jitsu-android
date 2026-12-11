@@ -273,9 +273,6 @@ fun AppRoot(
         permissionPending = false
         PushSyncWorker.enqueue(context)
         val enabled = notifications.areNotificationsEnabled()
-        if (permissionTrigger == null) {
-            history.edit().putBoolean("home_follow_up", !enabled).apply()
-        }
         analytics.setUserProperty("push_enabled", enabled.toString())
         permissionTrigger?.let {
             analytics.record("push_permission_result", mapOf("result" to if (enabled) "granted" else "denied", "trigger" to it))
@@ -285,7 +282,7 @@ fun AppRoot(
         replies.forEach { reply -> reply(enabled) }
         if (!enabled && replies.isNotEmpty()) showNotificationSettings = true
     }
-    fun requestNotifications(reply: ((Boolean) -> Unit)?, trigger: String?, fromContent: Boolean = false) {
+    fun requestNotifications(reply: ((Boolean) -> Unit)?, trigger: String, fromContent: Boolean = false) {
         scheduled = null
         visiblePrompt = null
         if (permissionPending) {
@@ -294,7 +291,7 @@ fun AppRoot(
         }
         permissionTrigger = trigger
         val enabled = notifications.areNotificationsEnabled()
-        // 홈에서 허용하지 않은 경우에만 사용자가 안내에서 직접 한 번 더 요청할 수 있다.
+        // 이전 버전의 홈 진입 요청에서 허용하지 않은 기기만 안내에서 직접 한 번 더 요청할 수 있다.
         val followUp = fromContent && history.getBoolean("home_follow_up", false)
         if (enabled || Build.VERSION.SDK_INT < 33 || (history.getBoolean("requested", false) && !followUp)) {
             reply?.invoke(enabled)
@@ -305,14 +302,6 @@ fun AppRoot(
         history.edit().putBoolean("requested", true).remove("home_follow_up").apply()
         permissionPending = true
         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
-    LaunchedEffect(homeReady) {
-        if (homeReady && !history.getBoolean("requested", false) && !notifications.areNotificationsEnabled() &&
-            Build.VERSION.SDK_INT >= 33 && !permissionPending && !showNotificationSettings &&
-            scheduled == null && visiblePrompt == null
-        ) {
-            requestNotifications(null, trigger = null)
-        }
     }
     visiblePrompt?.takeIf { it.eligible() && !clearingSession }?.let { prompt ->
         ContentNotificationSheet(prompt.reason, onAllow = {
