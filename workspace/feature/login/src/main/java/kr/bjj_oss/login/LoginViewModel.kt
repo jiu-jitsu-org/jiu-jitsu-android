@@ -14,9 +14,11 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.kakao.sdk.auth.model.OAuthToken
 import com.kakao.sdk.user.UserApiClient
@@ -154,14 +156,24 @@ class LoginViewModel @Inject constructor(
 
     private fun signInWithGoogle(context: Context, attempt: Int) {
         val credentialManager = CredentialManager.create(context)
+        val webClientId = BuildConfig.GOOGLE_OAUTH_WEB_CLIENT_ID
         val request = GetCredentialRequest.Builder()
-            .addCredentialOption(buildGoogleIdOption(BuildConfig.GOOGLE_OAUTH_WEB_CLIENT_ID))
+            .addCredentialOption(buildGoogleIdOption(webClientId))
             .build()
 
         viewModelScope.launch {
             try {
-                val credential = credentialManager.getCredential(context, request).credential
+                val response = try {
+                    credentialManager.getCredential(context, request)
+                } catch (_: NoCredentialException) {
+                    if (!accepts(attempt)) return@launch
+                    val signInRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(GetSignInWithGoogleOption.Builder(webClientId).build())
+                        .build()
+                    credentialManager.getCredential(context, signInRequest)
+                }
                 if (!accepts(attempt)) return@launch
+                val credential = response.credential
                 if (
                     credential is CustomCredential &&
                     credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL

@@ -84,3 +84,6 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 로그인 화면은 [SNS 로그인 계약](../../../core/data/docs/architecture/contracts.md#sns-login)에 따라
 `SignupRequired`이면 약관 시트를 열고 `SignedIn`이면 계정 복구 여부와 함께 로그인 완료를 전달한다.
 세션 저장은 저장소가 담당하며 약관 시트를 취소하면 임시 토큰을 해제한다.
+
+구글 계정 선택 요청에서 `NoCredentialException`이 발생하면 계정을 추가할 수 있는 구글 로그인 화면을 한 번 요청한다.
+두 요청은 하나의 로그인 시도로 처리한다. 어느 화면에서든 사용자가 취소하면 토스트 없이 다시 로그인할 수 있다.
