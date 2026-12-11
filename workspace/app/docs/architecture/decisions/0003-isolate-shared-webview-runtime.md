@@ -26,6 +26,7 @@
 정책·소개 화면에서 중복되므로 제외한다. 별도 browser Activity는 기존 목록과 로그인 UI
 조합을 복잡하게 하므로 Compose 내 보존 스택을 사용한다. 부모 WebView는 숨겨도 유지하고,
 제거/Activity 재생성에는 파기한다. React 초안·File의 재생성 복원은 보장하지 않는다.
+(다크 모드 · 글꼴 · 디스플레이 크기 · 언어 변경은 configChanges로 받아 재생성되지 않는다 — app/docs/module.md "설정 변경과 재생성".)
 
 현재 AppBridge 계약은 호출 frame의 origin을 인증할 수 없다. 신뢰된 웹과 외부 iframe을
 차단하는 웹 CSP가 배포 전제다. AndroidX 메시징 전환은 웹 adapter와 공동 변경으로 남긴다.

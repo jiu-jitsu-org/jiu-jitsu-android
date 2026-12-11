@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.Context
+import android.content.res.Configuration
 import android.view.MotionEvent
 import android.webkit.WebView
 
@@ -18,6 +19,27 @@ internal class RootScrollWebView(context: Context) : WebView(context) {
     private var userMotion = false
     private var programmatic: ValueAnimator? = null
     private val settled = Runnable { userMotion = false; reportPosition() }
+    /** 디스플레이 크기 변경처럼 px당 CSS 비율이 바뀔 수 있는 설정 변경 뒤 호출한다. */
+    var configurationChanged: (() -> Unit)? = null
+
+    // WebView는 생성 때 textZoom에 fontScale을 넣어 두고 이후 갱신을 보장하지 않는다.
+    // Activity가 글꼴 변경을 재생성 없이 받으므로 같은 값을 직접 맞춘다.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        syncTextZoom(newConfig.fontScale)
+        post { configurationChanged?.invoke() }
+    }
+
+    // 숨은 탭처럼 창에서 떨어져 있던 동안의 변경은 다시 붙을 때 맞춘다.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncTextZoom(resources.configuration.fontScale)
+    }
+
+    private fun syncTextZoom(fontScale: Float) {
+        val zoom = textZoomFor(fontScale)
+        if (settings.textZoom != zoom) settings.textZoom = zoom
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {

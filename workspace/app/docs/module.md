@@ -35,8 +35,16 @@ MainActivity의 시작 창은 BeltSplash와 같은 파란색을 사용한다. An
 
 - 600dp는 Android 16(targetSdk 36)이 방향 요청을 무시하는 큰 화면 기준과 같다.
 - 현재 창이 아니라 최대 창으로 판정해 큰 화면에서 멀티 윈도우로 창을 좁혀도 세로로 잠기지 않는다.
-- 매니페스트 `configChanges`로 회전 · 접기 · 펼치기는 Activity를 다시 만들지 않고 `onConfigurationChanged`에서 다시 판정하므로 폴더블을 접으면 세로 고정, 펼치면 회전 허용으로 바로 바뀐다. 바깥 · 안쪽 화면의 density가 다른 기기는 접고 펼칠 때 Activity가 다시 만들어지며, 이때는 `onCreate`에서 판정한다.
+- 매니페스트 `configChanges`로 회전 · 접기 · 펼치기는 Activity를 다시 만들지 않고 `onConfigurationChanged`에서 다시 판정하므로 폴더블을 접으면 세로 고정, 펼치면 회전 허용으로 바로 바뀐다. `density`도 받으므로 바깥 · 안쪽 화면의 density가 다른 기기도 재생성 없이 이곳에서 판정한다.
 - 매니페스트 `screenOrientation`은 Android 15 이하 큰 화면에서 레터박스를 만들므로 쓰지 않는다. 그래서 폰을 가로로 든 채 실행하면 시스템 시작 창이 잠깐 가로로 보일 수 있다.
+
+## 설정 변경과 재생성
+
+MainActivity는 `configChanges`로 다크 모드(`uiMode`) · 글꼴 크기(`fontScale`) · 굵은 글꼴(`fontWeightAdjustment`) · 디스플레이 크기(`density`) · 언어(`locale` · `layoutDirection`) · 키보드 연결(`keyboard` · `keyboardHidden` · `navigation`) 변경도 직접 받는다(#41). 키보드 항목은 하드웨어 키보드를 연결 · 분리할 때의 재생성을 막는다. 재생성되면 홈 · 대회 WebView가 파기돼 보던 상세 · 스크롤 · 글쓰기 입력이 사라지기 때문이다(iOS는 화면을 유지).
+
+- Compose는 `LocalConfiguration` · `LocalDensity` 변화로 다시 그린다. density · fontScale 같은 값을 `remember` 키나 View 필드에 굳혀 두면 재생성 없이 바뀔 때 어긋나므로 매번 읽거나 키에 넣는다.
+- 웹 본문 글꼴 크기는 `RootScrollWebView`가 textZoom으로 맞춘다([webview 개발 문서](../../core/webview/docs/development/webview.md) "설정 변경").
+- 그 밖의 재생성과 프로세스 종료 뒤 복원은 여전히 DOM을 보장하지 않는다. Android 12+ 배경화면 색(다이내믹 컬러) 변경이 재생성을 일으키는지는 확인 필요.
 
 ## 홈 화면 앱 아이콘
 

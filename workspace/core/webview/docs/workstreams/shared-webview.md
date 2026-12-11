@@ -138,6 +138,7 @@ bash scripts/check-architecture.sh
   직접 상세 진입도 피드 부모+서브를 구성하여 웹 CLOSE가 동작한다.
 - 앱의 기존 첫 홈 destination 키 RedScreen은 호환성을 위해 유지하고 표시 이름은 커뮤니티로 바꾼다.
 - WebView 참조는 Composition 수명에만 둔다. 탭을 떠나거나 Activity가 재생성되면 파기된다.
+  다크 모드 · 글꼴 · 디스플레이 크기 · 언어 변경은 재생성하지 않는다([app module](../../../../app/docs/module.md)).
   서브 화면 사이에는 부모 인스턴스를 보존한다. 영구 초안 복원은 이번 범위가 아니다.
 - push/modal은 독립 전체 화면 컨테이너로 처리한다. 서로 다른 전환 애니메이션은 제공하지 않는다.
 - 현재 경로 allowlist 외의 신규 웹 화면은 정책·테스트를 함께 추가한다. 게시글 수정은 웹 화면(`/community/{positive id}/edit`)을 서브 화면으로 열고 앱에서 따로 구현하지 않는다.

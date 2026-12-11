@@ -82,6 +82,15 @@
 - SSL 오류는 cancel, mixed content/file access는 금지, third-party cookie는 비활성화한다.
 - onConsoleMessage 원문 수집과 인증 HTTP profiler는 금지한다.
 
+## 설정 변경 (글꼴 · 디스플레이 크기)
+
+MainActivity는 다크 모드 · 글꼴 · 디스플레이 크기 · 언어 변경을 재생성 없이 받으므로 WebView가 살아남는다([app module](../../../../app/docs/module.md)).
+
+- textZoom은 `RootScrollWebView`만 맞춘다: 설정 변경 · 창 부착 때 Chromium 기본값과 같은 `(int) (fontScale * 100)`. 다른 곳에서 textZoom을 바꾸지 않는다.
+- 디스플레이 크기가 바뀌면 폭(px)이 같아도 CSS px 비율이 바뀐다. 하단 · 헤더 인셋은 문서에 px 원값을 두고 설정 변경 때와 `resize` 때 현재 `innerWidth`로 다시 환산한다(렌더러의 배율 반영이 주입 스크립트보다 늦을 수 있음). 당김 판정 거리(touch slop)도 매번 읽는다.
+- 굵은 글꼴(fontWeightAdjustment)이 웹 본문에 반영되는지는 확인 필요(WebView 소스에서 처리 경로를 찾지 못함).
+- 팝업용 일회성 WebView(`WebViewPage` 멀티 윈도우)는 맞추지 않는다. 네트워크를 막고 곧 파기된다.
+
 ## 빌드 설정
 
 `local.properties` 또는 Gradle `-P`에 따옴표 없는 origin 값을 지정한다.
