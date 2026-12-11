@@ -31,6 +31,27 @@ class NoticeSettingsWireTest {
         assertTrue(result.communityEnabled)
     }
 
+    @Test fun onlyEditedBalanceResultTravels() {
+        val four = UpdateNoticeSettingRequest(true, true, false, false)
+        assertFalse((requests.toJsonValue(four) as Map<*, *>).containsKey("balanceResultEnabled"))
+        val edited = requests.toJsonValue(four.copy(balanceResultEnabled = false)) as Map<*, *>
+        assertEquals(false, edited["balanceResultEnabled"])
+        assertEquals(false, edited["communityEnabled"])
+    }
+
+    @Test fun balanceResultDefaultsOnAndReadsBothKeyStyles() {
+        val missing = """{"securityEnabled":true,"serviceEnabled":true,"communityEnabled":false,"marketingEnabled":false}"""
+        val absent = requireNotNull(responses.fromJson(missing)).toInfo()
+        assertTrue(absent.balanceResultEnabled)
+        assertFalse(absent.communityEnabled)
+        val camel = """{"securityEnabled":true,"serviceEnabled":true,"communityEnabled":true,"marketingEnabled":false,"balanceResultEnabled":false}"""
+        assertFalse(requireNotNull(responses.fromJson(camel)).toInfo().balanceResultEnabled)
+        val snake = """{"security_enabled":true,"service_enabled":true,"community_enabled":true,"marketing_enabled":false,"balance_result_enabled":false}"""
+        val legacy = requireNotNull(responses.fromJson(snake)).toInfo()
+        assertFalse(legacy.balanceResultEnabled)
+        assertTrue(legacy.communityEnabled)
+    }
+
     @Test(expected = JsonDataException::class) fun incompletePreferencesCannotBecomeEditable() {
         responses.fromJson("""{"securityEnabled":true,"serviceEnabled":false,"communityEnabled":true}""")
     }

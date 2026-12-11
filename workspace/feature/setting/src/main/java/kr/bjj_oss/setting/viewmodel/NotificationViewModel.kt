@@ -17,17 +17,20 @@ import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.NoticeSettingInfo
 import kr.bjj_oss.setting.R
 
-internal enum class Category(val title: Int, val hint: Int) {
-    Security(R.string.settings_security, R.string.settings_security_hint),
-    Service(R.string.settings_service, R.string.settings_service_hint),
-    Community(R.string.settings_community, R.string.settings_community_hint),
-    Competition(R.string.settings_competition, R.string.settings_competition_hint),
-    Marketing(R.string.settings_marketing, R.string.settings_marketing_hint);
+/** 화면 순서 = 선언 순서(iOS와 같음). [section]은 `notification_setting_change`의 값으로 iOS와 맞춘다. */
+internal enum class Category(val title: Int, val hint: Int, val section: String) {
+    Security(R.string.settings_security, R.string.settings_security_hint, "security"),
+    Service(R.string.settings_service, R.string.settings_service_hint, "service"),
+    Community(R.string.settings_community, R.string.settings_community_hint, "community"),
+    BalanceResult(R.string.settings_balance_result, R.string.settings_balance_result_hint, "balance_result"),
+    Competition(R.string.settings_competition, R.string.settings_competition_hint, "competition"),
+    Marketing(R.string.settings_marketing, R.string.settings_marketing_hint, "marketing");
 
     fun read(s: NoticeSettingInfo) = when (this) {
         Security -> s.securityEnabled
         Service -> s.serviceEnabled
         Community -> s.communityEnabled
+        BalanceResult -> s.balanceResultEnabled
         Competition -> s.competitionEnabled
         Marketing -> s.marketingEnabled
     }
@@ -35,10 +38,14 @@ internal enum class Category(val title: Int, val hint: Int) {
         Security -> s.copy(securityEnabled = value)
         Service -> s.copy(serviceEnabled = value)
         Community -> s.copy(communityEnabled = value)
+        BalanceResult -> s.copy(balanceResultEnabled = value)
         Competition -> s.copy(competitionEnabled = value)
         Marketing -> s.copy(marketingEnabled = value)
     }
 }
+
+/** 관심 대회는 웹, 밸런스 게임 결과는 다른 기기도 바꾼다. 이 화면에서 바꿨을 때만 저장 요청에 담는다. */
+private val SharedCategories = setOf(Category.Competition, Category.BalanceResult)
 
 internal enum class NoticeEffect { SaveFailed, CompetitionEnabled }
 
@@ -138,9 +145,16 @@ class NotificationViewModel @Inject constructor(
                     if (current == null || (edits.isEmpty() && sent.isEmpty())) {
                         saved = result.data
                         draft.value = result.data
-                    } else if (Category.Competition !in edits && Category.Competition !in sent) {
-                        saved = saved?.copy(competitionEnabled = result.data.competitionEnabled)
-                        draft.value = current.copy(competitionEnabled = result.data.competitionEnabled)
+                    } else {
+                        // 웹 · 다른 기기도 바꾸는 항목은 이 화면에서 건드리지 않았으면 서버 값으로 맞춘다.
+                        var merged: NoticeSettingInfo = current
+                        for (category in SharedCategories) {
+                            if (category in edits || category in sent) continue
+                            val server = category.read(result.data)
+                            saved = saved?.let { category.write(it, server) }
+                            merged = category.write(merged, server)
+                        }
+                        draft.value = merged
                     }
                 }
                 is AppResult.Failure -> {
@@ -170,9 +184,15 @@ class NotificationViewModel @Inject constructor(
         edits.clear()
         if (sent.isEmpty()) return
         val includeCompetition = Category.Competition in sent
+        val includeBalanceResult = Category.BalanceResult in sent
         write = viewModelScope.launch {
             if (sessions.revision.first() != epoch || !sessions.isLoggedIn()) return@launch
-            val result = notices.updateNoticeSetting(desired, includeCompetition, epoch)
+            val result = notices.updateNoticeSetting(
+                desired,
+                includeCompetition = includeCompetition,
+                includeBalanceResult = includeBalanceResult,
+                sessionRevision = epoch,
+            )
             if (sessions.revision.first() != epoch) return@launch
             generation++
             when (result) {
@@ -181,7 +201,7 @@ class NotificationViewModel @Inject constructor(
                     for (category in sent.keys) {
                         val after = category.read(result.data)
                         if (category.read(baseline) != after) analytics.record("notification_setting_change",
-                            mapOf("section" to category.name.lowercase(), "state" to if (after) "on" else "off"))
+                            mapOf("section" to category.section, "state" to if (after) "on" else "off"))
                     }
                     if (includeCompetition && desired.competitionEnabled && result.data.competitionEnabled)
                         events.trySend(NoticeEffect.CompetitionEnabled)

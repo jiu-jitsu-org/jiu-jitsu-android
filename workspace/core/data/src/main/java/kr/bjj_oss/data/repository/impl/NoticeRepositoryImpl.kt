@@ -51,10 +51,16 @@ class NoticeRepositoryImpl @Inject constructor(
         safeApiCall { noticeService.fetchNoticeSetting() }
             .mapEnvelope(requireSuccessCode = false) { response -> response.toInfo() }
 
-    override suspend fun updateNoticeSetting(setting: NoticeSettingInfo, includeCompetition: Boolean, sessionRevision: Long): AppResult<NoticeSettingInfo> =
+    override suspend fun updateNoticeSetting(
+        setting: NoticeSettingInfo,
+        includeCompetition: Boolean,
+        includeBalanceResult: Boolean,
+        sessionRevision: Long,
+    ): AppResult<NoticeSettingInfo> =
         safeApiCall { noticeService.updateNoticeSetting(UpdateNoticeSettingRequest(
             setting.securityEnabled, setting.serviceEnabled, setting.communityEnabled, setting.marketingEnabled,
             competitionEnabled = setting.competitionEnabled.takeIf { includeCompetition },
+            balanceResultEnabled = setting.balanceResultEnabled.takeIf { includeBalanceResult },
         ), kr.bjj_oss.data.session.SessionRequestRevision(sessionRevision)) }
             .mapEnvelope(requireSuccessCode = false) { response -> response.toInfo() }
 

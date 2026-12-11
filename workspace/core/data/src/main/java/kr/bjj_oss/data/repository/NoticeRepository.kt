@@ -17,5 +17,11 @@ interface NoticeRepository {
     fun invalidateSetting()
 
     suspend fun fetchNoticeSetting(): AppResult<NoticeSettingInfo>
-    suspend fun updateNoticeSetting(setting: NoticeSettingInfo, includeCompetition: Boolean, sessionRevision: Long): AppResult<NoticeSettingInfo>
+    /** 관심 대회 · 밸런스 게임 결과 알림은 include가 true일 때만 보내 다른 기기 · 웹에서 바꾼 값을 덮지 않는다. */
+    suspend fun updateNoticeSetting(
+        setting: NoticeSettingInfo,
+        includeCompetition: Boolean,
+        includeBalanceResult: Boolean,
+        sessionRevision: Long,
+    ): AppResult<NoticeSettingInfo>
 }
