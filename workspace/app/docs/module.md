@@ -6,7 +6,7 @@
 
 ## 설정 문서 경로
 
-`workspace/local.properties`에 웹 origin 기준 상대 경로를 지정한다. 공지사항은 `NOTICES_PATH`, 서비스 이용약관은 `SERVICE_TERMS_PATH`, 개인정보 처리방침은 `PRIVACY_POLICY`, 마케팅 정보 수신 동의는 `MARKETING_POLICY`, 커뮤니티 이용 규칙은 `COMMUNITY_GUIDELINES_PATH`를 사용한다. 디버그 빌드는 각 키에 대응하는 `DEV_` 값이 있으면 우선 사용한다.
+`workspace/local.properties`에 웹 origin 기준 상대 경로를 지정한다. 공지사항은 `NOTICES_PATH`, 서비스 이용약관은 `SERVICE_TERMS_PATH`, 개인정보 처리방침은 `PRIVACY_POLICY`, 마케팅 정보 수신 동의는 `MARKETING_POLICY`, 커뮤니티 운영정책은 `COMMUNITY_GUIDELINES_PATH`를 사용한다. 디버그 빌드는 각 키에 대응하는 `DEV_` 값이 있으면 우선 사용한다.
 
 ## ViewModel 구현
 
