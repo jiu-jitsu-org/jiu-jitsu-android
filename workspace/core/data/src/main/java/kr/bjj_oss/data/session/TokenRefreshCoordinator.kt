@@ -90,7 +90,8 @@ class TokenRefreshCoordinator @Inject constructor(private val store: SessionLoca
 // HTTP 상태만으로는 갱신 토큰의 폐기를 확정할 수 없다. 2xx라도 토큰 쌍이 누락되거나
 // 파싱에 실패하면 기존 값을 유지한다. 재시도에서 서버가 만료를 명시할 때만 세션을 종료한다.
 internal fun refreshFailure(status: Int, code: String?): AppError {
-    val expired = code in setOf("A0002", "A0003", "A0009", "U0002")
+    // 5xx 응답은 본문에 만료 코드가 있어도 서버 장애로 취급해 저장된 세션으로 재시도한다.
+    val expired = status !in 500..599 && code in setOf("A0002", "A0003", "A0009", "U0002")
     return AppError(AppErrorKind.SERVER, httpCode = status, serverCode = code,
         retryable = !expired, sessionExpired = expired, timedOut = status == HTTP_REQUEST_TIMEOUT)
 }

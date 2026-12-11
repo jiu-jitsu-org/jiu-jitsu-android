@@ -150,6 +150,7 @@ class SettingViewModelTest {
     )
 
     private class FakeSessions(token: String? = null) : SessionRepository {
+        override val sessionExpirations = kotlinx.coroutines.flow.emptyFlow<Unit>()
         override val isClearingSession = kotlinx.coroutines.flow.MutableStateFlow(false)
         override val accessToken = MutableStateFlow(token)
         override val revision = MutableStateFlow(0L)

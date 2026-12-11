@@ -90,6 +90,7 @@ internal class WebHostController(
     private var openingProfile: Job? = null
     private var preparation: Job? = null
     private var surfaceTimeout: Job? = null
+    var suppressLoginPrompt: Boolean = false
     // 본문 보존은 비활성 문서에 화면 전환 권한을 주는 뜻이 아니다. Route가 표시 상태를 전달한다.
     var active: Boolean = true
 
@@ -334,7 +335,8 @@ internal class WebHostController(
                 }
             }
             is WebMessage.Login -> {
-                if (page != top) { target.send(NativeMessage.cancelled); return }
+                // 앱 만료 알럿이 열린 뒤 도착한 요청은 대기열에 넣기 전에 취소한다. 즉시 로그인 요청도 같은 규칙을 따른다.
+                if (suppressLoginPrompt || page != top) { target.send(NativeMessage.cancelled); return }
                 loginTargets[target.key] = target
                 if (loginVisible || surface is WebSurface.Login) return
                 if (surface != null) { loginTargets.remove(target.key); target.send(NativeMessage.cancelled); return }

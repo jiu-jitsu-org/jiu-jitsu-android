@@ -14,6 +14,12 @@ interface SessionRepository {
     /** True after explicit logout or withdrawal until a new session starts. */
     val explicitlySignedOut: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
     val isClearingSession: kotlinx.coroutines.flow.StateFlow<Boolean>
+    /**
+     * 갱신에 실패한 계정의 로컬 세션 정리가 끝났음을 현재 구독자에게 알린다.
+     * 직접 로그아웃하거나 탈퇴한 경우에는 발행하지 않는다. 앱 시작 시 안내는
+     * 구독 시점에 의존하지 않도록 스플래시가 자동 로그인 결과로 결정한다.
+     */
+    val sessionExpirations: Flow<Unit>
     val revision: Flow<Long>
     suspend fun refreshAccessToken(expiredAccessToken: String?): AppResult<String>
 

@@ -14,6 +14,11 @@ import kr.bjj_oss.ui.state.toUiError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
+/** 자동 로그인 완료 결과. 저장된 세션의 만료가 확인된 경우에만 첫 화면에 이유를 전달한다.
+ * 연결 오류와 서버 장애는 UiState.Error에 남겨 스플래시에서 재시도할 수 있게 한다.
+ */
+enum class RestoredSession { Authenticated, Guest, Expired }
+
 /** Coordinates startup policy and authenticated-session verification for the splash route. */
 @HiltViewModel
 class SplashViewModel @Inject constructor(
@@ -25,7 +30,7 @@ class SplashViewModel @Inject constructor(
     var splashUiState by mutableStateOf<UiState<SplashModel>>(UiState.Idle)
         private set
 
-    var autoLoginState by mutableStateOf<UiState<Boolean>>(UiState.Idle)
+    var autoLoginState by mutableStateOf<UiState<RestoredSession>>(UiState.Idle)
         private set
 
     /**
@@ -73,7 +78,7 @@ class SplashViewModel @Inject constructor(
         autoLoginState = UiState.Loading
         val access = sessionRepository.accessToken.first()
         if (access.isNullOrBlank()) {
-            autoLoginState = UiState.Success(false)
+            autoLoginState = UiState.Success(RestoredSession.Guest)
             return
         }
         when (val result = sessionRepository.refreshAccessToken(access)) {
@@ -82,14 +87,14 @@ class SplashViewModel @Inject constructor(
                 // 프로필 서버의 지연이나 403 U0001이 앱 시작을 막지 않는다.
                 val loggedIn = sessionRepository.isLoggedIn()
                 analytics.record("session_restore", mapOf("result" to if (loggedIn) "ok" else "fail"))
-                autoLoginState = UiState.Success(loggedIn)
+                autoLoginState = UiState.Success(if (loggedIn) RestoredSession.Authenticated else RestoredSession.Guest)
             }
             is AppResult.Failure -> {
                 val error = result.error
                 analytics.record("session_restore", mapOf("result" to if (error.timedOut) "timeout" else "fail"))
                 // 세션 삭제는 요청 당시 계정을 확인하는 저장소에서만 수행한다.
                 autoLoginState = if (error.sessionExpired) {
-                    UiState.Success(false)
+                    UiState.Success(RestoredSession.Expired)
                 } else error.toUiError()
             }
         }

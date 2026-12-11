@@ -71,6 +71,7 @@ fun AppNavHost(
     padding: PaddingValues,
     onStartupAuthenticated: () -> Unit,
     onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
+    onStartupLinkExpired: () -> Unit,
     pendingPush: String? = null,
     onPushConsumed: (String) -> Unit = {},
     analyticsObscured: Boolean = false,
@@ -161,7 +162,7 @@ fun AppNavHost(
     }, onDeviceGranted = { PushSyncWorker.enqueue(context) }) { allowed, enable ->
         kr.bjj_oss.profile.screen.AcademyFeedbackHost(padding) {
             AppNavigationGraph(nav, modifier, padding, onStartupAuthenticated, onProfileHeaderAppearanceChanged,
-                pendingPush, account, notifications, allowed, enable,
+                onStartupLinkExpired, pendingPush, account, notifications, allowed, enable,
                 onProfileObscured = { profileEntry, value ->
                     obscuredProfileEntry = if (value) profileEntry else obscuredProfileEntry.takeUnless { it === profileEntry }
                 })
@@ -173,7 +174,7 @@ fun AppNavHost(
 private fun AppNavigationGraph(
     nav: NavHostController, modifier: Modifier, padding: PaddingValues,
     onStartupAuthenticated: () -> Unit, onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
-    pendingPush: String?, account: SettingViewModel, notifications: NotificationViewModel,
+    onStartupLinkExpired: () -> Unit, pendingPush: String?, account: SettingViewModel, notifications: NotificationViewModel,
     allowed: Boolean?, enable: () -> Unit,
     onProfileObscured: (NavBackStackEntry, Boolean) -> Unit,
 ) {
@@ -194,10 +195,12 @@ private fun AppNavigationGraph(
         // Belt Crowd가 시작 화면의 브랜딩에서 이어지므로 스플래시에는 기본 퇴장 페이드를 적용하지 않는다.
         composable<SplashScreen>(exitTransition = { ExitTransition.None }) {
             SplashScreen(
-                onUnauthenticated = { guestRemembered ->
+                onUnauthenticated = { guestRemembered, expired ->
                     // 초기화는 끝났지만 인증이 없으면 푸시 상세는 게스트 홈에서 연다.
                     // 콘텐츠 안의 로그인 필요 액션은 기존 웹 로그인 계약을 따른다.
                     if (guestRemembered || pendingPush != null) {
+                        // 푸시로 열 콘텐츠가 있으면 게스트 홈에서 이동을 이어가고 앱 루트가 만료 알럿을 표시한다.
+                        if (expired) onStartupLinkExpired()
                         nav.navigate(HomeGraph) {
                             popUpTo(SplashScreen) { inclusive = true }
                             launchSingleTop = true
@@ -208,6 +211,7 @@ private fun AppNavigationGraph(
                             launchSingleTop = true
                             restoreState = true
                         }
+                        if (expired) nav.currentBackStackEntry?.savedStateHandle?.set(EXPIRED_NOTICE_KEY, true)
                     }
                 },
                 enterHomeScreen = {
@@ -312,6 +316,16 @@ private fun AppNavigationGraph(
                     if (initialState.destination.hasRoute(SplashScreen::class)) EnterTransition.None else null
                 },
             ) { loginEntry ->
+                // 만료로 진입한 로그인 목적지에만 표시 요청이 있다. 토스트를 띄우기 전에 요청을
+                // 소비해 화면 회전이나 다른 화면에서 돌아온 경우에도 같은 안내가 반복되지 않게 한다.
+                androidx.compose.runtime.LaunchedEffect(loginEntry) {
+                    if (loginEntry.savedStateHandle.remove<Boolean>(EXPIRED_NOTICE_KEY) == true) {
+                        val message = context.getString(kr.bjj_oss.R.string.session_expired_toast,
+                            context.getString(kr.bjj_oss.R.string.session_expired_title),
+                            context.getString(kr.bjj_oss.R.string.session_expired_message))
+                        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
                 // 앱 첫 로그인 화면은 launch. 게스트 MY [로그인]처럼 같은 화면을 다른 곳에서 열면 연 곳이 입구를 적어 둔다.
                 val loginFrom = loginEntry.savedStateHandle.get<String>(LOGIN_ENTRY_KEY) ?: "launch"
                 val login = hiltViewModel<kr.bjj_oss.login.LoginViewModel>()
@@ -494,4 +508,5 @@ internal fun authorProfileTarget(source: AuthorProfileSource, isMe: Boolean): Au
     else -> AuthorProfileTarget.MyTab
 }
 
+private const val EXPIRED_NOTICE_KEY = "expiredSessionNotice"
 private const val STYLE_SECTION_KEY = "analyticsStyleSection"

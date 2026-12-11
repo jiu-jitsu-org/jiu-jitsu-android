@@ -154,3 +154,5 @@ by missing local configuration without revealing its values.
 `RecentErrorRepository`는 프로세스 메모리에 마지막 인증 실패 코드와 발생 시각을 보관한다. 코드 없는 실패는 이전 기록을 유지한다.
 
 웹 세션 쿠키 발급과 선행 토큰 갱신은 DNS 조회 실패와 시간 초과를 구분해 반환한다.
+
+세션 저장소는 갱신 요청 당시 계정과 현재 계정이 일치해 만료 정리를 마친 경우에만 sessionExpirations를 발행한다.

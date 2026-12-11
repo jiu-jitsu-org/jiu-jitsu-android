@@ -28,6 +28,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import kr.bjj_oss.setting.SettingsLoginDestination
+import kr.bjj_oss.web.LocalSuppressWebLoginPrompt
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -208,6 +214,38 @@ fun AppRoot(
     val analytics = (context.applicationContext as App).analytics
     var permissionTrigger by rememberSaveable { mutableStateOf<String?>(null) }
     val sessions = (context.applicationContext as App).sessions
+    // 화면 회전으로 루트가 재생성돼도 사용자가 아직 응답하지 않은 만료 알럿을 복원한다.
+    var showExpiration by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(sessions, navController) {
+        sessions.sessionExpirations.collect {
+            val current = navController.currentDestination
+            // 시작 중 만료는 스플래시가 목적지와 안내를 함께 결정한다. 로그인 화면에서는 추가 알럿을 띄우지 않는다.
+            if (current != null && !current.hasRoute(SplashScreen::class) &&
+                current.hierarchy.none { it.hasRoute(LoginGraph::class) }) {
+                // 탭 전환이 MY 편집이나 설정 상세를 복원 대상으로 저장하기 전에 홈 위의 화면부터 닫는다.
+                navController.popBackStack<HomeScreen>(inclusive = false)
+                navController.selectMainTab(DockTab.Home)
+                showExpiration = true
+            }
+        }
+    }
+    if (showExpiration) {
+        AlertDialog(
+            onDismissRequest = { showExpiration = false },
+            title = { Text(stringResource(R.string.session_expired_title)) },
+            text = { Text(stringResource(R.string.session_expired_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExpiration = false
+                    // 설정에서 쓰는 로그인 창을 게스트 홈 위에 열어, 취소하면 바로 홈으로 돌아오게 한다.
+                    navController.navigate(SettingsLoginDestination) { launchSingleTop = true }
+                }) { Text(stringResource(R.string.session_expired_login)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExpiration = false }) { Text(stringResource(R.string.session_expired_close)) }
+            },
+        )
+    }
     val clearingSession by sessions.isClearingSession.collectAsState()
     val revision by sessions.revision.collectAsState(initial = null)
     var scheduled by remember(destination, revision, clearingSession) { mutableStateOf<ContentPrompt?>(null) }
@@ -393,7 +431,7 @@ fun AppRoot(
     // 런타임 inset으로 계산한다. 이 배경은 padding을 추가하지 않으므로 Scaffold에서 전달한
     // systemBars inset과 중복되지 않는다. 벨트 로그인 중에는 장면 자체가 상태바 뒤에 그려진다.
     // 앱에서 관찰한 힌지를 시작·로그인·인사에 공유한다. 각 장면이 자신의 제약으로 안전 영역을 결정한다.
-    CompositionLocalProvider(LocalWebBeltLoginEntry provides webBeltLoginEntry, LocalBeltFold provides fold, kr.bjj_oss.web.LocalContentCreated provides { kind, eligible ->
+    CompositionLocalProvider(LocalSuppressWebLoginPrompt provides showExpiration, LocalWebBeltLoginEntry provides webBeltLoginEntry, LocalBeltFold provides fold, kr.bjj_oss.web.LocalContentCreated provides { kind, eligible ->
         if (visiblePrompt == null && canPrompt() && eligible()) {
             val reason = when (kind) {
                 ContentCreatedKind.POST, ContentCreatedKind.COMMENT -> ContentPromptReason.Content
@@ -443,6 +481,7 @@ fun AppRoot(
                             modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
                             padding = innerPadding,
                             onStartupAuthenticated = startGreeting,
+                            onStartupLinkExpired = { showExpiration = true },
                             onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
                             pendingPush = pendingPush, onPushConsumed = pushNavigation::consume,
                         )

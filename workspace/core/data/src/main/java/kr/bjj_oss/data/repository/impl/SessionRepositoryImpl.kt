@@ -30,6 +30,8 @@ internal class SessionRepositoryImpl @Inject constructor(
     override val explicitlySignedOut: Flow<Boolean> = signedOut
     private val clearingSession = kotlinx.coroutines.flow.MutableStateFlow(false)
     override val isClearingSession: kotlinx.coroutines.flow.StateFlow<Boolean> = clearingSession
+    private val expirations = kotlinx.coroutines.flow.MutableSharedFlow<Unit>()
+    override val sessionExpirations: Flow<Unit> = expirations
     private val accountLock = Mutex()
     override val userId = localDataSource.userId
     override val recentProvider = localDataSource.recentProvider
@@ -85,6 +87,9 @@ internal class SessionRepositoryImpl @Inject constructor(
                 // 여러 요청이 같은 만료를 보고하거나 그 사이 재로그인해도 새 계정을 지우지 않는다.
                 if (expiredRevision == localDataSource.revision.value && isLoggedIn()) {
                     clearAccount(logoutOnServer = false)
+                    // 계정 잠금 안에서 정리를 마친 뒤에만 알린다. 같은 revision의 후속 실패는
+                    // 위 조건을 통과하지 못하므로 동시 갱신 요청이 여러 개여도 안내는 한 번이다.
+                    expirations.emit(Unit)
                 }
             }
         }

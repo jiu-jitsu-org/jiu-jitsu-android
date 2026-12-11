@@ -12,13 +12,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import kr.bjj_oss.ui.RestoredSession
 import kr.bjj_oss.ui.SplashViewModel
 import kr.bjj_oss.ui.state.UiState
 import kr.bjj_oss.ui.belt.BeltSplash
 
 @Composable
 fun SplashScreen(
-    onUnauthenticated: (guestRemembered: Boolean) -> Unit,
+    onUnauthenticated: (guestRemembered: Boolean, expired: Boolean) -> Unit,
     enterHomeScreen: () -> Unit,
 ) {
     val viewModel = hiltViewModel<SplashViewModel>()
@@ -48,7 +49,7 @@ fun SplashScreen(
                             viewModel.tryAutoLogin()
                         }
                     } else {
-                        onUnauthenticated(viewModel.isGuestBrowseRemembered())
+                        onUnauthenticated(viewModel.isGuestBrowseRemembered(), false)
                     }
                 }
             }
@@ -61,7 +62,12 @@ fun SplashScreen(
     val authentication = viewModel.autoLoginState
     LaunchedEffect(authentication) {
         if (authentication is UiState.Success) {
-            if (authentication.result) enterHomeScreen() else onUnauthenticated(false)
+            when (authentication.result) {
+                RestoredSession.Authenticated -> enterHomeScreen()
+                RestoredSession.Guest -> onUnauthenticated(false, false)
+                // 만료 직후에는 이전 둘러보기 선택을 적용하지 않는다. 푸시 진입 예외는 내비게이션이 판단한다.
+                RestoredSession.Expired -> onUnauthenticated(false, true)
+            }
         }
     }
 

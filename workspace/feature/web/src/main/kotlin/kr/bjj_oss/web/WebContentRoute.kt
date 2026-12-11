@@ -38,6 +38,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
+/** 앱 루트가 만료 알럿을 표시하는 동안 각 웹 화면의 로그인 요청을 취소하기 위한 값. */
+val LocalSuppressWebLoginPrompt = staticCompositionLocalOf { false }
 val LocalContentCreated = staticCompositionLocalOf<(ContentCreatedKind, () -> Boolean) -> Unit> { { _, _ -> } }
 val LocalWebNotificationPermission = staticCompositionLocalOf<(String, (Boolean) -> Unit) -> Unit> { { _, reply -> reply(false) } }
 
@@ -292,7 +294,15 @@ fun WebContentRoute(
             }
         }
     }
-    SideEffect { controller = host; host.active = active }
+    val suppressLoginPrompt = LocalSuppressWebLoginPrompt.current
+    SideEffect {
+        controller = host
+        host.active = active
+        host.suppressLoginPrompt = suppressLoginPrompt
+        // 이미 웹 로그인 안내가 열려 있으면 dismissSurface가 대기 중인 요청에도 취소를 회신한다.
+        // 그래야 앱 알럿을 닫은 뒤 웹 안내가 다시 나타나거나 웹 호출이 응답을 계속 기다리지 않는다.
+        if (suppressLoginPrompt && host.surface is WebSurface.Login) host.dismissSurface()
+    }
     val consumePush by rememberUpdatedState(onPushConsumed)
     val pushPath = pushRequest?.substringAfter('|', "")
     val pushReady = active && !host.preparing && !host.preparationFailed && !host.loginVisible &&
@@ -476,7 +486,7 @@ fun WebContentRoute(
             CompositionLocalProvider(LocalWebLoginEntry provides host.loginEntry) { loginContent(host::completeLogin) }
         }
     }
-    if (active) WebNativeSurfaces(host)
+    if (active && !(suppressLoginPrompt && host.surface is WebSurface.Login)) WebNativeSurfaces(host)
 }
 
 @Composable
