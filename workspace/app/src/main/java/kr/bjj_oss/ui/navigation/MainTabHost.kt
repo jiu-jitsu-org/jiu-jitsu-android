@@ -22,6 +22,7 @@ import kr.bjj_oss.profile.screen.ProfileScreen as ProfileTabScreen
 import kr.bjj_oss.ui.components.DockTab
 import kr.bjj_oss.ui.routes.*
 import kr.bjj_oss.web.WebContentRoute
+import kr.bjj_oss.push.pendingTab
 
 /**
  * NavHost의 개별 destination 밖에서 탭 본문을 보유한다. 탭 이동/상세 push가 본문을 dispose하면
@@ -110,7 +111,7 @@ fun MainTabHost(
                                     }
                                 },
                                 refreshHeaderToken = headerRefreshToken,
-                                pushRequest = if (home) pendingPush else null,
+                                pushRequest = pendingPush?.takeIf { pendingTab(it) == tab },
                                 onPushConsumed = onPushConsumed,
                             )
                         }

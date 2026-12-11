@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.compose.ui.platform.LocalContext
@@ -320,6 +321,16 @@ private fun AppNavigationGraph(
                         launchSingleTop = true
                         restoreState = true
                     }
+                }
+                // 로그인 화면에 머문 채 링크 · 푸시를 받았거나, 받아 둔 채 가입을 그만두고 돌아왔으면 둘러보기와 같이
+                // 게스트로 탭 화면에서 연다(iOS #375). 가입 진행 중이면 기다린다. 둘러보기 선택은 기억하지 않는다.
+                val holdsPending = pendingPush != null
+                val signingUp = login.isSigningUp
+                LaunchedEffect(holdsPending, signingUp) {
+                    if (!holdsPending || signingUp || nav.currentBackStackEntry !== loginEntry) return@LaunchedEffect
+                    // 게스트 MY [로그인]으로 연 화면이면 아래 탭 화면으로 닫는다(홈을 한 번 더 쌓지 않게).
+                    if (runCatching { nav.getBackStackEntry<HomeGraph>() }.isSuccess) nav.popBackStack<LoginGraph>(inclusive = true)
+                    else goHome()
                 }
                 LoginScreen(
                     analyticsEntry = loginFrom,

@@ -8,6 +8,16 @@
 
 `workspace/local.properties`에 웹 origin 기준 상대 경로를 지정한다. 공지사항은 `NOTICES_PATH`, 서비스 이용약관은 `SERVICE_TERMS_PATH`, 개인정보 처리방침은 `PRIVACY_POLICY`, 마케팅 정보 수신 동의는 `MARKETING_POLICY`, 커뮤니티 운영정책은 `COMMUNITY_GUIDELINES_PATH`를 사용한다. 디버그 빌드는 각 키에 대응하는 `DEV_` 값이 있으면 우선 사용한다.
 
+## 앱 링크 진입
+
+공유 링크(`https://<웹>/community/{id}` · `/community/balance/{id}` · `/competition/{id}`)와 웹 '앱으로 보기'의 앱 주소(`bjjossapp://open?url=<퍼센트 인코딩된 https 주소>`)는 [LinkEntryActivity](../src/main/java/kr/bjj_oss/LinkEntryActivity.kt)가 받아 주소만 `MainActivity`로 넘긴다. 카카오톡처럼 새 작업 없이 여는 앱 작업 안에 앱이 하나 더 생기지 않게 하고, 외부 Intent의 extras는 넘기지 않는다.
+
+- 받는 호스트는 빌드가 보는 웹 주소(`WEB_ORIGIN` · `DEV_WEB_ORIGIN`)의 호스트 하나다. `app/build.gradle.kts`가 매니페스트 `WEB_HOST`로 넣고, 웹 주소가 없으면 예약 호스트 `invalid.invalid`라 아무 링크도 받지 않는다.
+- intent-filter는 숫자로 시작하는 경로(`/community/1…` ~ `9…`, `/community/balance/…`, `/competition/1…` ~ `9…`)만 받아 글쓰기 · 검색 · 목록 링크는 브라우저에 남긴다. `pathAdvancedPattern`(정규식)은 API 31부터라 minSdk 26에서는 쓰지 않는다. 그래서 `/community/12/edit` 같은 링크는 앱이 받지만 열지 않는다(앱만 열림). 최종 검사는 [AppLinkParser](../src/main/java/kr/bjj_oss/push/AppLinkParser.kt) 한 곳이다: https만, 웹 origin과 같은 호스트 · 포트, 세 상세 경로(`[1-9][0-9]*`)만. 앱 주소는 `url` 값을 한 번만 디코딩해 같은 검사를 하므로 중첩 앱 주소는 버린다. 쿼리(`commentId` · `utm_*`)는 그대로 상세에 넘긴다.
+- 통과한 링크는 푸시와 같은 보류 값에 들어가 같은 흐름으로 열린다([FCM 지침](development/fcm.md)). 진입 기록(`app_open` · `deeplink_open`의 `from`)은 iOS와 같이 안쪽 https 주소의 `utm_medium=share`면 `share_link`, 아니면 앱 주소로 왔으면 `scheme`, https 링크면 `deeplink`다.
+- https만 받으므로 debug의 로컬 http 웹(`http://10.0.2.2` 등)으로는 링크를 확인할 수 없다. 포트가 있는 웹 주소는 파서가 포트까지 맞추지만 App Links 자동 검증(443 기준) 대상은 아니다.
+- App Links 자동 검증은 웹의 `/.well-known/assetlinks.json`에 설치한 빌드의 서명 지문이 있어야 된다. 검증이 안 된 기기에서는 https 링크가 브라우저로 열리고 앱 주소만 동작한다. 확인: `adb shell pm get-app-links kr.bjj_oss`.
+
 ## ViewModel 구현
 
 - [PushNavigationViewModel](../src/main/java/kr/bjj_oss/push/PushNavigationViewModel.kt)
