@@ -5,9 +5,11 @@ import kotlinx.coroutines.delay
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.viewModels
+import androidx.window.layout.WindowMetricsCalculator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -106,6 +108,7 @@ class MainActivity : ComponentActivity() {
         // 첫 프레임이 준비되는 즉시 시스템이 시작 창을 제거하도록 기본 동작을 유지한다.
         setTheme(R.style.Theme_JiuJitsuPjt)
         super.onCreate(savedInstanceState)
+        applyOrientationPolicy()
         // 재생성에서는 SavedStateHandle의 미소비 클릭을 복원한다. 원래 Intent를 다시 읽으면
         // 이미 방문한 상세를 회전/프로세스 복원 때 중복으로 열 수 있다.
         if (savedInstanceState == null) acceptEntry(intent)
@@ -142,6 +145,24 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         acceptEntry(intent)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // 매니페스트 configChanges로 회전 · 접기 · 펼치기에서는 재생성 없이 이곳으로 온다.
+        applyOrientationPolicy()
+    }
+
+    /**
+     * 폰만 세로로 고정한다. 현재 창이 아니라 기기의 최대 창으로 판정해 큰 화면에서
+     * 멀티 윈도우로 창을 좁혀도 세로로 잠기지 않는다. 매니페스트 screenOrientation은
+     * Android 15 이하 큰 화면에서 레터박스를 만들므로 쓰지 않는다.
+     */
+    private fun applyOrientationPolicy() {
+        val bounds = WindowMetricsCalculator.getOrCreate().computeMaximumWindowMetrics(this).bounds
+        val density = resources.displayMetrics.density
+        val orientation = phoneLockedOrientation(bounds.width() / density, bounds.height() / density)
+        if (requestedOrientation != orientation) requestedOrientation = orientation
     }
 
     override fun onStart() {

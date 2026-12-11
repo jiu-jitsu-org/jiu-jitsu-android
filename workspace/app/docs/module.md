@@ -29,6 +29,15 @@ Android 13 이상에서 홈 최초 진입 시 미요청 상태라면 알림 권�
 
 MainActivity의 시작 창은 BeltSplash와 같은 파란색을 사용한다. Android 12 이상에서는 투명 벡터로 시스템의 기본 아이콘을 대체한다. 로고와 패턴은 Compose가 그리며, 연결 오류와 업데이트 안내를 표시할 수 있도록 시스템 시작 창을 연장하지 않는다. BrandBlue 변경 시 앱의 splash_background도 함께 갱신한다.
 
+## 화면 방향
+
+폰은 세로로 고정하고(iOS와 같음) 태블릿 · 폴더블 안쪽 화면은 회전을 허용한다. MainActivity가 `onCreate`와 `onConfigurationChanged`에서 기기의 최대 창 짧은 변이 600dp 미만이면 `SCREEN_ORIENTATION_PORTRAIT`, 아니면 `SCREEN_ORIENTATION_UNSPECIFIED`를 요청한다. 판정은 [PhoneOrientation](../src/main/java/kr/bjj_oss/PhoneOrientation.kt)에 있다.
+
+- 600dp는 Android 16(targetSdk 36)이 방향 요청을 무시하는 큰 화면 기준과 같다.
+- 현재 창이 아니라 최대 창으로 판정해 큰 화면에서 멀티 윈도우로 창을 좁혀도 세로로 잠기지 않는다.
+- 매니페스트 `configChanges`로 회전 · 접기 · 펼치기는 Activity를 다시 만들지 않고 `onConfigurationChanged`에서 다시 판정하므로 폴더블을 접으면 세로 고정, 펼치면 회전 허용으로 바로 바뀐다. 바깥 · 안쪽 화면의 density가 다른 기기는 접고 펼칠 때 Activity가 다시 만들어지며, 이때는 `onCreate`에서 판정한다.
+- 매니페스트 `screenOrientation`은 Android 15 이하 큰 화면에서 레터박스를 만들므로 쓰지 않는다. 그래서 폰을 가로로 든 채 실행하면 시스템 시작 창이 잠깐 가로로 보일 수 있다.
+
 ## 홈 화면 앱 아이콘
 
 Android Studio에서 일반 Run/Debug 시 공유 설정 [app - MainActivity](../../.run/app-MainActivity.run.xml)를 선택한다. 띠 아이콘으로 전환하면 기본 런처 별칭이 비활성화되므로 이 설정은 MainActivity를 직접 실행한다. 런처 진입 경로는 기기 홈 화면에서 현재 아이콘을 눌러 별도로 확인한다.

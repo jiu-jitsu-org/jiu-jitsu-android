@@ -112,6 +112,11 @@ capture or image-comparison tests.
 | Font scale | `360 x 800 dp` at `1.0`, `1.3`, and `2.0` | Text wrapping, control growth, and overlap |
 | IME visible | `360 x 800 dp`, real keyboard visible | Focused form and primary-action reachability |
 
+Phones (maximum window shortest side below 600 dp) are locked to portrait by the app root
+(see the app module documentation, "화면 방향"). The Landscape case still applies to large-screen
+landscape, multi-window, and desktop-style windows. The 600 dp phone boundary follows the platform's
+sw600dp large-screen rule; it is not a layout breakpoint for screens.
+
 Include status-bar presence, navigation mode, cutouts, RTL, long text, or other cases when relevant
 to the changed UI. Use non-screenshot interaction checks and focused tests in proportion to risk.
 
