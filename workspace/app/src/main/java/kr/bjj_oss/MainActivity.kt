@@ -75,6 +75,7 @@ import kr.bjj_oss.ui.navigation.LocalWebBeltLoginEntry
 import kr.bjj_oss.ui.navigation.MainTabHost
 import kr.bjj_oss.ui.navigation.NavigationAnalyticsViewModel
 import kr.bjj_oss.ui.navigation.selectMainTab
+import kr.bjj_oss.push.pendingTab
 import kr.bjj_oss.competition.navigation.CompetitionDestination
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
@@ -139,11 +140,14 @@ class MainActivity : ComponentActivity() {
             (application as App).noteEntry("push", push.path?.let(::contentOf), push.noticeType)
             return
         }
-        val uri = intent.data
-        val policy = runCatching { kr.bjj_oss.webview.WebUrlPolicy(BuildConfig.OSS_WEB_ORIGIN, BuildConfig.DEBUG) }.getOrNull()
-        val path = uri?.takeIf { policy?.isTrustedDocument(it.toString()) == true }?.path ?: return
-        val content = contentOf(path) ?: return
-        val source = if (uri.getQueryParameter("utm_medium") == "share") "share_link" else "deeplink"
+        // 공유 링크 · 앱 주소. utm은 앱 주소면 안에 실린 https 주소에서 읽는다(iOS openSource(of:)).
+        val link = pushNavigation.acceptLink(intent) ?: return
+        val content = contentOf(link.path.substringBefore('?')) ?: return
+        val source = when {
+            link.utmMedium == "share" -> "share_link"
+            link.viaAppScheme -> "scheme"
+            else -> "deeplink"
+        }
         (application as App).noteEntry(source, content)
     }
 
@@ -236,10 +240,11 @@ fun AppRoot(
         if (currentOutsideSplash) appUpdate.recheckOnResume()
         onStopOrDispose { }
     }
-    val canRoutePush = destination != null &&
-        destination.hasRoute(SplashScreen::class) != true &&
-        destination.hierarchy.none { it.hasRoute(LoginGraph::class) } &&
-        !destination.hasRoute(NickNameScreen::class)
+    // 탭 이동은 지금 화면을 저장 없이 꺼낼 수 있다. 꺼내도 잃을 게 없는 화면(탭 루트 · 보기 전용 · 바로 저장되는 설정)에서만
+    // 탭으로 옮겨 연다. 그 밖(스플래시, 로그인 · 가입, 설정 로그인 창, 학원 · 스타일 · 닉네임 수정, 대회 기록, 내 프로필 편집,
+    // 내 활동 · 차단 목록 웹의 글 수정 등)은 화면을 닫을 때까지 보류한다. iOS는 그 위에 상세를 쌓지만 Android 탭 웹은
+    // 네이티브 화면 아래에 있어 쌓을 수 없다. 로그인 화면은 AppNavHost가 게스트로 넘기며 푼다.
+    val canRoutePush = destination != null && ROUTABLE_DESTINATIONS.any { destination.hasRoute(it) }
     val context = LocalContext.current
     val permissionReplies = remember { mutableListOf<(Boolean) -> Unit>() }
     val history = remember(context) { context.getSharedPreferences("push_permission", Context.MODE_PRIVATE) }
@@ -328,14 +333,18 @@ fun AppRoot(
     LaunchedEffect(pendingPush, canRoutePush, destination) {
         if (pendingPush != null && canRoutePush) {
             greetingIndex = -1
-            // 다른 하단 탭에서 눌렀다면 기존 홈 entry를 되살린다. 상세 WebView 생성은
-            // 홈 컨테이너가 세션/문서 준비를 마친 후 수행하고 그때 클릭을 소비한다.
-            if (destination?.hasRoute(HomeScreen::class) != true) {
-                navController.navigate(HomeScreen) {
-                    popUpTo(HomeScreen) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
+            // 대회 상세는 대회 탭, 그 밖은 홈 탭에서 연다(iOS AppTabFeature). 다른 곳에 있었다면 그 탭 entry를
+            // 되살린다. 상세 WebView 생성은 그 탭 컨테이너가 세션/문서 준비를 마친 후 수행하고 그때 클릭을 소비한다.
+            val tab = pendingTab(pendingPush)
+            val root = if (tab == DockTab.Competition) CompetitionDestination::class else HomeScreen::class
+            if (destination?.hasRoute(root) != true) {
+                navController.selectMainTab(tab)
+                // 대회 탭에서 작성자 프로필을 연 채 떠났으면 저장된 스택이 그 화면까지 되살아나 탭 웹이 가려진다.
+                // 보기 전용인 프로필만 닫는다. 대회 기록 같은 입력 화면이 되살아나면 남겨 두고, 닫으면 그때 연다(위 canRoutePush).
+                // 홈은 popUpTo 대상이라 이미 루트다.
+                while (tab == DockTab.Competition &&
+                    navController.currentDestination?.hasRoute(PublicProfileDestination::class) == true &&
+                    navController.popBackStack()) Unit
             }
         }
     }
@@ -592,3 +601,10 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+/** 보류한 링크 · 푸시를 받아 탭으로 옮겨도 되는 목적지(위 canRoutePush). */
+private val ROUTABLE_DESTINATIONS = listOf(
+    HomeScreen::class, CompetitionDestination::class, ProfileScreen::class, PublicProfileDestination::class,
+    kr.bjj_oss.ui.routes.SettingScreen::class, kr.bjj_oss.setting.NotificationDestination::class,
+    kr.bjj_oss.setting.AnalyticsDestination::class, kr.bjj_oss.setting.DocumentDestination::class,
+)

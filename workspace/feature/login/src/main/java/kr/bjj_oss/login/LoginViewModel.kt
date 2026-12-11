@@ -69,7 +69,8 @@ class LoginViewModel @Inject constructor(
     internal var restoredAccount = false
         private set
     private var generation = 0
-    private var signupOpen = false
+    // 앱 루트가 가입 중인지 읽으므로(isSigningUp) 스냅숏 상태로 둔다.
+    private var signupOpen by mutableStateOf(false)
 
     private var loginEntry: String? = null
     private var providerPending = false
@@ -77,6 +78,13 @@ class LoginViewModel @Inject constructor(
     fun leaveScreen() { generation++; providerPending = false; shownScreens.clear() }
 
     fun enterLogin(sheetOpen: Boolean) { if (!sheetOpen && loginUiState !is UiState.Success) signupOpen = false }
+
+    /**
+     * 화면이 다시 보이면 SNS 화면은 끝난 것이다. 링크가 앱을 앞으로 부르면 위에 떠 있던 카카오 인증 화면이 결과 없이 닫혀
+     * providerPending이 남고, 그러면 웹 로그인 시트 · 설정 로그인 창의 SNS 버튼이 영영 반응하지 않는다. 늦게 오는 결과는
+     * generation으로 걸러지지 않고 그대로 처리된다(이 값은 중복 시작만 막는다).
+     */
+    fun screenResumed() { providerPending = false }
 
     fun dismissSignup() {
         signupOpen = false
@@ -100,6 +108,13 @@ class LoginViewModel @Inject constructor(
 
     var loginUiState by mutableStateOf<UiState<SnsLoginSucceedType>>(UiState.Idle)
         private set
+
+    /**
+     * 서버 로그인 중이거나 가입 시트가 떠 있는지(iOS LoginFeature.isSigningUp). 이 동안 들어온 공유 링크 · 푸시는
+     * 흐름을 끊지 않고 보관한다. 닉네임 화면은 앱 루트가 따로 본다.
+     */
+    val isSigningUp: Boolean
+        get() = signingUp(signupOpen, loginUiState)
 
     /**
      * 가입 시트 열기와 홈 이동에 쓰이는 성공 결과를 한 번 전달한다. ViewModel이 화면 재생성 후에도
@@ -249,3 +264,12 @@ internal fun kakaoFailReason(error: Throwable?): String = when {
     error is AuthError || error is ApiError -> "account_problem"
     else -> "sns_error"
 }
+
+/**
+ * 가입 흐름 판정. SNS 앱 · 화면으로 넘어간 단계(providerPending)는 넣지 않는다(iOS와 같음). 링크가 앱을 앞으로 부르면
+ * 위에 떠 있던 SNS 인증 화면이 닫혀 결과가 오지 않을 수 있어, 넣으면 링크도 로그인 버튼도 영영 기다린다.
+ * 그 사이 링크가 오면 게스트로 열고 로그인은 다시 하면 된다. providerPending은 화면이 다시 보이거나(screenResumed) 떠날 때 풀린다.
+ * 성공 결과를 화면이 아직 처리하지 않은 순간은 넣는다(로그인 직후 게스트로 튀지 않게).
+ */
+internal fun signingUp(signupOpen: Boolean, state: UiState<SnsLoginSucceedType>): Boolean =
+    signupOpen || state is UiState.Loading || state is UiState.Success

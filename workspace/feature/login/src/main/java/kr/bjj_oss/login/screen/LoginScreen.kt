@@ -45,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import kr.bjj_oss.login.LoginViewModel
@@ -99,6 +100,10 @@ fun LoginScreen(
     DisposableEffect(viewModel) {
         viewModel.enterLogin(open)
         onDispose { viewModel.leaveScreen() }
+    }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.screenResumed()
+        onPauseOrDispose { }
     }
     val loading = viewModel.loginUiState is UiState.Loading
     LaunchedEffect(viewModel.loginUiState) {

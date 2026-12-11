@@ -44,5 +44,6 @@
 발송 payload의 notification/data 및 channel_id, 웹의 밸런스/대회/읽음 계약을 기기에서 확인한다.
 서버 수신 설정 화면의 저장 UX와 Android 대회 탭 추가는 이번 요청 범위에 포함하지 않았다.
 대회도 기존 홈 웹 상세로 열며 동일 상세를 강제 reload하지 않는 Android 차이를 문서화했다.
+(이후 #46에서 대회 상세는 대회 탭에서 열도록 바뀜 — [FCM 지침](../development/fcm.md))
 JSON 원문은 로컬 설정으로 유지했으며 커밋하지 않았다. 기존에 추적된 debug JSON의 Git 추적
 해제는 별도 저장소 관리 작업이다.

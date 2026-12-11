@@ -55,6 +55,53 @@
             android:label="@string/app_name"
             android:theme="@style/Theme.JiuJitsuPjt.Starting" />
 
+        <!-- 공유 링크(App Links) · 웹 '앱으로 보기'의 앱 주소를 받아 MainActivity로 넘긴다(LinkEntryActivity).
+             상세 주소만 받는다: 숫자로 시작하는 글 · 대회와 밸런스 게임. 글쓰기 · 검색 · 목록은 브라우저에 남는다.
+             WEB_HOST는 빌드가 보는 웹 주소의 호스트(app/build.gradle.kts), 웹 주소가 없으면 예약 호스트라 아무 링크도 받지 않는다.
+             App Links 검증은 웹의 /.well-known/assetlinks.json(FE #713)에 이 앱 서명 지문이 있어야 된다. -->
+        <activity
+            android:name=".LinkEntryActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="${applicationId}.link"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:host="${WEB_HOST}" />
+                <data android:pathPattern="/community/1.*" />
+                <data android:pathPattern="/community/2.*" />
+                <data android:pathPattern="/community/3.*" />
+                <data android:pathPattern="/community/4.*" />
+                <data android:pathPattern="/community/5.*" />
+                <data android:pathPattern="/community/6.*" />
+                <data android:pathPattern="/community/7.*" />
+                <data android:pathPattern="/community/8.*" />
+                <data android:pathPattern="/community/9.*" />
+                <data android:pathPattern="/community/balance/.*" />
+                <data android:pathPattern="/competition/1.*" />
+                <data android:pathPattern="/competition/2.*" />
+                <data android:pathPattern="/competition/3.*" />
+                <data android:pathPattern="/competition/4.*" />
+                <data android:pathPattern="/competition/5.*" />
+                <data android:pathPattern="/competition/6.*" />
+                <data android:pathPattern="/competition/7.*" />
+                <data android:pathPattern="/competition/8.*" />
+                <data android:pathPattern="/competition/9.*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="bjjossapp" android:host="open" />
+            </intent-filter>
+        </activity>
+
         <!-- 별칭을 비활성화해도 실제 앱 태스크의 루트는 MainActivity로 유지한다. -->
         <activity
             android:name=".LauncherEntryActivity"

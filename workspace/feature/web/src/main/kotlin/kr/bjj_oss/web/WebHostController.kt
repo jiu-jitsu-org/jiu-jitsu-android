@@ -173,7 +173,7 @@ internal class WebHostController(
 
     /**
      * OS 푸시 클릭도 부모를 보존하는 기존 자식 생성 경로를 사용한다. 준비/로그인/작성 보호
-     * 중에는 false를 반환해 앱의 pending 클릭을 유지한다. 동일 상세는 중복 생성/강제 reload하지
+     * 중에는 false를 반환해 앱의 pending 클릭을 유지한다. 동일 상세(쿼리 · 끝 `/` 무시)는 중복 생성/강제 reload하지
      * 않아 작성 중인 DOM 상태를 보호한다. 최대 스택에서도 클릭을 잃지 않고 보류한다.
      */
     fun openPushDetail(path: String): Boolean {
@@ -181,7 +181,7 @@ internal class WebHostController(
         val page = top ?: return false
         if (!page.failed && page.backGuard) return false
         val url = policy.resolveScreenPath(path) ?: return false
-        if (page.currentUrl == url) return true
+        if (isSamePage(page.currentUrl, url)) return true
         if (entries.size >= 8) return false
         open(url, initializeOnFinished = true)
         return true
@@ -548,3 +548,15 @@ internal class WebHostController(
         finishFile(null)
     }
 }
+
+/**
+ * 같은 상세인지 본다. 공유 링크엔 늘 `utm_*`가 붙어 주소 전체로 비교하면 보던 상세가 하나 더 쌓이므로 `utm_*`와 끝 `/`는
+ * 무시한다(iOS WebOrigin.isSamePage). 그 밖의 쿼리(`commentId` 등)가 다르면 다른 화면으로 보고 연다.
+ */
+internal fun isSamePage(current: String?, target: String): Boolean = runCatching {
+    val a = java.net.URI(current ?: return false)
+    val b = java.net.URI(target)
+    fun query(uri: java.net.URI) = uri.rawQuery?.split('&')?.filterNot { it.isEmpty() || it.startsWith("utm_") }?.sorted().orEmpty()
+    a.scheme.equals(b.scheme, true) && a.host.equals(b.host, true) && a.port == b.port &&
+        a.rawPath.orEmpty().trimEnd('/') == b.rawPath.orEmpty().trimEnd('/') && query(a) == query(b)
+}.getOrDefault(false)

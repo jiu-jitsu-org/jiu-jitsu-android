@@ -27,7 +27,8 @@ android {
     buildTypes {
         configureEach {
             with(localFields) {
-                webOrigin()
+                // 공유 링크(App Links)는 이 빌드가 보는 웹 주소의 호스트만 받는다(LinkEntryActivity).
+                manifestPlaceholders["WEB_HOST"] = webOriginWithHost()
                 manifestPlaceholders["KAKAO_NATIVE_APP_KEY"] = stringField("KAKAO_NATIVE_APP_KEY")
                 stringField("NOTICES_PATH")
                 stringField("SERVICE_TERMS_PATH")
