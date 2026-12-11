@@ -31,6 +31,16 @@ MainActivity의 시작 창은 BeltSplash와 같은 파란색을 사용한다. An
 
 ## 홈 화면 앱 아이콘
 
+Android Studio에서 일반 Run/Debug 시 공유 설정 [app - MainActivity](../../.run/app-MainActivity.run.xml)를 선택한다. 띠 아이콘으로 전환하면 기본 런처 별칭이 비활성화되므로 이 설정은 MainActivity를 직접 실행한다. 런처 진입 경로는 기기 홈 화면에서 현재 아이콘을 눌러 별도로 확인한다.
+
 런처 별칭은 별도 태스크의 LauncherEntryActivity로 연결한다. 이 진입점은 MainActivity를 앱 태스크에서 열고 즉시 종료한다. 푸시는 기존처럼 MainActivity로 직접 전달한다.
 
 [LauncherIcon](../src/main/java/kr/bjj_oss/LauncherIcon.kt)은 프로세스가 백그라운드로 이동하고 3초 뒤 MY 프로필을 확인한다. 그 전에 복귀하면 예약을 취소한다. 프로필 미조회 및 세션 만료 시 기존 아이콘을 유지하고, 띠 미설정·로그아웃·탈퇴 시 기본 아이콘을 사용한다. 전환 실패 시 다음 백그라운드 진입에서 다시 확인한다. 별칭 이름은 AndroidManifest.xml과 LauncherIcon에서 일치해야 한다.
+
+앱 교체 시 [LauncherIconUpdateReceiver](../src/main/java/kr/bjj_oss/LauncherIconUpdateReceiver.kt)가 MY_PACKAGE_REPLACED를 수신해 같은 LauncherIcon 인스턴스로 상태를 검사한다. 활성 별칭이 하나면 변경하지 않는다. 기본과 띠 하나가 함께 활성화되면 띠만 남기고, 모두 꺼졌거나 여러 띠가 활성화되면 기본으로 복구한다. 이후 기존 프로필 기반 전환 정책을 따른다. 업데이트 호환성을 위해 기존 별칭 이름과 초기 활성 상태를 유지한다.
+
+검증 시 앱을 한 번 실행한 기기에서 정상·전체 비활성·중복 상태별로 APK를 덮어 설치하고, 앱을 다시 열기 전에 MAIN/LAUNCHER 조회 결과가 예상한 별칭 하나인지 확인한다. 강제 종료 등으로 시스템 방송이 전달되지 않으면 복구가 실행되지 않을 수 있다.
+
+## 백업 복원과 키 유실
+
+Google 백업과 기기 간 전송에서 세션 DataStore를 제외한다. 재설치 후에는 최근 로그인 표시 없이 로그인 화면에서 시작한다.

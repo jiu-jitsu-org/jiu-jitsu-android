@@ -2,7 +2,9 @@ package kr.bjj_oss.data.utils
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -19,6 +21,8 @@ private const val GCM_TAG_BITS = 128
 // GCM 권장 IV 길이: 12바이트(=96비트). 암호화마다 "고유"해야 안전.
 private const val IV_LEN = 12
 
+// 세션과 푸시가 동시에 처음 접근해도 같은 별칭의 키를 두 번 생성하지 않는다.
+@Synchronized
 private fun getOrCreateAesKey(): SecretKey {
     val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
     // 이미 만들어둔 키가 있으면 재사용
@@ -51,10 +55,24 @@ fun encryptToBlob(plain: ByteArray): ByteArray {
 }
 
 fun decryptFromBlob(blob: ByteArray): ByteArray {
-    require(blob.size > IV_LEN) { "Invalid blob" }
+    require(blob.size >= IV_LEN + GCM_TAG_BITS / Byte.SIZE_BITS) { "Invalid blob" }
     val iv = blob.copyOfRange(0, IV_LEN)
     val payload = blob.copyOfRange(IV_LEN, blob.size)
     val cipher = Cipher.getInstance(TRANSFORMATION)
     cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
     return cipher.doFinal(payload)
+}
+
+/**
+ * 예전 백업의 암호문은 새 설치의 키로 인증할 수 없다(AEADBadTagException).
+ * 저장소마다 삭제 범위가 다르므로 여기서는 읽을 수 없다는 결과만 전달한다.
+ * 암호화 쓰기 오류나 코루틴 취소는 이 복구 경로에서 처리하지 않는다.
+ */
+internal fun decryptPreferenceOrNull(encoded: String): String? = try {
+    decryptFromBlob(Base64.getDecoder().decode(encoded)).decodeToString()
+} catch (_: GeneralSecurityException) {
+    null
+} catch (_: IllegalArgumentException) {
+    // Base64 형식 오류 또는 IV와 인증 태그를 담기에 너무 짧은 데이터.
+    null
 }

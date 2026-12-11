@@ -7,7 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import kr.bjj_oss.data.utils.decryptFromBlob
+import kr.bjj_oss.data.utils.decryptPreferenceOrNull
 import kr.bjj_oss.data.utils.encryptToBlob
 import dagger.hilt.android.qualifiers.ApplicationContext
 import jakarta.inject.Inject
@@ -90,9 +90,29 @@ class SecurePreferences @Inject constructor (
     fun getValueToDecrypt(
         key: Preferences.Key<String>,
     ): Flow<String?> = context.appPrefs.data.map { prefs ->
-        prefs[key]?.let { b64 ->
-            val blob = Base64.getDecoder().decode(b64)
-            decryptFromBlob(blob).decodeToString()
+        decryptOrReset(prefs, key)
+    }
+
+    // 같은 스냅샷에서 두 토큰을 읽는다. 갱신 토큰만 손상된 경우에도 앞서 읽은
+    // 액세스 토큰이 메모리에 남아 로그인 상태로 판정되는 것을 막는다.
+    internal suspend fun readTokens(): Pair<String?, String?> {
+        val prefs = context.appPrefs.data.first()
+        val access = decryptOrReset(prefs, PrefKeys.USER_TOKEN)
+        if (access == null && prefs[PrefKeys.USER_TOKEN] != null) return null to null
+        val refresh = decryptOrReset(prefs, PrefKeys.USER_REFRESH_TOKEN)
+        if (refresh == null && prefs[PrefKeys.USER_REFRESH_TOKEN] != null) return null to null
+        return access to refresh
+    }
+
+    private suspend fun decryptOrReset(prefs: Preferences, key: Preferences.Key<String>): String? {
+        val encoded = prefs[key] ?: return null
+        return decryptPreferenceOrNull(encoded) ?: run {
+            // 일반 로그아웃과 달리 최근 로그인도 같은 키로 암호화되어 복구할 수 없다.
+            // 읽기 이후 새 로그인이나 토큰 갱신이 완료됐다면 새 세션은 보존한다.
+            context.appPrefs.edit { current ->
+                if (current == prefs) current.clear()
+            }
+            null
         }
     }
 }

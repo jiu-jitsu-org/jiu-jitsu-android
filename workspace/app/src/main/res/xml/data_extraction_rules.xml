@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <!-- 클라우드 복원과 기기간 직접 전송 모두 설치 단위 푸시 상태를 제외한다. -->
+    <!-- 클라우드 복원과 기기 간 직접 전송 모두 세션과 설치 단위 푸시 상태를 제외한다. -->
     <cloud-backup>
+        <!-- Android Keystore 키는 복원되지 않으므로 세션과 최근 로그인 암호문도 제외한다. -->
+        <exclude domain="file" path="datastore/jiu_jitsu_app_prefs.preferences_pb" />
         <exclude domain="file" path="datastore/push_registration.preferences_pb" />
         <exclude domain="sharedpref" path="push_permission.xml" />
     </cloud-backup>
     <device-transfer>
+        <!-- Android Keystore 키는 복원되지 않으므로 세션과 최근 로그인 암호문도 제외한다. -->
+        <exclude domain="file" path="datastore/jiu_jitsu_app_prefs.preferences_pb" />
         <exclude domain="file" path="datastore/push_registration.preferences_pb" />
         <exclude domain="sharedpref" path="push_permission.xml" />
     </device-transfer>

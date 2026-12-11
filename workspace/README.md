@@ -33,4 +33,6 @@ Repository working rules are in [`AGENTS.md`](AGENTS.md).
 
 The app build requires `app/google-services.json` or a variant-specific Google Services configuration. See [Development](app/docs/development/index.md) for module-level verification commands and [Operations](app/docs/operations/index.md) for release constraints.
 
+For Android Studio Run/Debug, select **app - MainActivity**. See the [repository README](../README.md#android-studio-앱-실행-및-아이콘-테스트) for setup and launcher verification.
+
 공통 WebView의 [상세 분석·작업 계획](core/webview/docs/workstreams/shared-webview.md)과 [개발 지침](core/webview/docs/development/webview.md)을 참고하세요.

@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kr.bjj_oss.data.utils.decryptFromBlob
+import kr.bjj_oss.data.utils.decryptPreferenceOrNull
 import kr.bjj_oss.data.utils.encryptToBlob
 import kotlinx.coroutines.flow.first
 import java.util.Base64
@@ -23,8 +23,14 @@ internal class PushRegistrationStore @Inject constructor(
     private val deletionKey = booleanPreferencesKey("pending_deletion")
     private val deviceKey = stringPreferencesKey("installation_id")
 
-    override suspend fun cachedToken(): String? = context.pushPreferences.data.first()[tokenKey]?.let {
-        decryptFromBlob(Base64.getDecoder().decode(it)).decodeToString()
+    override suspend fun cachedToken(): String? = context.pushPreferences.data.first()[tokenKey]?.let { encoded ->
+        decryptPreferenceOrNull(encoded) ?: run {
+            // 설치 ID와 서버 폐기 대기는 유지하고, 그 사이 새로 발급된 토큰은 건드리지 않는다.
+            context.pushPreferences.edit { prefs ->
+                if (prefs[tokenKey] == encoded) prefs.remove(tokenKey)
+            }
+            null
+        }
     }
 
     override suspend fun cacheToken(token: String?) {
