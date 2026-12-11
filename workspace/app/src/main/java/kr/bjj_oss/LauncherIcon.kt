@@ -59,24 +59,31 @@ class LauncherIcon @Inject constructor(
         }
     }
 
+    internal fun repairAfterUpdate() {
+        switchTo(requested = null, caller = kotlin.coroutines.EmptyCoroutineContext)
+    }
+
     @Synchronized
-    private fun switchTo(target: String, caller: kotlin.coroutines.CoroutineContext) {
+    private fun switchTo(requested: String?, caller: kotlin.coroutines.CoroutineContext) {
         val manager = context.packageManager
-        // 구버전에서도 런처 진입점이 사라지지 않도록 새 아이콘부터 활성화한다.
-        val changes = aliases.sortedBy { it != target }.mapNotNull { alias ->
+        val enabledAliases = aliases.filter { alias ->
             val component = ComponentName(context, "kr.bjj_oss.launcher.$alias")
-            val enabled = when (manager.getComponentEnabledSetting(component)) {
+            when (manager.getComponentEnabledSetting(component)) {
                 PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> alias == "Default"
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
                 else -> false
             }
-            if (enabled == (alias == target)) return@mapNotNull null
+        }
+        val target = requested ?: recoveryTarget(enabledAliases) ?: return
+        // 구버전에서도 런처 진입점이 사라지지 않도록 새 아이콘부터 활성화한다.
+        val changes = aliases.sortedBy { it != target }.mapNotNull { alias ->
+            if ((alias in enabledAliases) == (alias == target)) return@mapNotNull null
             val state = when {
                 (alias == target) == (alias == "Default") -> PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
                 alias == target -> PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                 else -> PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             }
-            component to state
+            ComponentName(context, "kr.bjj_oss.launcher.$alias") to state
         }
         if (changes.isEmpty()) return
         caller.ensureActive()
@@ -90,4 +97,10 @@ class LauncherIcon @Inject constructor(
             }
         }
     }
+}
+
+// 정상 상태는 건드리지 않는다. 띠가 여러 개면 프로필 확인 전까지 기본 아이콘을 사용한다.
+internal fun recoveryTarget(enabledAliases: List<String>): String? {
+    if (enabledAliases.size == 1) return null
+    return enabledAliases.filterNot { it == "Default" }.singleOrNull() ?: "Default"
 }

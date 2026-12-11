@@ -2,6 +2,8 @@
 
 This document records the currently evidenced build, release, and incident-response process. It must not imply automation or ownership that does not exist in the repository.
 
+홈 화면 아이콘 변경과 업데이트 복구 정책은 [앱 아이콘 변경 및 운영 검토](launcher-icon-review.md)를 참조한다.
+
 ## Current Build Artifacts
 
 APK and AAB artifacts remain in the standard module build directories: `app/build/outputs/apk/`
