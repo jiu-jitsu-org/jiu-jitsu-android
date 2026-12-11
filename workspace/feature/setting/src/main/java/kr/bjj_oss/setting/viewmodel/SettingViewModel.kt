@@ -11,11 +11,12 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kr.bjj_oss.data.repository.*
 import kr.bjj_oss.model.*
+import kr.bjj_oss.ui.state.authFailureNotice
 import kr.bjj_oss.setting.R
 import kr.bjj_oss.setting.model.SettingUiState
 
 internal sealed interface AccountEffect {
-    data class Message(val text: Int) : AccountEffect
+    data class Message(val text: Int, val serverMessage: String? = null) : AccountEffect
     data class GuestHome(val withdrawn: Boolean) : AccountEffect
 }
 
@@ -24,8 +25,11 @@ class SettingViewModel @Inject constructor(
     private val sessions: SessionRepository,
     private val versions: BootStrapRepository,
     internal val analytics: AnalyticsRepository,
+    private val recentErrors: RecentErrorRepository,
     private val webSession: WebSessionRepository,
 ) : ViewModel() {
+    internal val recentError get() = recentErrors.latest
+
     private val state = MutableStateFlow(SettingUiState())
     internal val uiState = state.asStateFlow()
     private val events = Channel<AccountEffect>(Channel.UNLIMITED)
@@ -74,14 +78,9 @@ class SettingViewModel @Inject constructor(
                         is AppResult.Failure -> {
                             val error = result.error
                             analytics.recordErrorShown(error)
-                            val code = error.serverCode ?: error.httpCode?.toString()
-                            if (code != null) state.update { it.copy(lastError = code to System.currentTimeMillis()) }
-                            val message = when {
-                                error.message?.contains("timeout", true) == true -> R.string.settings_timeout
-                                error.kind == AppErrorKind.NETWORK -> R.string.settings_network_error
-                                else -> R.string.settings_generic_error
-                            }
-                            events.send(AccountEffect.Message(message))
+                            val notice = error.authFailureNotice()
+                            recentErrors.record(notice.code)
+                            events.send(AccountEffect.Message(notice.messageRes, notice.serverMessage))
                             return@launch
                         }
                         is AppResult.Success -> if (!result.data) {

@@ -32,15 +32,25 @@ import kr.bjj_oss.login.model.SnsLoginSucceedType
 import kr.bjj_oss.model.AppError
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.data.repository.SnsLoginRepository.Outcome
-import kr.bjj_oss.ui.state.UiState
-import kr.bjj_oss.ui.state.toUiError
+import kr.bjj_oss.ui.R as UiR
+import kr.bjj_oss.ui.state.AuthFailureNotice
+import kr.bjj_oss.ui.state.authFailureNotice
+import kr.bjj_oss.data.repository.RecentErrorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+internal sealed interface LoginUiState {
+    data object Idle : LoginUiState
+    data object Loading : LoginUiState
+    data class Success(val result: SnsLoginSucceedType) : LoginUiState
+    data class Error(val notice: AuthFailureNotice) : LoginUiState
+}
+
 /** Owns provider sign-in and converts its credential into an application session. */
 @HiltViewModel
 class LoginViewModel @Inject constructor(
+    private val recentErrors: RecentErrorRepository,
     private val analytics: AnalyticsRepository,
     private val snsLoginRepository: SnsLoginRepository,
     private val sessionRepository: SessionRepository,
@@ -78,7 +88,7 @@ class LoginViewModel @Inject constructor(
 
     fun leaveScreen() { generation++; providerPending = false; shownScreens.clear() }
 
-    fun enterLogin(sheetOpen: Boolean) { if (!sheetOpen && loginUiState !is UiState.Success) signupOpen = false }
+    fun enterLogin(sheetOpen: Boolean) { if (!sheetOpen && loginUiState !is LoginUiState.Success) signupOpen = false }
 
     fun dismissSignup() {
         signupOpen = false
@@ -86,21 +96,21 @@ class LoginViewModel @Inject constructor(
     }
 
     private fun accepts(attempt: Int) = attempt == generation && !signupOpen &&
-        loginUiState !is UiState.Loading && loginUiState !is UiState.Success
+        loginUiState !is LoginUiState.Loading && loginUiState !is LoginUiState.Success
 
-    private fun failed(reason: String = "sns_error") {
+    private fun failed(failure: ProviderFailure = ProviderFailure.Other) {
         providerPending = false
-        analytics.record("login_fail", mapOf("method" to loginType.type.lowercase(), "reason" to reason))
+        analytics.record("login_fail", mapOf("method" to loginType.type.lowercase(), "reason" to failure.analyticsReason))
         // SNS 단계 실패는 서버 코드가 없어 종류를 모른다(iOS도 SNS 오류는 unknown).
         analytics.recordErrorShown(ErrorShownType.UNKNOWN)
-        loginUiState = UiState.Error(message = "", retryable = true)
+        loginUiState = LoginUiState.Error(AuthFailureNotice(failure.messageRes))
     }
 
     fun consumeError() {
-        if (loginUiState is UiState.Error) loginUiState = UiState.Idle
+        if (loginUiState is LoginUiState.Error) loginUiState = LoginUiState.Idle
     }
 
-    var loginUiState by mutableStateOf<UiState<SnsLoginSucceedType>>(UiState.Idle)
+    internal var loginUiState by mutableStateOf<LoginUiState>(LoginUiState.Idle)
         private set
 
     /**
@@ -109,8 +119,8 @@ class LoginViewModel @Inject constructor(
      */
     internal fun consumeLoginSuccess(): SnsLoginSucceedType? {
         val state = loginUiState
-        if (state !is UiState.Success) return null
-        loginUiState = UiState.Idle
+        if (state !is LoginUiState.Success) return null
+        loginUiState = LoginUiState.Idle
         return state.result
     }
 
@@ -196,7 +206,7 @@ class LoginViewModel @Inject constructor(
         val accountCallback: (OAuthToken?, Throwable?) -> Unit = { token, error ->
             if (accepts(attempt)) {
                 if (token != null && error == null) exchange(LoginType.KAKAO_ACCOUNT, token.accessToken)
-                else if (error is ClientError && error.reason == ClientErrorCause.Cancelled) cancelled() else failed(kakaoFailReason(error))
+                else if (error is ClientError && error.reason == ClientErrorCause.Cancelled) cancelled() else failed(kakaoFailure(error))
             }
         }
 
@@ -216,7 +226,7 @@ class LoginViewModel @Inject constructor(
         providerPending = false
         generation++
         loginType = provider
-        loginUiState = UiState.Loading
+        loginUiState = LoginUiState.Loading
         viewModelScope.launch {
             when (
                 val result = snsLoginRepository.login(
@@ -227,7 +237,7 @@ class LoginViewModel @Inject constructor(
                 is AppResult.Success -> when (val outcome = result.data) {
                     Outcome.SignupRequired -> {
                         signupOpen = true
-                        loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_UP)
+                        loginUiState = LoginUiState.Success(SnsLoginSucceedType.SIGN_UP)
                     }
                     is Outcome.SignedIn -> {
                         restoredAccount = outcome.restored
@@ -236,14 +246,16 @@ class LoginViewModel @Inject constructor(
                             put("restored", outcome.restored.toString())
                             loginEntry?.let { put("from", it) }
                         })
-                        loginUiState = UiState.Success(SnsLoginSucceedType.SIGN_IN)
+                        loginUiState = LoginUiState.Success(SnsLoginSucceedType.SIGN_IN)
                     }
                 }
 
                 is AppResult.Failure -> {
                     analytics.record("login_fail", mapOf("method" to provider.type.lowercase(), "reason" to serverLoginFailReason(result.error)))
                     analytics.recordErrorShown(result.error)
-                    loginUiState = result.error.toUiError()
+                    val notice = result.error.authFailureNotice()
+                    recentErrors.record(notice.code)
+                    loginUiState = LoginUiState.Error(notice)
                 }
             }
         }
@@ -256,8 +268,14 @@ internal fun serverLoginFailReason(error: AppError): String =
     if (error.serverCode in setOf("U0004", "U0005")) "account_problem" else "server_error"
 
 /** 카카오 단계 실패의 login_fail reason. 필수 동의 거부는 permission_required, 그 밖의 인증 · API 실패는 account_problem(iOS AuthErrorMapper). */
-internal fun kakaoFailReason(error: Throwable?): String = when {
-    error is AuthError && error.reason == AuthErrorCause.AccessDenied -> "permission_required"
-    error is AuthError || error is ApiError -> "account_problem"
-    else -> "sns_error"
+internal enum class ProviderFailure(val analyticsReason: String, val messageRes: Int) {
+    PermissionRequired("permission_required", UiR.string.auth_kakao_permission),
+    KakaoAccount("account_problem", UiR.string.auth_kakao_account),
+    Other("sns_error", UiR.string.auth_retry),
+}
+
+internal fun kakaoFailure(error: Throwable?): ProviderFailure = when {
+    error is AuthError && error.reason == AuthErrorCause.AccessDenied -> ProviderFailure.PermissionRequired
+    error is AuthError || error is ApiError -> ProviderFailure.KakaoAccount
+    else -> ProviderFailure.Other
 }

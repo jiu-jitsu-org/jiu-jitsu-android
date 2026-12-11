@@ -77,3 +77,5 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 
 - [NotificationViewModel](../src/main/java/kr/bjj_oss/setting/viewmodel/NotificationViewModel.kt)
 - [SettingViewModel](../src/main/java/kr/bjj_oss/setting/viewmodel/SettingViewModel.kt)
+
+탈퇴 실패는 공통 인증 안내를 따른다. 문의 메일을 열 때 앱 메모리의 최근 오류를 읽어 회원과 게스트 모두에게 코드와 시각을 첨부한다.

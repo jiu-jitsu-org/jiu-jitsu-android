@@ -18,7 +18,7 @@ class LoginFailReasonTest {
     }
 
     @Test fun unknownSnsFailuresAreSnsErrors() {
-        assertEquals("sns_error", kakaoFailReason(IllegalStateException()))
-        assertEquals("sns_error", kakaoFailReason(null))
+        assertEquals("sns_error", kakaoFailure(IllegalStateException()).analyticsReason)
+        assertEquals("sns_error", kakaoFailure(null).analyticsReason)
     }
 }

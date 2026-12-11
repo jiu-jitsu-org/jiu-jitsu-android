@@ -57,7 +57,7 @@ import kr.bjj_oss.login.model.SnsLoginSucceedType
 import kr.bjj_oss.ui.belt.BeltLogin
 import kr.bjj_oss.ui.components.button.PressableButton
 import kr.bjj_oss.ui.components.button.PressableTextButton
-import kr.bjj_oss.ui.state.UiState
+import kr.bjj_oss.login.LoginUiState
 import kr.bjj_oss.ui.theme.AppleBg
 import kr.bjj_oss.ui.theme.Color1F1F1F
 import kr.bjj_oss.ui.theme.ColorComponents
@@ -100,10 +100,11 @@ fun LoginScreen(
         viewModel.enterLogin(open)
         onDispose { viewModel.leaveScreen() }
     }
-    val loading = viewModel.loginUiState is UiState.Loading
+    val loading = viewModel.loginUiState is LoginUiState.Loading
     LaunchedEffect(viewModel.loginUiState) {
-        if (viewModel.loginUiState is UiState.Error) {
-            android.widget.Toast.makeText(context, R.string.login_failed, android.widget.Toast.LENGTH_SHORT).show()
+        val failure = viewModel.loginUiState as? LoginUiState.Error
+        if (failure != null) {
+            android.widget.Toast.makeText(context, failure.notice.message(context), android.widget.Toast.LENGTH_SHORT).show()
             viewModel.consumeError()
         }
         // 로그인 성공은 가입 시트 열기 또는 홈 이동으로 한 번 처리한다.

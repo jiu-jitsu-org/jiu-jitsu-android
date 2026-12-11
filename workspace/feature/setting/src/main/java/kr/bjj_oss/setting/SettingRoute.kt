@@ -39,7 +39,7 @@ fun SettingRoute(
                     append("\n\n\n-----\n")
                     append(context.getString(R.string.settings_mail_info, versionName, versionCode, Build.VERSION.RELEASE, Build.MODEL.ifBlank { "unknown" }))
                     if (state.isLoggedIn == true) state.userId?.let { append("\n" + context.getString(R.string.settings_mail_member, it)) }
-                    state.lastError?.let { (code, timestamp) ->
+                    model.recentError?.let { (code, timestamp) ->
                         val time = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.KOREA).format(Date(timestamp))
                         append("\n" + context.getString(R.string.settings_mail_error, code, time))
                     }

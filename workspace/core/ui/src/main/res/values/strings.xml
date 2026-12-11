@@ -25,4 +25,11 @@
     <string name="dock_scroll_to_top">맨 위로</string>
     <string name="profile_change_suspended">이용이 제한된 계정이라 프로필을 바꿀 수 없어요.</string>
     <string name="profile_change_suspended_until">이용이 제한된 계정이에요. %1$s까지 프로필을 바꿀 수 없어요.</string>
+    <string name="auth_retry">잠시 문제가 생겼어요. 다시 시도해 주세요</string>
+    <string name="auth_verification_failed">로그인 정보를 확인하지 못했어요. 다시 시도해 주세요</string>
+    <string name="auth_suspended">이용이 제한된 계정이에요</string>
+    <string name="auth_timeout">서버 응답이 늦어요. 잠시 후 다시 시도해 주세요</string>
+    <string name="auth_network">연결이 불안정해요</string>
+    <string name="auth_kakao_permission">서비스를 이용하려면 [필수 동의 항목] 제공에 동의해 주세요</string>
+    <string name="auth_kakao_account">카카오 계정을 확인한 뒤 다시 시도해 주세요</string>
 </resources>

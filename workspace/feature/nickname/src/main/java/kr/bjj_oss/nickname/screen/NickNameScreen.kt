@@ -134,9 +134,10 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
         }
         BackHandler { if (confirmExit) confirmExit = false else requestExit() }
         LaunchedEffect(error) {
-            if (error) {
+            error?.let { notice ->
                 focus.clearFocus()
-                Toast.makeText(context, R.string.nickname_network_error, Toast.LENGTH_LONG).show()
+                Toast.makeText(context, notice.message(context), Toast.LENGTH_LONG).show()
+                model.consumeFailure()
             }
         }
         val dialog = remember { MutableTransitionState(false) }

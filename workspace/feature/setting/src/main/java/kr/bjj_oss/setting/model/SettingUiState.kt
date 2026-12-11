@@ -8,5 +8,4 @@ internal data class SettingUiState(
     val isWithdrawing: Boolean = false,
     val logoutFailed: Boolean = false,
     val updateAvailable: Boolean = false,
-    val lastError: Pair<String, Long>? = null,
 )

@@ -20,7 +20,7 @@ import kotlin.math.abs
 
 @Composable
 internal fun BoxScope.SettingsToast(text: Int, padding: PaddingValues, action: Int? = null,
-                                    onAction: () -> Unit = {}, onDismiss: () -> Unit = {}) {
+                                    onAction: () -> Unit = {}, onDismiss: () -> Unit = {}, serverMessage: String? = null) {
     val success = text == R.string.settings_logged_out
     val info = text == R.string.settings_inquiry_copied
     Row(Modifier.align(Alignment.BottomCenter).padding(padding).padding(24.dp).widthIn(max = 600.dp).fillMaxWidth()
@@ -43,7 +43,7 @@ internal fun BoxScope.SettingsToast(text: Int, padding: PaddingValues, action: I
                 info -> R.color.settings_toast_info
                 else -> R.color.settings_toast_error
             }))
-        Text(stringResource(text), Modifier.weight(1f), color = colorResource(R.color.settings_on_accent), style = labelStyle(14))
+        Text(serverMessage ?: stringResource(text), Modifier.weight(1f), color = colorResource(R.color.settings_on_accent), style = labelStyle(14))
         if (action != null) Text(stringResource(action), Modifier.clickable(role = Role.Button, onClick = onAction).padding(6.dp),
             color = colorResource(R.color.settings_toast_action), style = labelStyle(12, true))
     }

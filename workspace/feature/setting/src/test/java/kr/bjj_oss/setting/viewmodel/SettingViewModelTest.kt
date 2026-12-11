@@ -109,7 +109,22 @@ class SettingViewModelTest {
         assertEquals(0, sessions.clearCalls)
     }
 
-    private fun createModel(sessions: SessionRepository) = SettingViewModel(sessions,
+    @Test fun guestSupportReadsLatestCodedFailureAcrossScreens() = runTest(dispatcher) {
+        val history = RecentErrorRepository()
+        history.record("U0005")
+        val recorded = history.latest!!
+        val model = createModel(FakeSessions(), history)
+        runCurrent()
+        assertEquals(false, model.uiState.value.isLoggedIn)
+        assertEquals("U0005", recorded.code)
+        assertEquals(recorded, model.recentError)
+        history.record(null)
+        assertEquals(recorded, model.recentError)
+        history.record("503")
+        assertEquals("503", model.recentError?.code)
+    }
+
+    private fun createModel(sessions: SessionRepository, history: RecentErrorRepository = RecentErrorRepository()) = SettingViewModel(sessions,
         object : BootStrapRepository {
             override val cachedInfo: BootStrapInfo? = null
             override suspend fun getBootStrapInfo(): AppResult<BootStrapInfo> = error("Unused")
@@ -124,6 +139,7 @@ class SettingViewModelTest {
             override fun recordWeb(name: String, strings: Map<String, String>, integers: Map<String, Long>) = Unit
             override fun record(name: String, parameters: Map<String, String>, surface: String) = Unit
         },
+        history,
         object : WebSessionRepository {
             override val tokenRotations = kotlinx.coroutines.flow.emptyFlow<Long>()
             override val origin = ""

@@ -87,3 +87,5 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 
 구글 계정 선택 요청에서 `NoCredentialException`이 발생하면 계정을 추가할 수 있는 구글 로그인 화면을 한 번 요청한다.
 두 요청은 하나의 로그인 시도로 처리한다. 어느 화면에서든 사용자가 취소하면 토스트 없이 다시 로그인할 수 있다.
+
+SNS 취소는 조용히 닫고, 카카오 필수 동의 거부와 계정 문제는 별도 토스트로 안내한다. 서버 로그인 실패는 공통 인증 안내를 표시하고 문의용 코드를 기록한다.

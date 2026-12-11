@@ -72,3 +72,5 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 
 - [Adaptive Compose UI](development/adaptive-ui.md)
 - [Belt Crowd Android 구현](workstreams/belt-crowd.md)
+
+인증 실패 안내는 `AppError.authFailureNotice()`에서 고른다. 서버 원문은 U0004·U0005에서만 표시한다.

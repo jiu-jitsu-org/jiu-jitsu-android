@@ -77,3 +77,5 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 - [NickNameViewModel](../src/main/java/kr/bjj_oss/nickname/NickNameViewModel.kt)
 
 MY 닉네임 편집에서 U0017을 받으면 기존 닉네임을 유지하고 화면을 닫은 뒤 계정 제한 토스트를 표시한다.
+
+가입의 닉네임 거절, 가입 만료, 재전송 후 복구를 먼저 처리한다. 나머지 실패는 공통 인증 안내로 표시하며 서버 코드 또는 HTTP 상태를 문의용으로 기록한다.

@@ -8,11 +8,14 @@ import kr.bjj_oss.data.repository.SessionRepository
 import kr.bjj_oss.data.repository.UserRepository
 import kr.bjj_oss.data.repository.recordErrorShown
 import kr.bjj_oss.domain.isValidUserNickName
+import kr.bjj_oss.model.AppError
 import kr.bjj_oss.model.AppErrorKind
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.SessionUpdate
 import kr.bjj_oss.nickname.model.NickNameState
-import kr.bjj_oss.ui.state.toUiError
+import kr.bjj_oss.ui.state.AuthFailureNotice
+import kr.bjj_oss.ui.state.authFailureNotice
+import kr.bjj_oss.data.repository.RecentErrorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +33,7 @@ sealed interface NickNameAction {
 /** Handles local syntax validation, server duplication checks, and final account creation. */
 @HiltViewModel
 class NickNameViewModel @Inject constructor(
+    private val recentErrors: RecentErrorRepository,
     private val analytics: AnalyticsRepository,
     private val userRepository: UserRepository,
     private val sessionRepository: SessionRepository,
@@ -39,7 +43,7 @@ class NickNameViewModel @Inject constructor(
     private val mutableValidateNickNameState = MutableStateFlow<NickNameState>(NickNameState.Idle)
     val validateNickNameState = mutableValidateNickNameState.asStateFlow()
 
-    private val mutableErrorUiState = MutableStateFlow(false)
+    private val mutableErrorUiState = MutableStateFlow<AuthFailureNotice?>(null)
     val errorUiState = mutableErrorUiState.asStateFlow()
 
     private val mutableLoadingUiState = MutableStateFlow(false)
@@ -67,7 +71,7 @@ class NickNameViewModel @Inject constructor(
                 checkGeneration++
                 checkJob?.cancel()
                 checkedNickname = null
-                mutableErrorUiState.value = false
+                mutableErrorUiState.value = null
                 mutableLoadingUiState.value = false
                 mutableValidateNickNameState.value = NickNameState.Idle
             }
@@ -99,7 +103,7 @@ class NickNameViewModel @Inject constructor(
                             loginInfo.userInfo?.snsProvider.isNullOrBlank()) {
                             uncertainNickname = inputNickName
                             analytics.recordErrorShown(ErrorShownType.UNKNOWN)
-                            mutableErrorUiState.value = true
+                            mutableErrorUiState.value = AuthFailureNotice()
                             return@launch
                         }
                         sessionRepository.updateSession(
@@ -120,21 +124,22 @@ class NickNameViewModel @Inject constructor(
 
                     is AppResult.Failure -> {
                         val error = result.error
-                        val duplicate = error.httpCode == 409 || error.message?.contains("중복") == true ||
-                            error.message?.contains("이미 사용") == true
+                        val duplicate = error.serverCode == "R0003" || (error.serverCode.isNullOrBlank() &&
+                            (error.httpCode == 409 || error.message?.contains("중복") == true ||
+                                error.message?.contains("이미 사용") == true))
                         val rejected = !(uncertainNickname == inputNickName && (duplicate || error.httpCode == 500)) &&
-                            error.serverCode != "A0003" && (duplicate || error.httpCode == 400)
+                            error.serverCode != "A0003" && (duplicate || error.serverCode == "R0004")
                         if (rejected) analytics.recordNicknameRejected(error.serverCode) else analytics.recordErrorShown(error)
                         when {
                             error.serverCode == "A0003" -> restart(R.string.signup_expired)
                             uncertainNickname == inputNickName && (duplicate || error.httpCode == 500) ->
                                 restart(R.string.signup_possibly_complete)
                             duplicate -> mutableValidateNickNameState.value = NickNameState.DuplicateError
-                            error.httpCode == 400 -> mutableValidateNickNameState.value = NickNameState.ValidationError
+                            error.serverCode == "R0004" -> mutableValidateNickNameState.value = NickNameState.ValidationError
                             else -> {
                                 if (error.kind in setOf(AppErrorKind.NETWORK, AppErrorKind.SERIALIZATION) ||
                                     error.httpCode in 502..504) uncertainNickname = inputNickName
-                                mutableErrorUiState.value = true
+                                showFailure(error)
                             }
                         }
                     }
@@ -165,20 +170,30 @@ class NickNameViewModel @Inject constructor(
 
                 is AppResult.Failure -> {
                     if (generation != checkGeneration) return@launch
-                    val error = result.error.toUiError()
-                    if (error.serverCode != "A0003" && error.code == 400) analytics.recordNicknameRejected(result.error.serverCode)
+                    val error = result.error
+                    if (error.serverCode in setOf("R0003", "R0004")) analytics.recordNicknameRejected(result.error.serverCode)
                     else analytics.recordErrorShown(result.error)
                     if (error.serverCode == "A0003") restart(R.string.signup_expired)
-                    else if (error.code == 400) {
+                    else if (error.serverCode == "R0004") {
+                        mutableValidateNickNameState.value = NickNameState.ValidationError
+                    } else if (error.serverCode == "R0003") {
                         mutableValidateNickNameState.value = NickNameState.DuplicateError
                     } else {
-                        mutableErrorUiState.value = true
+                        showFailure(error)
                     }
                 }
             }
             mutableLoadingUiState.value = false
         }
     }
+
+    private fun showFailure(error: AppError) {
+        val notice = error.authFailureNotice()
+        recentErrors.record(notice.code)
+        mutableErrorUiState.value = notice
+    }
+
+    internal fun consumeFailure() { mutableErrorUiState.value = null }
 
     private fun restart(messageRes: Int) {
         sessionRepository.setTransientAccessToken(null)
@@ -187,7 +202,7 @@ class NickNameViewModel @Inject constructor(
 
     private fun beginRequest() {
         mutableLoadingUiState.value = true
-        mutableErrorUiState.value = false
+        mutableErrorUiState.value = null
     }
 }
 

@@ -38,9 +38,9 @@ fun SettingsHost(
     var competitionRequest by rememberSaveable { mutableStateOf(false) }
     var competitionDialog by rememberSaveable { mutableStateOf(false) }
     var completed by rememberSaveable { mutableStateOf(false) }
-    var toast by remember { mutableStateOf<Int?>(null) }
+    var toast by remember { mutableStateOf<AccountEffect.Message?>(null) }
     var sequence by remember { mutableIntStateOf(0) }
-    val showToast: (Int) -> Unit = { toast = it; sequence++ }
+    val showToast: (Int) -> Unit = { toast = AccountEffect.Message(it); sequence++ }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed = notifications.canDisplay()
         notifications.recordPermissionResult(granted, enabled = allowed == true, competition = competitionRequest)
@@ -80,7 +80,7 @@ fun SettingsHost(
     LaunchedEffect(account) {
         account.effects.collect {
             when (it) {
-                is AccountEffect.Message -> showToast(it.text)
+                is AccountEffect.Message -> { toast = it; sequence++ }
                 is AccountEffect.GuestHome -> {
                     guestHome()
                     if (it.withdrawn) completed = true else showToast(R.string.settings_logged_out)
@@ -95,7 +95,7 @@ fun SettingsHost(
     LaunchedEffect(sequence) { if (toast != null) { delay(2000); toast = null } }
     Box(Modifier.fillMaxSize()) {
         content(allowed) { enable(false) }
-        toast?.let { SettingsToast(it, padding, onDismiss = { toast = null }) }
+        toast?.let { SettingsToast(it.text, padding, serverMessage = it.serverMessage, onDismiss = { toast = null }) }
     }
     // 로그아웃도 서버 · 기기 알림 토큰 정리가 끝날 때까지 걸릴 수 있어 탈퇴와 같은 덮개로 조작과 뒤로가기를 막는다.
     if (state.isWithdrawing || state.isLoggingOut) Dialog(onDismissRequest = {},
