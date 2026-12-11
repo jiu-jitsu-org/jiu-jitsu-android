@@ -149,7 +149,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // 매니페스트 configChanges로 회전 · 접기 · 펼치기에서는 재생성 없이 이곳으로 온다.
+        // 매니페스트 configChanges로 회전 · 접기 · 펼치기와 다크 모드 · 글꼴 · 디스플레이 크기 · 언어 변경은
+        // 재생성 없이 이곳으로 온다. 재생성되면 홈 · 대회 WebView가 파기돼 보던 화면과 입력이 사라진다.
         applyOrientationPolicy()
     }
 

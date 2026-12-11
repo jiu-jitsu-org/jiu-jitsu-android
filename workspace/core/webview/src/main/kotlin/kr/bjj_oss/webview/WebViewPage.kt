@@ -123,6 +123,8 @@ class WebViewPage(
             if (right - left != oldRight - oldLeft) applyBottomContentInset()
             scrollView.reportPosition()
         }
+        // 디스플레이 크기 변경은 폭(px)이 같아도 CSS px 비율을 바꾸므로 인셋을 다시 계산한다.
+        scrollView.configurationChanged = ::applyBottomContentInset
         if (frameAwareBridge && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             val capabilities = buildList {
                 add("ANALYTICS_EVENT")
@@ -392,16 +394,25 @@ class WebViewPage(
                     'pointer-events:none; height:var(--oss-native-bottom-space,0px); }';
                 document.head.appendChild(style);
             }
-            document.documentElement.style.setProperty('--app-header-obscured-top',
-                (${headerPixels} * window.innerWidth / ${view.width}) + 'px');
-            const height = ${inset} * window.innerWidth / ${view.width};
-            // 도크 예약 높이와 기기 safe-area는 서로 다른 값이다. 웹 FAB는 전자를 사용할 수 있다.
-            document.documentElement.style.setProperty('--app-tab-bar-reserved-height', height + 'px');
-            document.documentElement.style.setProperty('--app-safe-area-inset-top',
-                (${if (home) headerPixels else 0} * window.innerWidth / ${view.width}) + 'px');
-            document.documentElement.style.setProperty('--app-safe-area-inset-bottom',
-                (${deviceBottomInset} * window.innerWidth / ${view.width}) + 'px');
-            document.documentElement.style.setProperty('--oss-native-bottom-space', height + 'px');
+            // px 원값을 두고 현재 innerWidth로 환산한다. 디스플레이 크기가 재생성 없이 바뀌면 렌더러의
+            // 배율 반영이 이 스크립트보다 늦을 수 있어 resize 때 다시 계산한다.
+            window.__ossNativeInsets = { width: ${view.width}, header: ${headerPixels}, inset: ${inset},
+                top: ${if (home) headerPixels else 0}, bottom: ${deviceBottomInset} };
+            if (!window.__ossApplyNativeInsets) {
+                window.__ossApplyNativeInsets = () => {
+                    const v = window.__ossNativeInsets;
+                    const css = (px) => (px * window.innerWidth / v.width) + 'px';
+                    const root = document.documentElement.style;
+                    root.setProperty('--app-header-obscured-top', css(v.header));
+                    // 도크 예약 높이와 기기 safe-area는 서로 다른 값이다. 웹 FAB는 전자를 사용할 수 있다.
+                    root.setProperty('--app-tab-bar-reserved-height', css(v.inset));
+                    root.setProperty('--app-safe-area-inset-top', css(v.top));
+                    root.setProperty('--app-safe-area-inset-bottom', css(v.bottom));
+                    root.setProperty('--oss-native-bottom-space', css(v.inset));
+                };
+                window.addEventListener('resize', window.__ossApplyNativeInsets);
+            }
+            window.__ossApplyNativeInsets();
         })();""".trimIndent(), null)
     }
 
@@ -456,6 +467,7 @@ class WebViewPage(
         scrollView.pull.listener = null
         finishPull(false)
         scrollView.clearScrollReporting()
+        scrollView.configurationChanged = null
         onDocumentEnded(this)
         document.destroy()
         handler.removeCallbacksAndMessages(null)

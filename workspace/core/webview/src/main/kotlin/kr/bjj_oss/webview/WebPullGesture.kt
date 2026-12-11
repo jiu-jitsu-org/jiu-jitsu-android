@@ -13,7 +13,8 @@ interface WebPullListener {
 }
 
 internal class WebPullGesture(private val view: WebView) {
-    private val slop = ViewConfiguration.get(view.context).scaledTouchSlop
+    // 디스플레이 크기가 재생성 없이 바뀔 수 있어 매번 읽는다.
+    private val slop get() = ViewConfiguration.get(view.context).scaledTouchSlop
     var listener: WebPullListener? = null
         set(value) {
             if (field !== value) cancel()
