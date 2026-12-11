@@ -74,6 +74,10 @@ object ColorComponents {
             val Bg: Color = ColorSemantic.Overlay.OverlayContainer
             val Text: Color = ColorSemantic.Overlay.OverlayTextPrimary
         }
+        // 경고 노랑은 iOS도 토스트 토큰(component.toast.icon.warning)에만 있다. semantic 토큰이 생기면 옮긴다.
+        object Icon {
+            val Warning: Color = Color(0xFFFFC233)
+        }
     }
 
     object Dialog {

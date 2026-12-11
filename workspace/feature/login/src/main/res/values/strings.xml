@@ -11,14 +11,15 @@
 
     <string name="login_kakao">카카오로 계속하기</string>
     <string name="login_kakao_test" translatable="false">KAKAO TEST</string>
-    <string name="login_google">구글로 계속하기</string>
-    <string name="login_apple">애플로 계속하기</string>
+    <string name="login_google">Google로 계속하기</string>
+    <string name="login_apple">Apple로 계속하기</string>
     <string name="login_skip">로그인 없이 둘러보기</string>
 
     <string name="login_account_restored">탈퇴를 취소하고 계정을 되살렸어요</string>
     <string name="login_recent_provider">%1$s · 최근 로그인</string>
     <string name="login_failed">로그인하지 못했어요. 다시 시도해 주세요</string>
     <string name="signup_previous">예전엔 %1$s로 로그인했어요</string>
+    <string name="signup_previous_caution">주의</string>
     <string name="login_recent">최근 로그인</string>
     <string name="login_loading">로그인하는 중</string>
 </resources>
