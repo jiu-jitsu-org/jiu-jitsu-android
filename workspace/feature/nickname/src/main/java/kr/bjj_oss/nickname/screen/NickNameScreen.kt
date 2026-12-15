@@ -53,20 +53,26 @@ import kr.bjj_oss.nickname.R
 import kr.bjj_oss.nickname.model.NicknameRejection
 import kr.bjj_oss.nickname.model.NickNameState
 
+/**
+ * 가입 만료나 결과 불확실로 재인증이 필요하면 안내 후 [onBackClick]으로 로그인 화면에 돌아간다.
+ * 사용자가 그만두기를 확정하면 [onAbandon]을 호출한다. 앱 시작 로그인은 기본값으로 로그인 화면에
+ * 돌아가고, 웹·설정에서 연 로그인 창은 이 콜백을 재정의해 창 전체를 닫는다.
+ */
 @Composable
 fun NickNameScreen(
     modifier: Modifier, padding: PaddingValues, isMarketingAgree: Boolean,
     isShowBackArrowIcon: Boolean = true, goHome: () -> Unit,
     initialNickname: String? = null, onBackClick: () -> Unit = {}, analyticsEntry: String = "launch",
+    onAbandon: () -> Unit = onBackClick,
 ) {
     Box(modifier.fillMaxSize().background(Color.White).padding(padding).consumeWindowInsets(padding).safeDrawingPadding()) {
-        NicknameContent(isMarketingAgree, isShowBackArrowIcon, goHome, initialNickname, onBackClick, analyticsEntry)
+        NicknameContent(isMarketingAgree, isShowBackArrowIcon, goHome, initialNickname, onBackClick, analyticsEntry, onAbandon)
     }
 }
 
 @Composable
 private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Boolean, goHome: () -> Unit,
-    initialNickname: String?, onBackClick: () -> Unit, analyticsEntry: String) {
+    initialNickname: String?, onBackClick: () -> Unit, analyticsEntry: String, onAbandon: () -> Unit) {
     val modifier = Modifier.fillMaxSize()
     val padding = PaddingValues(0.dp)
     if (initialNickname != null) {
@@ -143,8 +149,9 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
         val dialog = remember { MutableTransitionState(false) }
         dialog.targetState = confirmExit
         val modal = confirmExit || !dialog.isIdle || leaving
+        // 뒤로 누르면 먼저 확인창을 띄운다. 그만두기를 확정하고 창의 닫힘 애니메이션까지 끝나야 이탈을 알린다.
         LaunchedEffect(leaving, dialog.isIdle) {
-            if (leaving && dialog.isIdle) onBackClick()
+            if (leaving && dialog.isIdle) onAbandon()
         }
         NicknameForm(
             editing = false,

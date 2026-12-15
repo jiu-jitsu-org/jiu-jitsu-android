@@ -22,6 +22,15 @@ internal val LocalWebBeltLoginEntry = staticCompositionLocalOf<MutableState<NavB
     error("Web login chrome requires an app host")
 }
 
+/**
+ * 앱 안에서 연 로그인 창의 종료 결과. 설정은 기존 회원과 신규 회원의 도착 탭이 달라 두 성공 결과를 구분한다.
+ * 웹은 [authenticated]만 받는다. 로그인·가입 성공 시 요청한 문서에 인증 정보를 전달하고,
+ * 둘러보기·뒤로·가입 그만두기 시에는 취소를 전달해 문서가 기다리던 좋아요 등의 동작을 해제한다.
+ */
+internal enum class LoginFlowResult(val authenticated: Boolean) {
+    LoggedIn(true), SignedUp(true), Dismissed(false),
+}
+
 /** App composes the two native features while feature:web retains the requesting document. */
 @Composable
 internal fun WebLoginFlow(
@@ -30,7 +39,7 @@ internal fun WebLoginFlow(
     analyticsEntry: String = kr.bjj_oss.web.LocalWebLoginEntry.current.from,
     analyticsReason: String? = kr.bjj_oss.web.LocalWebLoginEntry.current.reason,
     showBeltCrowd: Boolean = true,
-    onFinished: (Boolean) -> Unit,
+    onFinished: (LoginFlowResult) -> Unit,
 ) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = LoginDestination, modifier = Modifier.fillMaxSize()) {
@@ -42,8 +51,8 @@ internal fun WebLoginFlow(
                     onDispose { if (visibleEntry.value === entry) visibleEntry.value = null }
                 }
             }
-            BackHandler { onFinished(false) }
-            LoginScreen(Modifier.fillMaxSize(), showBeltCrowd = showBeltCrowd, analyticsEntry = analyticsEntry, analyticsReason = analyticsReason, serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(true) }, onSkip = { onFinished(false) }, goInputNickName = {
+            BackHandler { onFinished(LoginFlowResult.Dismissed) }
+            LoginScreen(Modifier.fillMaxSize(), showBeltCrowd = showBeltCrowd, analyticsEntry = analyticsEntry, analyticsReason = analyticsReason, serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) }, goHome = { onFinished(LoginFlowResult.LoggedIn) }, onSkip = { onFinished(LoginFlowResult.Dismissed) }, goInputNickName = {
                 nav.navigate(NicknameDestination(it))
             })
         }
@@ -53,7 +62,8 @@ internal fun WebLoginFlow(
                 analyticsEntry = analyticsEntry,
                 isMarketingAgree = entry.toRoute<NicknameDestination>().isMarketingAgreed,
                 onBackClick = { nav.popBackStack() },
-                goHome = { onFinished(true) },
+                onAbandon = { onFinished(LoginFlowResult.Dismissed) },
+                goHome = { onFinished(LoginFlowResult.SignedUp) },
             )
         }
     }

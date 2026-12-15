@@ -53,6 +53,7 @@ import kr.bjj_oss.setting.NotificationRoute
 import kr.bjj_oss.setting.NotificationDestination
 import kr.bjj_oss.web.WebContentRoute
 import kr.bjj_oss.ui.screen.SplashScreen
+import kr.bjj_oss.ui.components.DockTab
 import kr.bjj_oss.ui.routes.SettingScreen
 import kr.bjj_oss.ui.routes.HomeGraph
 import kr.bjj_oss.ui.routes.LoginGraph
@@ -293,12 +294,26 @@ private fun AppNavigationGraph(
                     .padding(padding))
         }
         dialog<SettingsLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
-            WebLoginFlow(PaddingValues(), analyticsEntry = "settings", analyticsReason = "my_tab", showBeltCrowd = false) { if (nav.currentBackStackEntry === entry) nav.popBackStack() }
+            WebLoginFlow(PaddingValues(), analyticsEntry = "settings", analyticsReason = "my_tab", showBeltCrowd = false) { result ->
+                if (nav.currentBackStackEntry === entry) {
+                    // MY 프로필 위에 설정, 그 위에 로그인 창이 쌓여 있다. 취소하면 맨 위의 창만 닫는다.
+                    // 기존 회원은 설정까지 꺼내면 원래 MY 프로필이 드러난다. 신규 회원도 설정을 먼저 꺼내야
+                    // 홈으로 탭을 전환할 때 MY 탭의 복원 대상에 게스트 설정이 포함되지 않는다.
+                    when (result) {
+                        LoginFlowResult.Dismissed -> nav.popBackStack()
+                        LoginFlowResult.LoggedIn -> nav.popBackStack<SettingScreen>(inclusive = true)
+                        LoginFlowResult.SignedUp -> {
+                            nav.popBackStack<SettingScreen>(inclusive = true)
+                            nav.selectMainTab(DockTab.Home)
+                        }
+                    }
+                }
+            }
         }
         composable<BlockedUsersDestination> { entry ->
             MemberSettingsDetail(account, onGuest = { if (nav.currentBackStackEntry === entry) nav.popBackStack() }) {
                 WebContentRoute(padding = padding, initialPath = "/community/blocked-users", onFullscreenChanged = {},
-                loginContent = { done -> WebLoginFlow(padding, onFinished = done) },
+                loginContent = { done -> WebLoginFlow(padding) { result -> done(result.authenticated) } },
                 active = nav.currentBackStackEntryAsState().value === entry,
                 onOpenHomeFeed = nav::openHomeFeed,
                 onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
@@ -407,7 +422,7 @@ private fun AppNavigationGraph(
         composable<ProfileCommunityDestination> { entry ->
             val current = nav.currentBackStackEntryAsState().value
             WebContentRoute(padding = padding, modifier = Modifier.fillMaxSize(), initialPath = "/community/me",
-                onFullscreenChanged = {}, loginContent = { done -> WebLoginFlow(padding, onFinished = done) },
+                onFullscreenChanged = {}, loginContent = { done -> WebLoginFlow(padding) { result -> done(result.authenticated) } },
                 active = current === entry,
                 onOpenHomeFeed = nav::openHomeFeed,
                 onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },

@@ -102,7 +102,7 @@ fun MainTabHost(
                                 onRootSheetOpen = { dock.sheet(tab, it) },
                                 onRootLoadFinished = { if (home) homeLoaded = true },
                                 onFullscreenChanged = { onWebFullscreenChanged(tab, it) },
-                                loginContent = { done -> WebLoginFlow(padding, onFinished = done) },
+                                loginContent = { done -> WebLoginFlow(padding) { result -> done(result.authenticated) } },
                                 onOpenCompetition = { if (nav.currentDestination?.hasRoute(destination) == true) nav.openCompetitionRecord(it) },
                                 onOpenProfile = { request, fromScreen ->
                                     if (nav.currentDestination?.hasRoute(destination) == true) {
