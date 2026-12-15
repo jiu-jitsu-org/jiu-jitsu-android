@@ -375,7 +375,7 @@ fun WebContentRoute(
         })
     }
     // 상단 버튼과 시스템 Back을 같은 경로로 연결한다. 표면/로그인을 먼저 닫고,
-    // 일반 웹 입력 중에는 IME만 숨긴 뒤 다음 Back에서 guard/히스토리/pop을 판단한다.
+    // 일반 웹 입력 중에는 IME만 숨긴 뒤 다음 Back에서 루트 시트나 서브뷰 guard를 확인한 뒤 히스토리 이동 또는 pop을 판단한다.
     val onBack: () -> Unit = {
         if (host.surface != null || host.loginVisible) host.back()
         else if (imeVisible) keyboard?.hide()

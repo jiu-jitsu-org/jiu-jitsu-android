@@ -151,7 +151,8 @@ FCM HTTP v1 발송 요청 구조 예시(테스트용 자리표시자이며 실�
 단순 Activity 클릭 진입만 확인할 때는 아래를 사용할 수 있다. 실제 FCM 전송 검증과 구별한다.
 
 ```bash
-adb shell am start -n kr.bjj_oss/.MainActivity -f 0x24000000 --es type BOARD_DETAIL --es data 123
+alias_component=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p kr.bjj_oss | tail -1 | tr -d '\r')
+adb shell am start -n "$alias_component" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x14000000 --es type BOARD_DETAIL --es data 123 --es pushType NEW_COMMENTS
 ```
 
 검증 결과와 잔여 제약은 [FCM 작업 기록](../workstreams/fcm-push.md)에 별도로 기록한다.
