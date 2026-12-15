@@ -20,51 +20,26 @@ import kr.bjj_oss.ui.belt.BeltSplash
 @Composable
 fun SplashScreen(
     onUnauthenticated: (guestRemembered: Boolean, expired: Boolean) -> Unit,
+    versionReady: Boolean,
     enterHomeScreen: () -> Unit,
 ) {
     val viewModel = hiltViewModel<SplashViewModel>()
 
+    // 앱 루트가 버전을 조회하는 동안 세션 복원을 시작한다. 두 결과는 화면 전환 시점에 합친다.
     LaunchedEffect(Unit) {
-        // 재생성 시 ViewModel에 남은 부트스트랩 결과를 재사용한다. 이전 컴포지션과 함께
-        // 취소된 요청은 Loading일 수 있으므로 Idle과 함께 재시작 대상으로 둔다.
-        if (viewModel.splashUiState is UiState.Idle || viewModel.splashUiState is UiState.Loading) {
-            viewModel.startFirstLogic()
-        }
-    }
-
-    LaunchedEffect(viewModel.splashUiState) {
-        val uiState = viewModel.splashUiState
-        when (uiState) {
-            is UiState.Success -> {
-                val (bootStrapInfo, autoLogin) = uiState.result
-
-                bootStrapInfo?.let { info ->
-                    info.appVersionInfo?.let { appVersion ->
-                        // TODO Check AppVersion
-                    }
-
-                    if (autoLogin) {
-                        // 인증이 이미 끝났다면 그 결과를 아래 전환 효과에서 처리한다.
-                        if (viewModel.autoLoginState is UiState.Idle || viewModel.autoLoginState is UiState.Loading) {
-                            viewModel.tryAutoLogin()
-                        }
-                    } else {
-                        onUnauthenticated(viewModel.isGuestBrowseRemembered(), false)
-                    }
-                }
-            }
-
-            is UiState.Loading -> Unit
-            else -> {}
+        if (viewModel.autoLoginState is UiState.Idle || viewModel.autoLoginState is UiState.Loading) {
+            viewModel.tryAutoLogin()
         }
     }
 
     val authentication = viewModel.autoLoginState
-    LaunchedEffect(authentication) {
-        if (authentication is UiState.Success) {
+    // versionReady는 조회가 끝나고 표시할 안내가 없을 때 참이다. 인증이 먼저 끝나도 결과를 유지하므로
+    // 권장 안내에서 ‘나중에’를 누르면 인증을 반복하지 않고 목적지로 이동한다.
+    LaunchedEffect(authentication, versionReady) {
+        if (versionReady && authentication is UiState.Success) {
             when (authentication.result) {
                 RestoredSession.Authenticated -> enterHomeScreen()
-                RestoredSession.Guest -> onUnauthenticated(false, false)
+                RestoredSession.Guest -> onUnauthenticated(viewModel.isGuestBrowseRemembered(), false)
                 // 만료 직후에는 이전 둘러보기 선택을 적용하지 않는다. 푸시 진입 예외는 내비게이션이 판단한다.
                 RestoredSession.Expired -> onUnauthenticated(false, true)
             }
@@ -73,16 +48,15 @@ fun SplashScreen(
 
     // 일시적인 통신 실패는 로그인 화면으로 보내지 않고 같은 세션에서 다시 시도한다.
     val scope = rememberCoroutineScope()
-    val failure = (viewModel.splashUiState as? UiState.Error) ?: (authentication as? UiState.Error)
-    if (failure != null) {
+    val failure = (authentication as? UiState.Error)
+    if (versionReady && failure != null) {
         AlertDialog(
             onDismissRequest = {},
             text = { Text(failure.message) },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        if (viewModel.splashUiState is UiState.Error) viewModel.startFirstLogic()
-                        else viewModel.tryAutoLogin()
+                        viewModel.tryAutoLogin()
                     }
                 }) { Text(stringResource(R.string.splash_retry)) }
             },

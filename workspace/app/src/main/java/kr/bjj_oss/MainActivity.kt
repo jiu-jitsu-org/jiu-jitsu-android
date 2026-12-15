@@ -2,6 +2,9 @@ package kr.bjj_oss
 
 import kr.bjj_oss.webview.ContentCreatedKind
 import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.first
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -106,6 +109,7 @@ import kr.bjj_oss.profile.screen.PublicProfileDestination
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val pushNavigation: PushNavigationViewModel by viewModels()
+    private val updates: AppUpdateViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         // 시스템은 매니페스트의 Starting 테마로 시작 창을 이미 구성했다. Activity가 뷰를 만들기 전에
         // 기존 라이트 테마로 복원해 WebView와 일반 화면에 시작 창의 색상이 남지 않게 한다.
@@ -126,6 +130,7 @@ class MainActivity : ComponentActivity() {
 
     private fun acceptEntry(intent: Intent) {
         val push = pushNavigation.accept(intent)
+        if (push != null || intent.data != null) updates.externalEntry()
         fun contentOf(path: String) = when {
             Regex("/community/[1-9][0-9]*").matches(path) -> "post"
             Regex("/community/balance/[1-9][0-9]*").matches(path) -> "balance_game"
@@ -164,6 +169,16 @@ fun AppRoot(
     navigationAnalytics: NavigationAnalyticsViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
+    val updates: AppUpdateViewModel = hiltViewModel()
+    val activity = LocalContext.current.findActivity() as ComponentActivity
+    LaunchedEffect(activity, navController) {
+        // 홈 진입 후에는 스플래시가 백 스택에서 빠진다. 앱이 보일 때 루트에서 실제 목적지를 확인해야
+        // 프로세스 복원으로 홈부터 열린 경우에도 필수 안내를 띄울 수 있다.
+        activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val entry = navController.currentBackStackEntryFlow.first()
+            updates.check(entry.destination.hasRoute(SplashScreen::class))
+        }
+    }
     val fold by rememberWindowFold(LocalContext.current.findActivity() as? ComponentActivity)
     val motion = rememberBeltMotionEnabled()
     // 인사가 없는 상태는 -1이다. 유효한 인덱스에는 화자와 문구 선택이 모두 들어 있어
@@ -304,8 +319,8 @@ fun AppRoot(
         permissionPending = true
         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    LaunchedEffect(homeReady) {
-        if (homeReady && !history.getBoolean("requested", false) && !notifications.areNotificationsEnabled() &&
+    LaunchedEffect(homeReady, updates.ready, updates.prompt) {
+        if (homeReady && updates.ready && updates.prompt == null && !history.getBoolean("requested", false) && !notifications.areNotificationsEnabled() &&
             Build.VERSION.SDK_INT >= 33 && !permissionPending && !showNotificationSettings &&
             scheduled == null && visiblePrompt == null
         ) {
@@ -475,6 +490,7 @@ fun AppRoot(
                             nativeBackdrop = nativeBackdropLayer,
                         )
                         AppNavHost(
+                            versionReady = { updates.ready && updates.prompt == null },
                             nav = navController,
                             analyticsObscured = greetingVisible || profileObscured && isProfile,
                             settingsFeedbackPadding = if (rootDestination) PaddingValues(bottom = reservedHeight) else innerPadding,
@@ -532,6 +548,7 @@ fun AppRoot(
             }
         }
     }
+    AppUpdateDialog(updates, activity)
 }
 
 // 1) 화면별 E2E 정책

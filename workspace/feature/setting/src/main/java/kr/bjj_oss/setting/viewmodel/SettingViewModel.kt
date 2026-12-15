@@ -48,7 +48,7 @@ class SettingViewModel @Inject constructor(
     internal fun entered(version: String) {
         fun applyPolicy(info: BootStrapInfo?) {
             val policy = info?.appVersionInfo ?: return
-            val newer = listOf(policy.minVersion, policy.nowVersion).any { isNewerVersion(it, version) }
+            val newer = policy.requirement(version) != UpdateRequirement.Current
             state.update { it.copy(updateAvailable = newer) }
         }
         applyPolicy(versions.cachedInfo)
@@ -105,15 +105,4 @@ class SettingViewModel @Inject constructor(
             }
         }
     }
-}
-
-private fun isNewerVersion(candidate: String, installed: String): Boolean {
-    val left = candidate.split('.')
-    val right = installed.split('.')
-    for (index in 0 until maxOf(left.size, right.size)) {
-        val a = left.getOrNull(index)?.toLongOrNull() ?: 0
-        val b = right.getOrNull(index)?.toLongOrNull() ?: 0
-        if (a != b) return a > b
-    }
-    return false
 }

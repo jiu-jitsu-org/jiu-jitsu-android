@@ -9,7 +9,9 @@ This repository contains a native Android client for a Jiu-Jitsu profile and com
 ### Startup and session
 
 - Start from a splash/bootstrap flow.
-- Load bootstrap and app-version information.
+- Check the installed version against the bootstrap policy while restoring the session. A failed check or a three-second timeout allows startup to continue.
+- Below the minimum version, show a required update at the app root. Back exits the task. Recheck on foreground entry after six hours and on process restoration.
+- Below the latest supported release, offer an optional update on ordinary launches. Push and link entries skip it. Choosing Later suppresses the same release on subsequent launches.
 - Restore locally stored login/session information when available.
 - Route the user to authentication or the signed-in experience.
 - Show the Belt Crowd greeting on successful startup auto-login, then reveal the home screen.

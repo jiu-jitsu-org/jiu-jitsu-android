@@ -30,6 +30,7 @@ import kr.bjj_oss.profile.screen.ModifyAcademyScreen
 import kr.bjj_oss.profile.screen.ModifyProfileScreen
 import kr.bjj_oss.profile.screen.CompetitionInfoScreen
 import kr.bjj_oss.profile.screen.ModifyMyStyleScreen
+import kr.bjj_oss.openSettingsStore
 import kr.bjj_oss.BuildConfig
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
@@ -72,6 +73,7 @@ fun AppNavHost(
     onStartupAuthenticated: () -> Unit,
     onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
     onStartupLinkExpired: () -> Unit,
+    versionReady: () -> Boolean,
     pendingPush: String? = null,
     onPushConsumed: (String) -> Unit = {},
     analyticsObscured: Boolean = false,
@@ -162,7 +164,7 @@ fun AppNavHost(
     }, onDeviceGranted = { PushSyncWorker.enqueue(context) }) { allowed, enable ->
         kr.bjj_oss.profile.screen.AcademyFeedbackHost(padding) {
             AppNavigationGraph(nav, modifier, padding, onStartupAuthenticated, onProfileHeaderAppearanceChanged,
-                onStartupLinkExpired, pendingPush, account, notifications, allowed, enable,
+                onStartupLinkExpired, pendingPush, account, notifications, allowed, enable, versionReady,
                 onProfileObscured = { profileEntry, value ->
                     obscuredProfileEntry = if (value) profileEntry else obscuredProfileEntry.takeUnless { it === profileEntry }
                 })
@@ -175,7 +177,7 @@ private fun AppNavigationGraph(
     nav: NavHostController, modifier: Modifier, padding: PaddingValues,
     onStartupAuthenticated: () -> Unit, onProfileHeaderAppearanceChanged: (Boolean) -> Unit,
     onStartupLinkExpired: () -> Unit, pendingPush: String?, account: SettingViewModel, notifications: NotificationViewModel,
-    allowed: Boolean?, enable: () -> Unit,
+    allowed: Boolean?, enable: () -> Unit, versionReady: () -> Boolean,
     onProfileObscured: (NavBackStackEntry, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -195,6 +197,7 @@ private fun AppNavigationGraph(
         // Belt Crowd가 시작 화면의 브랜딩에서 이어지므로 스플래시에는 기본 퇴장 페이드를 적용하지 않는다.
         composable<SplashScreen>(exitTransition = { ExitTransition.None }) {
             SplashScreen(
+                versionReady = versionReady(),
                 onUnauthenticated = { guestRemembered, expired ->
                     // 초기화는 끝났지만 인증이 없으면 푸시 상세는 게스트 홈에서 연다.
                     // 콘텐츠 안의 로그인 필요 액션은 기존 웹 로그인 계약을 따른다.
@@ -256,12 +259,7 @@ private fun AppNavigationGraph(
                         if (current() && webPolicy?.resolveScreenPath("/community/blocked-users") != null)
                             nav.navigate(BlockedUsersDestination) { launchSingleTop = true }
                     },
-                    onUpdate = {
-                        val url = BuildConfig.SETTINGS_STORE_URL
-                        if (current() && url.isNotBlank()) try {
-                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                        } catch (_: android.content.ActivityNotFoundException) { }
-                    },
+                    onUpdate = { if (current()) context.openSettingsStore() },
                     onNotifications = { if (current()) nav.navigate(NotificationDestination) { launchSingleTop = true } },
                     padding = padding,
                 )
