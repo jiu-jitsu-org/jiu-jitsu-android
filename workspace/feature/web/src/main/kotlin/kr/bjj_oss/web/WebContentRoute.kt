@@ -83,6 +83,7 @@ fun WebContentRoute(
 
 ) {
     val context = LocalContext.current
+    val openExternalUrl = rememberExternalUrlLauncher()
     val loggedIn by model.loggedIn.collectAsState(initial = false)
     val hasUnread by model.hasUnread.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -163,14 +164,8 @@ fun WebContentRoute(
     val host = remember(policy, model, rootUrl, initialUrl) {
         WebHostController(
             context, policy, rootUrl, initialUrl, model, scope,
-            external = { url ->
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (_: ActivityNotFoundException) {
-                    Toast.makeText(context, R.string.web_external_unavailable, Toast.LENGTH_SHORT)
-                        .show()
-                }
-            },
+            // 커뮤니티·대회는 새 창을 쓰지 않아 target="_blank"도 일반 탐색을 거쳐 이 콜백에 도달한다.
+            external = openExternalUrl,
             share = { url, title ->
                 try {
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {

@@ -158,7 +158,8 @@ class WebViewPage(
             override fun onCreateWindow(v: WebView, dialog: Boolean, gesture: Boolean, result: android.os.Message): Boolean {
                 if (bridgeEnabled || !gesture || disposed) return false
                 val transport = result.obj as? WebView.WebViewTransport ?: return false
-                // Read the destination of target=_blank without loading content in this temporary window.
+                // onCreateWindow에는 목적지 URL이 없다. 새 창 요청을 임시 WebView에 연결해
+                // 첫 탐색에서 주소만 확인하고, 임시 창의 네트워크·파일 접근은 차단한다.
                 val popup = WebView(v.context)
                 popup.settings.apply {
                     blockNetworkLoads = true
@@ -171,14 +172,23 @@ class WebViewPage(
                 }
                 popup.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        if (!closed && !disposed && request.isForMainFrame && request.url.scheme in setOf("http", "https"))
-                            onExternalUrl(request.url.toString())
+                        // 새 창의 탐색 콜백은 늦게 올 수 있다. 원래 화면이 여전히 보일 때만
+                        // 허용된 문서를 원래 WebView에 로드하거나 외부 링크를 화면에 위임한다.
+                        if (!closed && !disposed && visible && request.isForMainFrame) {
+                            val url = request.url.toString()
+                            if (policy.isTrustedDocument(url)) {
+                                v.loadUrl(url)
+                            } else if (request.url.scheme in setOf("http", "https", "mailto", "tel")) {
+                                onExternalUrl(url)
+                            }
+                        }
                         popup.post { closePopup() }
                         return true
                     }
                 }
                 transport.webView = popup
                 result.sendToTarget()
+                // 새 창이 탐색 요청을 보내지 않아도 임시 WebView가 남지 않게 한다.
                 Handler(Looper.getMainLooper()).postDelayed({ closePopup() }, 2000)
                 return true
             }
@@ -199,7 +209,9 @@ class WebViewPage(
                     else if (pull.generation != null || pull.url != url || request.hasGesture()) finishPull(false)
                 }
                 if (policy.isTrustedDocument(url)) return false
-                if (request.isForMainFrame && request.hasGesture() &&
+                // 사용자가 현재 화면에서 시작한 최상위 탐색만 외부 앱을 열 수 있다.
+                // iframe 탐색이나 사용자 제스처 없는 리디렉션은 여기서 소비한다.
+                if (!disposed && visible && request.isForMainFrame && request.hasGesture() &&
                     (request.url.scheme in setOf("mailto", "tel") || policy.isExternalWebUrl(url) || (!bridgeEnabled && request.url.scheme in setOf("http", "https"))))
                     onExternalUrl(url)
                 return true

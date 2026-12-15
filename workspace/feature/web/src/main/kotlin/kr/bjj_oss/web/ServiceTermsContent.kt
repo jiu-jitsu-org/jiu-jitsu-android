@@ -1,9 +1,5 @@
 package kr.bjj_oss.web
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +47,7 @@ fun ServiceTermsContent(
 fun PublicDocumentContent(initialUrl: String?, debuggingEnabled: Boolean, onClose: () -> Unit,
                           modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val openExternalUrl = rememberExternalUrlLauncher()
     val density = LocalDensity.current
     // 정책 URL은 커뮤니티와 다른 origin일 수 있다. 설정된 문서 경로만 허용하는 전용 정책을 사용한다.
     val policy = remember(initialUrl, debuggingEnabled) {
@@ -66,12 +63,8 @@ fun PublicDocumentContent(initialUrl: String?, debuggingEnabled: Boolean, onClos
             WebViewPage(
                 context, it, requireNotNull(initialUrl), debuggingEnabled,
                 onMessage = { _, _, _ -> }, onDocumentEnded = {},
-                onExternalUrl = { url ->
-                    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    catch (_: ActivityNotFoundException) {
-                        Toast.makeText(context, R.string.web_external_unavailable, Toast.LENGTH_SHORT).show()
-                    }
-                },
+                // 공개 문서는 새 창을 허용한다. 새 창에서 확인한 외부 주소도 같은 화면 런처로 연다.
+                onExternalUrl = openExternalUrl,
                 onChooseFile = { _, _, callback, _ -> callback.onReceiveValue(null) },
                 bridgeEnabled = false,
             )
