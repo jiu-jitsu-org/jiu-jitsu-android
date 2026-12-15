@@ -50,6 +50,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.bjj_oss.nickname.*
 import kr.bjj_oss.nickname.R
+import kr.bjj_oss.nickname.model.NicknameRejection
 import kr.bjj_oss.nickname.model.NickNameState
 
 @Composable
@@ -84,16 +85,15 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
                 }
             }
         }
-        val invalid = state.error == R.string.nickname_title_duplicate_error ||
-            state.error == R.string.nickname_title_validate_error
         val saving = state.busy && state.checked != null
         NicknameForm(
             editing = true,
             value = state.input,
             onInput = model::input,
-            feedback = state.error ?: if (state.checked == state.input)
+            feedback = state.rejection?.messageRes ?: if (state.networkError) R.string.nickname_network_error
+            else if (state.checked == state.input)
                 R.string.nickname_title_duplicate_success else R.string.nickname_edit_prompt,
-            invalid = invalid,
+            invalid = state.rejection != null,
             saving = saving,
             onSubmit = model::submit,
             onBack = onBackClick,
@@ -153,13 +153,12 @@ private fun NicknameContent(isMarketingAgree: Boolean, isShowBackArrowIcon: Bool
                 value = it
                 model.onAction(NickNameAction.InitNickNameState)
             },
-            feedback = when (state) {
+            feedback = when (val feedbackState = state) {
                 NickNameState.ValidationSuccess -> R.string.nickname_title_duplicate_success
-                NickNameState.ValidationError -> R.string.nickname_title_validate_error
-                NickNameState.DuplicateError -> R.string.nickname_title_duplicate_error
+                is NicknameRejection -> feedbackState.messageRes
                 else -> R.string.nickname_title_default
             },
-            invalid = state is NickNameState.ValidationError || state is NickNameState.DuplicateError,
+            invalid = state is NicknameRejection,
             saving = submitting,
             onSubmit = {
                 model.onAction(

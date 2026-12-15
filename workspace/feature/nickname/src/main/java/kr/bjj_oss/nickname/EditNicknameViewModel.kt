@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kr.bjj_oss.data.repository.*
-import kr.bjj_oss.domain.isValidUserNickName
+import kr.bjj_oss.nickname.model.NicknameRejection
+import kr.bjj_oss.nickname.model.nicknameRejection
+import kr.bjj_oss.model.AppError
 import kr.bjj_oss.model.AppResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -20,7 +22,8 @@ import kr.bjj_oss.data.repository.recordProfileEdit
 data class EditNicknameDestination(val nickname: String)
 
 data class EditNicknameState(
-    val input: String = "", val checked: String? = null, val busy: Boolean = false, val error: Int? = null,
+    val input: String = "", val checked: String? = null, val busy: Boolean = false, val networkError: Boolean = false,
+    val rejection: NicknameRejection? = null,
 )
 
 sealed interface EditNicknameResult {
@@ -51,39 +54,52 @@ class EditNicknameViewModel @Inject constructor(
         if (state.value.busy && state.value.checked != null) return
         generation++; request?.cancel()
         saved["nicknameInput"] = value
+        // 확인 결과와 거절 사유는 검사한 문자열에만 유효하다. 새 입력은 중복 확인부터 시작한다.
         mutableState.value = EditNicknameState(input = value)
     }
-    /** 서버가 닉네임을 거절한 코드(중복 · 형식 · 금칙어)는 입력 검사 실패, 그 밖엔 오류 그대로(iOS handleEditError). */
-    private fun recordNicknameError(error: kr.bjj_oss.model.AppError) {
-        if (error.accountSuspension == null && error.serverCode in NICKNAME_REJECTIONS) analytics.recordNicknameRejected(error.serverCode)
-        else analytics.recordErrorShown(error)
+    private suspend fun handleFailure(error: AppError) {
+        val suspension = error.accountSuspension
+        if (suspension != null) {
+            analytics.recordErrorShown(error)
+            completed.send(EditNicknameResult.Suspended(suspension))
+            return
+        }
+        val rejection = error.nicknameRejection()
+        if (rejection != null) {
+            analytics.recordNicknameRejected(error.serverCode)
+            // 확인 직후 다른 사람이 같은 닉네임을 선점하면 저장에서도 중복이 발생한다.
+            // 이전 확인 결과를 폐기해 다음 제출이 곧바로 저장 단계로 넘어가지 않게 한다.
+            mutableState.update { it.copy(busy = false, checked = null, rejection = rejection) }
+        } else {
+            analytics.recordErrorShown(error)
+            // 일시적인 실패는 checked를 유지한다. 확인 중 실패하면 확인을, 저장 중 실패하면 저장을 재시도한다.
+            mutableState.update { it.copy(busy = false, networkError = true) }
+        }
     }
 
     fun submit() {
         val current = state.value
-        if (current.busy) return
+        if (current.busy || current.rejection != null) return
         if (current.input == original) { viewModelScope.launch { completed.send(EditNicknameResult.Unchanged) }; return }
         if (!Regex("[가-힣a-zA-Z0-9]{2,12}").matches(current.input)) {
             analytics.recordNicknameRejected()
-            mutableState.update { it.copy(error = R.string.nickname_title_validate_error) }; return
+            mutableState.update { it.copy(rejection = NicknameRejection.InvalidFormat) }; return
         }
         val revision = ++generation
         request = viewModelScope.launch {
-            mutableState.update { it.copy(busy = true, error = null) }
+            mutableState.update { it.copy(busy = true, networkError = false) }
             if (current.checked != current.input) {
                 val result = users.checkNickname(current.input)
                 if (revision != generation) return@launch
-                when {
-                    result is AppResult.Failure -> recordNicknameError(result.error)
-                    result is AppResult.Success && !result.data -> analytics.recordNicknameRejected()
+                when (result) {
+                    is AppResult.Failure -> handleFailure(result.error)
+                    is AppResult.Success -> if (result.data) {
+                        mutableState.update { it.copy(busy = false, checked = current.input) }
+                    } else {
+                        analytics.recordNicknameRejected()
+                        mutableState.update { it.copy(busy = false, rejection = NicknameRejection.Duplicate) }
+                    }
                 }
-                val suspension = (result as? AppResult.Failure)?.error?.accountSuspension
-                if (suspension != null) {
-                    completed.send(EditNicknameResult.Suspended(suspension))
-                    return@launch
-                }
-                mutableState.update { it.copy(busy = false, checked = current.input.takeIf { result is AppResult.Success && result.data },
-                    error = when (result) { is AppResult.Success -> if (result.data) null else R.string.nickname_title_duplicate_error; else -> R.string.nickname_network_error }) }
             } else {
                 when (val result = users.updateNickname(current.input)) {
                     is AppResult.Success -> {
@@ -91,21 +107,11 @@ class EditNicknameViewModel @Inject constructor(
                         community.updateCachedNickname(current.input)
                         session.updateCachedProfile(current.input, session.profileImageUrl.first())
                         completed.send(EditNicknameResult.Updated)
+                        mutableState.update { it.copy(busy = false) }
                     }
-                    is AppResult.Failure -> {
-                        recordNicknameError(result.error)
-                        val suspension = result.error.accountSuspension
-                        if (suspension != null) {
-                            completed.send(EditNicknameResult.Suspended(suspension))
-                            return@launch
-                        }
-                        mutableState.update { it.copy(error = R.string.nickname_network_error) }
-                    }
+                    is AppResult.Failure -> handleFailure(result.error)
                 }
-                mutableState.update { it.copy(busy = false) }
             }
         }
     }
 }
-
-private val NICKNAME_REJECTIONS = setOf("R0003", "R0004", "C0016")

@@ -1,5 +1,7 @@
 package kr.bjj_oss.nickname
 
+import kr.bjj_oss.nickname.model.NicknameRejection
+import kr.bjj_oss.nickname.model.nicknameRejection
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kr.bjj_oss.data.repository.AnalyticsRepository
@@ -81,7 +83,7 @@ class NickNameViewModel @Inject constructor(
     private fun validateNickname(inputNickName: String) {
         if (inputNickName != kr.bjj_oss.domain.normalizeId(inputNickName) || !inputNickName.isValidUserNickName()) {
             analytics.recordNicknameRejected()
-            mutableValidateNickNameState.value = NickNameState.ValidationError
+            mutableValidateNickNameState.value = NicknameRejection.InvalidFormat
             return
         }
 
@@ -124,18 +126,20 @@ class NickNameViewModel @Inject constructor(
 
                     is AppResult.Failure -> {
                         val error = result.error
-                        val duplicate = error.serverCode == "R0003" || (error.serverCode.isNullOrBlank() &&
-                            (error.httpCode == 409 || error.message?.contains("중복") == true ||
-                                error.message?.contains("이미 사용") == true))
-                        val rejected = !(uncertainNickname == inputNickName && (duplicate || error.httpCode == 500)) &&
-                            error.serverCode != "A0003" && (duplicate || error.serverCode == "R0004")
-                        if (rejected) analytics.recordNicknameRejected(error.serverCode) else analytics.recordErrorShown(error)
+                        val rejection = error.nicknameRejection()
                         when {
-                            error.serverCode == "A0003" -> restart(R.string.signup_expired)
-                            uncertainNickname == inputNickName && (duplicate || error.httpCode == 500) ->
+                            error.serverCode == "A0003" -> {
+                                analytics.recordErrorShown(error)
+                                restart(R.string.signup_expired)
+                            }
+                            // 이전 가입 요청의 결과를 확인하지 못한 채 같은 닉네임으로 다시 제출한 경우다.
+                            // R0003 또는 HTTP 500이면 첫 요청에서 계정이 생성됐을 수 있어 재로그인을 안내한다.
+                            uncertainNickname == inputNickName &&
+                                (rejection == NicknameRejection.Duplicate || error.httpCode == 500) -> {
+                                analytics.recordErrorShown(error)
                                 restart(R.string.signup_possibly_complete)
-                            duplicate -> mutableValidateNickNameState.value = NickNameState.DuplicateError
-                            error.serverCode == "R0004" -> mutableValidateNickNameState.value = NickNameState.ValidationError
+                            }
+                            rejection != null -> rejectNickname(rejection, error)
                             else -> {
                                 if (error.kind in setOf(AppErrorKind.NETWORK, AppErrorKind.SERIALIZATION) ||
                                     error.httpCode in 502..504) uncertainNickname = inputNickName
@@ -164,22 +168,21 @@ class NickNameViewModel @Inject constructor(
                     mutableValidateNickNameState.value = if (result.data) {
                         NickNameState.ValidationSuccess
                     } else {
-                        NickNameState.DuplicateError
+                        NicknameRejection.Duplicate
                     }
                 }
 
                 is AppResult.Failure -> {
                     if (generation != checkGeneration) return@launch
                     val error = result.error
-                    if (error.serverCode in setOf("R0003", "R0004")) analytics.recordNicknameRejected(result.error.serverCode)
-                    else analytics.recordErrorShown(result.error)
-                    if (error.serverCode == "A0003") restart(R.string.signup_expired)
-                    else if (error.serverCode == "R0004") {
-                        mutableValidateNickNameState.value = NickNameState.ValidationError
-                    } else if (error.serverCode == "R0003") {
-                        mutableValidateNickNameState.value = NickNameState.DuplicateError
-                    } else {
-                        showFailure(error)
+                    val rejection = error.nicknameRejection()
+                    when {
+                        error.serverCode == "A0003" -> {
+                            analytics.recordErrorShown(error)
+                            restart(R.string.signup_expired)
+                        }
+                        rejection != null -> rejectNickname(rejection, error)
+                        else -> showFailure(error)
                     }
                 }
             }
@@ -187,7 +190,15 @@ class NickNameViewModel @Inject constructor(
         }
     }
 
+    /** 확인·가입 중 어느 단계에서 거절되든 확인 결과를 지운다. 입력을 고치면 Idle에서 다시 검사한다. */
+    private fun rejectNickname(rejection: NicknameRejection, error: AppError) {
+        checkedNickname = null
+        analytics.recordNicknameRejected(error.serverCode)
+        mutableValidateNickNameState.value = rejection
+    }
+
     private fun showFailure(error: AppError) {
+        analytics.recordErrorShown(error)
         val notice = error.authFailureNotice()
         recentErrors.record(notice.code)
         mutableErrorUiState.value = notice
