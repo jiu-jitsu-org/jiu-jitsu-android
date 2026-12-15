@@ -430,13 +430,26 @@ class WebViewPage(
         }
     }
 
-    /** Returns true while the web owns the close decision. */
+    /**
+     * 홈·대회 루트에서 웹이 SET_SHEET_OPEN으로 알린 시트가 뒤로 입력을 받을 수 있는지 판단한다.
+     * 닫힘 애니메이션에서는 딤이 먼저 사라져 [sheetDimmed]가 false여도 [sheetOpen]은 true다.
+     * 마지막 시트가 내려가 웹이 open=false를 알릴 때까지 앱이 뒤로 입력을 계속 소비한다.
+     */
+    val hasOpenRootSheet: Boolean
+        get() = !detail && !failed && !loading && sheetOpen
+
+    /**
+     * 루트 시트가 열렸거나 서브뷰의 BACK_GUARD가 켜져 있으면 웹에 BACK_PRESSED를 요청한다.
+     * 루트에서는 웹이 맨 위 시트를 골라 닫는다. true는 앱이 이번 뒤로 입력을 소비했다는 뜻이므로,
+     * 웹의 닫기 처리가 늦거나 응답이 없어도 호출자는 히스토리 이동이나 서브뷰 닫기를 이어서 수행하지 않는다.
+     */
     fun requestBack(): Boolean {
-        if (failed || loading || !document.ready || !document.backGuard) return false
+        if (!hasOpenRootSheet && (failed || loading || !document.ready || !document.backGuard)) return false
         if (!pendingBack) {
             pendingBack = true
             send(document.generation, NativeMessage.back)
-            // Prevent repeated system back from stacking confirmations before the web responds.
+            // 같은 문서에서 1초 안에 다시 누른 뒤로도 소비하되 이벤트는 한 번만 보낸다.
+            // 그사이 문서가 바뀌면 이전 타이머가 새 문서의 중복 방지 상태를 해제하지 않도록 한다.
             val generation = document.generation
             handler.postDelayed({ if (document.matches(generation)) pendingBack = false }, 1000)
         }

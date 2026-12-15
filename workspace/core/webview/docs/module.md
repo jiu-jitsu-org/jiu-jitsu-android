@@ -22,3 +22,5 @@
 웹 브리지의 `CONTENT_CREATED.kind`는 `POST`, `COMMENT`, `VOTE`를 지원한다.
 
 WebViewPage.failure는 메인 문서의 DNS 조회 실패와 오프라인 실패를 Connection으로 구분한다. 시간 초과, HTTP, SSL, READY 실패 및 렌더러 종료는 Other다.
+
+루트 문서가 로딩·실패 상태가 아니고 `SET_SHEET_OPEN`의 `open`이 참이면 뒤로 입력에 `BACK_PRESSED`를 보낸다. 닫힘 애니메이션 중 `dimmed`가 먼저 거짓이 되어도 같은 규칙을 적용하며, 기존 1초 중복 전송 방지를 공유한다.

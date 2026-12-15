@@ -242,8 +242,10 @@ internal class WebHostController(
         else if (entries.size > 1) close(page)
     }
 
+    // 루트 시트는 브라우저 히스토리를 추가하지 않으므로 canGoBack이 false여도 BackHandler가 필요하다.
+    // 여기와 requestBack()이 같은 hasOpenRootSheet를 사용해야 뒤로가 바깥의 탭 전환이나 앱 종료로 넘어가지 않는다.
     fun canHandleBack(): Boolean = surface != null || loginVisible || entries.size > 1 ||
-        top?.let { (!it.failed && it.backGuard) || it.canGoBack } == true
+        top?.let { it.hasOpenRootSheet || (!it.failed && it.backGuard) || it.canGoBack } == true
 
     private fun close(page: WebViewPage) {
         if (page != top || entries.size <= 1) return
