@@ -66,27 +66,41 @@ internal fun WebNativeSurfaces(controller: WebHostController) {
                 }
             }
         }
+        // iOS와 같이 제목에서 게스트가 시도한 행동을 알려 준다. 본문과 ‘로그인’·‘닫기’ 버튼은 모든 진입 경로에서 같다.
         is WebSurface.Login -> AlertDialog(
             onDismissRequest = controller::dismissSurface,
-            title = { Text(stringResource(R.string.web_login_title)) },
-            text = { Text(stringResource(when (surface.reason) {
-                "like" -> R.string.web_login_like
-                "save" -> R.string.web_login_save
-                "write" -> R.string.web_login_write
-                "comment", "reply" -> R.string.web_login_comment
-                "vote" -> R.string.web_login_vote
-                "interest", "interest_filter" -> R.string.web_login_interest
-                "alert" -> R.string.web_login_alert
-                "info_report", "report" -> R.string.web_login_report
-                "record" -> R.string.web_login_record
-                "block" -> R.string.web_login_block
-                "profile", "my_tab" -> R.string.web_login_profile
-                "session_expired" -> R.string.web_login_expired
-                else -> R.string.web_login_message
-            })) },
+            title = { Text(stringResource(loginPromptTitleRes(surface.reason))) },
+            text = { Text(stringResource(R.string.web_login_prompt_body)) },
             confirmButton = { TextButton(onClick = controller::startLogin) { Text(stringResource(R.string.web_login)) } },
-            dismissButton = { TextButton(onClick = controller::dismissSurface) { Text(stringResource(R.string.web_cancel)) } },
+            dismissButton = { TextButton(onClick = controller::dismissSurface) { Text(stringResource(R.string.web_close)) } },
         )
         null -> Unit
     }
+}
+
+/**
+ * 웹이 AUTH_LOGIN_PROMPT에 보낸 [reason]을 게스트 로그인 안내의 제목 리소스로 변환한다.
+ * 댓글과 답글처럼 비슷한 동작도 사용자가 실제로 누른 기능을 제목에서 구분할 수 있도록 각각 매핑한다.
+ *
+ * 앱에서 게스트가 자신의 이름을 눌렀을 때는 표시용 이유가 null이므로 기본 제목을 쓴다.
+ * 이때 별도로 기록하는 analyticsReason은 제목 선택에 사용하지 않는다.
+ */
+@androidx.annotation.StringRes
+internal fun loginPromptTitleRes(reason: String?): Int = when (reason) {
+    "like" -> R.string.web_login_prompt_title_like
+    "save" -> R.string.web_login_prompt_title_save
+    "write" -> R.string.web_login_prompt_title_write
+    "comment" -> R.string.web_login_prompt_title_comment
+    "reply" -> R.string.web_login_prompt_title_reply
+    "vote" -> R.string.web_login_prompt_title_vote
+    "interest" -> R.string.web_login_prompt_title_interest
+    "interest_filter" -> R.string.web_login_prompt_title_interest_filter
+    "alert" -> R.string.web_login_prompt_title_alert
+    "info_report" -> R.string.web_login_prompt_title_info_report
+    "record" -> R.string.web_login_prompt_title_record
+    "report" -> R.string.web_login_prompt_title_report
+    "block" -> R.string.web_login_prompt_title_block
+    "profile" -> R.string.web_login_prompt_title_profile
+    // iOS와 동일하게 session_expired와 my_tab도 기본 제목을 쓴다. 이유가 빠지거나 웹이 새 값을 보내도 이 분기로 온다.
+    else -> R.string.web_login_prompt_title_default
 }
