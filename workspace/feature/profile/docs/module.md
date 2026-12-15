@@ -34,6 +34,8 @@ The root guide and accepted ADRs win if instructions conflict.
 - Replace touched hard-coded display strings with resources. Rank/style model values map to localized
   text and visual resources in UI-owned code, not in `:core:model`.
 
+새 대회 기록은 프로필 조회가 실패해도 입력할 수 있다. 저장 시 최신 목록에 추가하며, 저장 실패 시 입력값을 유지한다. 수정이나 부문 추가에서는 프로필 조회를 다시 시도할 수 있고, 조회한 목록에 대상이 없을 때만 변경 안내를 표시한다.
+
 ## Profile Image and Permission Rules
 
 - Keep camera/gallery launch and Android `Uri` handling at the Route/UI boundary. Send stable upload

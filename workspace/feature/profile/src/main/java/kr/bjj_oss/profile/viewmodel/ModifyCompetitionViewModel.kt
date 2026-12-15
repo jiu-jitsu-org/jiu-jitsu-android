@@ -57,12 +57,25 @@ class ModifyCompetitionViewModel @Inject constructor(
             else -> "my_profile"
         }
         webCompetitionId = webId
-        initialized = true; originalIndex = index
-        if (repository.communityProfile.value == null) {
+        originalIndex = index
+        // 앱 실행 후 MY를 열기 전에 대회 상세에서 진입하면 캐시가 비어 있을 수 있다. 이때는 프로필을 조회해 기본값을 채운다.
+        val profile = repository.communityProfile.value ?: run {
             mutableState.update { it.copy(saving = true) }
-            repository.getCommunityProfile()
+            when (val result = repository.getCommunityProfile()) {
+                is AppResult.Success -> result.data
+                is AppResult.Failure -> {
+                    // 수정은 선택한 기록(index), 부문 추가는 대회 묶음(key)이 필요하다. 조회 실패 시에는 대상이 남아 있는지 알 수 없다.
+                    // initialized를 설정하기 전에 반환해야 같은 화면에서 초기화를 다시 시도할 수 있다.
+                    if (index >= 0 || key != null) {
+                        mutableState.update { it.copy(saving = false, error = R.string.profile_load_error) }
+                        return
+                    }
+                    // 새 기록은 프로필 조회가 실패해도 띠·체급 기본값을 비워 두고 입력을 시작한다.
+                    null
+                }
+            }
         }
-        val profile = repository.communityProfile.value
+        initialized = true
         val entries = profile?.competitions.orEmpty()
         original = entries.getOrNull(index)
         val group = entries.competitionGroups().find { it.key == key }
@@ -120,7 +133,8 @@ class ModifyCompetitionViewModel @Inject constructor(
                     )
                 },
             ) else defaults
-        if (profile == null || index >= 0 && original == null || key != null && group == null)
+        // 변경 안내는 지정한 기록이나 묶음이 프로필 목록에 없을 때 표시한다. 새 기록에는 확인할 대상이 없다.
+        if (index >= 0 && original == null || key != null && group == null)
             mutableState.update { it.copy(error = R.string.profile_division_removed) }
     }
 
@@ -267,6 +281,7 @@ class ModifyCompetitionViewModel @Inject constructor(
         update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             var submitted: CompetitionInfo? = null
+            // 저장소가 저장 직전에 프로필을 다시 조회한다. 입력 중 다른 곳에서 추가한 기록도 보존하도록 최신 목록에 더한다.
             val result = repository.updateCompetitions { current ->
                 if (form.fixedGroup && form.completedEntries.isNotEmpty() &&
                     form.completedEntries.none { prior -> current.any { it.groupKey() == prior.groupKey() } }) null
@@ -279,6 +294,7 @@ class ModifyCompetitionViewModel @Inject constructor(
             val entry = submitted
             when (result) {
                 is AppResult.Failure -> {
+                    // 저장 시 조회나 쓰기가 실패해도 현재 단계와 입력값을 유지한다. 다시 저장하면 최신 목록부터 다시 조회한다.
                     analytics.recordErrorShown(result.error)
                     update {
                         it.copy(

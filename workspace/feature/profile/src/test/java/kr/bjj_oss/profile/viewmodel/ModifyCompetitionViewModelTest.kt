@@ -72,6 +72,39 @@ class ModifyCompetitionViewModelTest {
         assertTrue(received.isEmpty())
     }
 
+    @Test fun coldWebEntryRetainsDraftThroughFailedSave() = runTest(dispatcher) {
+        val repository = FakeCommunityRepository()
+        repository.communityProfile.value = null
+        val (model, _) = start(repository)
+        model.initialize(-1, null, "서울 오픈", 2024, 9)
+        assertNull(model.state.value.error)
+        repeat(3) { model.next() }
+        model.weight("76")
+        model.next()
+        advanceUntilIdle()
+        assertEquals(kr.bjj_oss.profile.R.string.profile_save_error, model.state.value.error)
+        assertEquals(CompetitionStep.DIVISION, model.state.value.step)
+        assertEquals("76", model.state.value.weight)
+        repository.communityProfile.value = CommunityProfileInfo()
+        model.next()
+        advanceUntilIdle()
+        assertEquals(9, repository.saved.single().competitionId)
+        assertEquals(76.0, repository.saved.single().weightLimit)
+    }
+
+    @Test fun missingEditAndGroupReportConflictOnlyAfterSuccessfulLoad() = runTest(dispatcher) {
+        for ((index, key) in listOf(0 to null, -1 to "missing")) {
+            val repository = FakeCommunityRepository()
+            repository.communityProfile.value = null
+            val (model, _) = start(repository)
+            model.initialize(index, key, null, null, null)
+            assertEquals(kr.bjj_oss.profile.R.string.profile_load_error, model.state.value.error)
+            repository.communityProfile.value = CommunityProfileInfo()
+            model.initialize(index, key, null, null, null)
+            assertEquals(kr.bjj_oss.profile.R.string.profile_division_removed, model.state.value.error)
+        }
+    }
+
     @Test fun webEntryStillNotifiesItsCompetition() = runTest(dispatcher) {
         val repository = FakeCommunityRepository()
         val (model, received) = start(repository)
@@ -138,14 +171,15 @@ private class FakeCommunityRepository(
     )
     val saved get() = communityProfile.value?.competitions.orEmpty()
 
-    override suspend fun getCommunityProfile(): AppResult<CommunityProfileInfo> = AppResult.Success(communityProfile.value!!)
+    override suspend fun getCommunityProfile(): AppResult<CommunityProfileInfo> = communityProfile.value?.let { AppResult.Success(it) }
+        ?: AppResult.Failure(AppError(AppErrorKind.NETWORK))
     override suspend fun modifyCommunityProfile(update: CommunityProfileUpdate): AppResult<CommunityProfileInfo> =
         AppResult.Success(communityProfile.value!!)
 
     override suspend fun updateCompetitions(
         transform: (List<CompetitionInfo>) -> List<CompetitionInfo>?,
     ): AppResult<CommunityProfileInfo?> {
-        val current = communityProfile.value!!
+        val current = communityProfile.value ?: return AppResult.Failure(AppError(AppErrorKind.NETWORK))
         val entries = transform(current.competitions.orEmpty()) ?: return AppResult.Success(null)
         return AppResult.Success(current.copy(competitions = entries).also { communityProfile.value = it })
     }

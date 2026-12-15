@@ -56,7 +56,9 @@ fun CompetitionInfoScreen(
     webName: String? = null, webYear: Int? = null, webId: Int? = null
 ) {
     val model = hiltViewModel<ModifyCompetitionViewModel>()
-    LaunchedEffect(model) { model.initialize(originalIndex, groupKey, webName, webYear, webId) }
+    // 재시도 버튼이 이 값을 바꾸면 같은 진입 인자로 초기화를 다시 실행한다. 일반 재구성에서는 조회를 반복하지 않는다.
+    var loadAttempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(model, loadAttempt) { model.initialize(originalIndex, groupKey, webName, webYear, webId) }
     val state by model.state.collectAsStateWithLifecycle()
     var deleting by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -82,6 +84,17 @@ fun CompetitionInfoScreen(
                 TextButton({ if (state.editing) deleting = true else onBackClick() }, hidden, enabled = !done && !state.saving) {
                     Text(stringResource(if (state.editing) R.string.profile_delete else R.string.profile_cancel))
                 }
+            }
+            // 수정할 기록이나 부문을 추가할 묶음을 불러올 때까지 입력 폼 대신 재시도를 표시한다. 저장 오류는 폼 안에서 처리한다.
+            if (state.error == R.string.profile_load_error) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.profile_load_error))
+                    TextButton({ loadAttempt++ }, enabled = !state.saving) {
+                        Text(stringResource(R.string.profile_retry))
+                    }
+                }
+                return@Column
             }
             if (!done) {
                 val count = if (state.fixedGroup) 2 else 4
