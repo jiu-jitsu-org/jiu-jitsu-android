@@ -78,6 +78,7 @@ import kr.bjj_oss.ui.navigation.TabDockController
 import kr.bjj_oss.ui.navigation.LocalWebBeltLoginEntry
 import kr.bjj_oss.ui.navigation.MainTabHost
 import kr.bjj_oss.ui.navigation.NavigationAnalyticsViewModel
+import kr.bjj_oss.ui.navigation.pushTab
 import kr.bjj_oss.ui.navigation.selectMainTab
 import kr.bjj_oss.competition.navigation.CompetitionDestination
 import androidx.compose.foundation.layout.*
@@ -333,24 +334,25 @@ fun AppRoot(
             androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(android.R.string.cancel))
         } },
     )
+    val rootTab = when {
+        destination?.hasRoute(HomeScreen::class) == true -> DockTab.Home
+        destination?.hasRoute(CompetitionDestination::class) == true -> DockTab.Competition
+        destination?.hasRoute(ProfileScreen::class) == true -> DockTab.My
+        else -> null
+    }
+    val pushTarget = pendingPush?.let(::pushTab)
+    // 앱을 종료한 상태에서 알림을 누르면 스플래시를 마칠 때까지 요청이 남는다.
+    // 목적지가 바뀌면 다시 확인하므로, 초기화나 네이티브 로그인이 끝난 뒤에도 같은 요청으로 이어간다.
     LaunchedEffect(pendingPush, canRoutePush, destination) {
-        if (pendingPush != null && canRoutePush) {
+        if (pushTarget != null && canRoutePush) {
             greetingIndex = -1
-            // 다른 하단 탭에서 눌렀다면 기존 홈 entry를 되살린다. 상세 WebView 생성은
-            // 홈 컨테이너가 세션/문서 준비를 마친 후 수행하고 그때 클릭을 소비한다.
-            if (destination?.hasRoute(HomeScreen::class) != true) {
-                navController.navigate(HomeScreen) {
-                    popUpTo(HomeScreen) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
+            // 네이티브 하위 화면에서는 도크에 이전 탭이 남을 수 있어 현재 목적지(rootTab)를 비교한다.
+            // 대상 탭의 루트가 이미 열려 있으면 그 웹 스택에 바로 상세를 쌓을 수 있다.
+            if (rootTab != pushTarget) navController.selectMainTab(pushTarget)
         }
     }
 
-    val rootDestination = destination?.let {
-        it.hasRoute(HomeScreen::class) || it.hasRoute(ProfileScreen::class) || it.hasRoute(CompetitionDestination::class)
-    } == true
+    val rootDestination = rootTab != null
     val activeWebFullscreen = when {
         destination?.hasRoute(HomeScreen::class) == true -> webFullscreen[DockTab.Home] == true
         destination?.hasRoute(CompetitionDestination::class) == true -> webFullscreen[DockTab.Competition] == true
@@ -358,11 +360,7 @@ fun AppRoot(
     }
     SideEffect {
         if (homeReady) mainMounted = true
-        when {
-            destination?.hasRoute(HomeScreen::class) == true -> dock.select(DockTab.Home)
-            destination?.hasRoute(CompetitionDestination::class) == true -> dock.select(DockTab.Competition)
-            destination?.hasRoute(ProfileScreen::class) == true -> dock.select(DockTab.My)
-        }
+        rootTab?.let(dock::select)
         savedTab = dock.selected.name
         dock.updateRootVisibility(rootDestination && !activeWebFullscreen && !profileObscured)
     }
@@ -471,7 +469,9 @@ fun AppRoot(
                             onWebFullscreenChanged = { tab, fullscreen -> webFullscreen[tab] = fullscreen },
                             onProfileObscured = { profileObscured = it },
                             onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
-                            pendingPush = pendingPush, onPushConsumed = pushNavigation::consume,
+                            // 목적지가 바뀐 뒤 SideEffect에서 도크 선택을 갱신한다. 두 값이 모두 대상 탭이
+                            // 될 때까지 전달을 미뤄, 전환 중 잠시 활성 상태인 이전 탭이 상세를 열지 않게 한다.
+                            pendingPush = pendingPush.takeIf { rootTab == pushTarget && dock.selected == pushTarget }, onPushConsumed = pushNavigation::consume,
                             nativeBackdrop = nativeBackdropLayer,
                         )
                         AppNavHost(

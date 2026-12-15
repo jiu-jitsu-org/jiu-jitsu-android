@@ -110,7 +110,10 @@ fun MainTabHost(
                                     }
                                 },
                                 refreshHeaderToken = headerRefreshToken,
-                                pushRequest = if (home) pendingPush else null,
+                                // 홈과 대회 웹은 탭을 바꿔도 함께 유지되므로 활성 탭 한 곳에만 전달한다.
+                                // WebContentRoute는 웹이 준비되고 작성 보호 등이 풀린 뒤 상세를 연다.
+                                // 같은 상세가 이미 맨 위에 있으면 그대로 소비하고, 스택이 가득 차면 요청을 남긴다.
+                                pushRequest = pendingPush.takeIf { active },
                                 onPushConsumed = onPushConsumed,
                             )
                         }
@@ -143,6 +146,14 @@ fun MainTabHost(
         }
     }
 }
+
+/**
+ * 보류 요청은 `클릭 ID|경로` 형식이다. 같은 대회의 알림을 두 번 눌러도 클릭 ID가 달라
+ * 먼저 열린 상세의 소비 콜백이 나중 클릭을 지우지 않는다. 탭 선택에는 구분자 뒤의 경로만 쓴다.
+ * 대회 상세는 대회 목록과 같은 웹 스택에 열고, 게시글과 밸런스 상세는 홈 웹 스택에 연다.
+ */
+internal fun pushTab(request: String): DockTab =
+    if (request.substringAfter('|').startsWith("/competition/")) DockTab.Competition else DockTab.Home
 
 /** 목적지만 바꾼다. 탭 화면은 MainTabHost가 유지하고 기존 Android 저장/복원 스택을 재사용한다. */
 fun NavHostController.selectMainTab(tab: DockTab) {
