@@ -160,6 +160,8 @@ class LoginViewModel @Inject constructor(
         // The backend validates a token minted for the web OAuth client, not the Android client.
         .setServerClientId(webClientId)
         .setFilterByAuthorizedAccounts(false)
+        // 평소에는 조건을 만족하면 자동 선택을 허용한다. 세션 종료 시 SocialSessionCleaner가
+        // 이전 세션의 종료를 알리며, 다음 요청의 계정 선택 UI는 제공자가 결정한다.
         .setAutoSelectEnabled(true)
         .apply { nonce?.let(::setNonce) }
         .build()

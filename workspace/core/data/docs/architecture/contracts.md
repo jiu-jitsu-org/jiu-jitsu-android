@@ -181,3 +181,5 @@ As on iOS, a successful HTTP response requires `success=true` and non-null `data
 ## 백업 복원과 키 유실
 
 `jiu_jitsu_app_prefs`는 백업 및 기기 간 전송에서 제외한다. 키 유실 또는 손상된 암호문을 감지하면 읽은 스냅샷이 여전히 유효할 때만 최근 로그인과 게스트 선택을 포함해 전체 저장소를 비운다. 토큰 쌍은 하나의 스냅샷에서 읽고 한쪽이라도 복호화에 실패하면 둘 다 반환하지 않는다. 푸시 토큰 복구 시 설치 ID와 폐기 대기 상태는 유지한다.
+
+로그아웃(설정·웹), 확정된 탈퇴, 로그인 만료는 앱 세션 정리 후 SocialSessionCleaner를 호출한다. 제공자 오류는 로컬 로그아웃을 막지 않는다.

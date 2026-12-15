@@ -2,6 +2,7 @@ package kr.bjj_oss.data.repository.impl
 
 import kr.bjj_oss.data.repository.CommunityRepository
 import kr.bjj_oss.data.repository.SessionRepository
+import kr.bjj_oss.data.repository.SocialSessionCleaner
 import kr.bjj_oss.data.session.SessionLocalDataSource
 import kr.bjj_oss.data.session.TokenRefreshCoordinator
 import kr.bjj_oss.data.push.PushRegistrationCoordinator
@@ -25,6 +26,7 @@ internal class SessionRepositoryImpl @Inject constructor(
     private val notices: NoticeRepository,
     private val users: UserService,
     private val analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
+    private val socialSessions: SocialSessionCleaner,
 ) : SessionRepository {
     private val signedOut = kotlinx.coroutines.flow.MutableStateFlow(false)
     override val explicitlySignedOut: Flow<Boolean> = signedOut
@@ -112,7 +114,8 @@ internal class SessionRepositoryImpl @Inject constructor(
     override suspend fun clearSession(userInitiated: Boolean) = accountLock.withLock { clearAccount(recordLogout = userInitiated) }
 
     private suspend fun clearAccount(logoutOnServer: Boolean = true, withdrawn: Boolean = false, recordLogout: Boolean = false) {
-        // 웹/설정/자동 로그인 만료 모두 이 경계를 지나므로 별도 UI별 SDK 정리가 필요 없다.
+        // 설정·웹 로그아웃, 확정된 탈퇴, 현재 세션의 만료가 이 경로를 공유한다.
+        // 탈퇴가 거절되면 호출자가 여기로 진입하지 않으므로 앱과 제공자 세션을 함께 유지한다.
         clearingSession.value = true
         try {
             push.changeSession(discard = { true }, logoutOnServer = logoutOnServer) {
@@ -127,6 +130,10 @@ internal class SessionRepositoryImpl @Inject constructor(
                 analytics.setAccount(null, null, null)
                 if (withdrawn) analytics.resetAccountData()
                 notices.clearUnread()
+                // 최근 로그인 배지는 앱에 저장한 표시용 정보이고, SDK는 이전 로그인 상태를 별도로 기억한다.
+                // 로컬 정리를 마친 뒤 계정 잠금을 반환하기 전에 두 제공자에 종료를 요청한다.
+                // 탈퇴·만료처럼 서버 로그아웃을 생략하는 경로에서도 이 요청은 필요하다.
+                socialSessions.clear()
             }
         } finally {
             clearingSession.value = false

@@ -36,7 +36,6 @@ import kr.bjj_oss.data.api.NoticeService
 import kr.bjj_oss.data.repository.NoticeRepository
 import kr.bjj_oss.data.repository.impl.NoticeRepositoryImpl
 import javax.inject.Singleton
-import kr.bjj_oss.data.push.PushRegistrationCoordinator
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -92,15 +91,7 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    internal fun provideSessionRepository(
-        localDataSource: SessionLocalDataSource,
-        refreshCoordinator: TokenRefreshCoordinator,
-        communityRepository: CommunityRepository,
-        push: PushRegistrationCoordinator,
-        notices: NoticeRepository,
-        users: UserService,
-        analytics: kr.bjj_oss.data.repository.AnalyticsRepository,
-    ): SessionRepository = SessionRepositoryImpl(localDataSource, refreshCoordinator, communityRepository, push, notices, users, analytics)
+    internal fun provideSessionRepository(implementation: SessionRepositoryImpl): SessionRepository = implementation
 
     @Provides
     @Singleton
