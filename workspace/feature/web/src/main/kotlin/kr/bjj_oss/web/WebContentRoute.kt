@@ -300,11 +300,12 @@ fun WebContentRoute(
     }
     val consumePush by rememberUpdatedState(onPushConsumed)
     val pushPath = pushRequest?.substringAfter('|', "")
+    val imeVisible = WindowInsets.isImeVisible
     val pushReady = active && !host.preparing && !host.preparationFailed && !host.loginVisible &&
-            host.surface == null && host.fileRequest == null && host.top?.backGuard != true
-    LaunchedEffect(host, pushRequest, pushReady, host.entries.size) {
-        // 성공적으로 웹 스택에 반영한 이후에만 Activity의 pending 입력을 제거한다.
-        if (pushRequest != null && pushPath != null && pushReady && host.openPushDetail(pushPath)) {
+            host.surface == null && host.fileRequest == null
+    LaunchedEffect(host, pushRequest, pushReady, host.entries.size, host.top?.backGuard, imeVisible) {
+        // 같은 글에서 입력·로딩 중인 경우도 처리 완료다. 보류하면 나중에 문서를 교체해 초안을 잃을 수 있다.
+        if (pushRequest != null && pushPath != null && pushReady && host.openPushDetail(pushPath, imeVisible)) {
             consumePush(pushRequest)
         }
     }
@@ -326,7 +327,6 @@ fun WebContentRoute(
     }
     LaunchedEffect(host) { model.tokenRotations.collect(host::tokenRotated) }
     LaunchedEffect(host) { model.profileEvents.collect(host::profileChanged) }
-    val imeVisible = WindowInsets.isImeVisible
     val density = LocalDensity.current
     val rootPage = host.entries.firstOrNull()?.page
     LaunchedEffect(homeFeedRequest, active, host.preparing, rootPage) {

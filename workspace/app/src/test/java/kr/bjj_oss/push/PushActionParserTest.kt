@@ -13,6 +13,16 @@ class PushActionParserTest {
         assertEquals("/competition/56", parser.path("COMPETITION_DETAIL", "56"))
     }
 
+    @Test fun onlyCommunityDetailsAcceptPositiveCommentIds() {
+        for ((type, path) in listOf("BOARD_DETAIL" to "/community/12", "BALANCE_DETAIL" to "/community/balance/12")) {
+            assertEquals("$path?commentId=34", parser.path(type, "12", "34"))
+            for (invalid in listOf(null, "", "0", "01", "1?x=2", "１２")) {
+                assertEquals(path, parser.path(type, "12", invalid))
+            }
+        }
+        assertEquals("/competition/12", parser.path("COMPETITION_DETAIL", "12", "34"))
+    }
+
     @Test fun unknownOrMalformedPayloadDoesNotNavigate() {
         listOf(null, "", "0", "01", "-1", " 12", "12 ", "１２", "١٢", "%31", "1/2", "1?x=2", "1#x", "https://evil.test").forEach {
             assertNull(it, parser.path("BOARD_DETAIL", it))

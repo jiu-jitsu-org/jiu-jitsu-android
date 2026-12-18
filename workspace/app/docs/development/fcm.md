@@ -72,7 +72,7 @@ JSON은 `.gitignore` 대상이다. **이전에 이미 Git에 추적된 debug 파
 | 메시지/앱 상태 | 표시 담당 | 클릭 입력 |
 | --- | --- | --- |
 | notification(+data), 포그라운드 | `OssFirebaseService` → `PushNotifications` | 앱의 immutable PendingIntent |
-| notification(+data), 백그라운드/일반 프로세스 종료 | Firebase SDK | launcher Activity의 `type`, `data`, `pushType` extras |
+| notification(+data), 백그라운드/일반 프로세스 종료 | Firebase SDK | launcher Activity의 `type`, `data`, `commentId`, `pushType` extras |
 | data-only, SDK 수신 callback 도달 | `OssFirebaseService` → `PushNotifications` | 앱의 immutable PendingIntent |
 
 서버가 기존 FCM Android notification/data 방식으로 발송한다는 전제다. 서버의 실제 전송 옵션은
@@ -97,14 +97,14 @@ type은 대소문자만 정규화한다. 공백, 숫자형 extras, 0/선행 0, U
 `pushType`(서버 FcmPushType)은 알림을 열어 든 기록(`push_open`의 `notice_type`)에만 쓴다. 소문자로 바꿔
 사전 값일 때만 싣고 목적지를 정하지 않는다. `type` 없이 `pushType`만 있어도 알림 탭으로 보고 `push_open`을 남긴다.
 
-최초 `onCreate`와 `onNewIntent`가 같은 parser를 사용한다. extras(`type` · `data` · `pushType`)는 읽은 뒤 제거하고 마지막 유효
+최초 `onCreate`와 `onNewIntent`가 같은 parser를 사용한다. extras(`type` · `data` · `commentId` · `pushType`)는 읽은 뒤 제거하고 마지막 유효
 클릭 하나를 SavedStateHandle에 보관한다. 스플래시 초기화를 마친 뒤 대상 탭에서 처리한다. 인증이
 없으면 게스트로 대상 탭 상세에 진입하며, 이미 진행 중인 네이티브 로그인/회원가입은 유지하고 완료까지 보류한다.
 인사 중 클릭은 인사를 접는다. 웹 로그인/확인창/파일 선택/BACK_GUARD/준비 실패 중에는 클릭을
 소비하지 않고 보류한다. 스택 반영 성공 후 요청 ID를 비교하여 한 번 소비한다.
 
 대회 상세는 대회 탭의 WebView 스택에, 게시글과 밸런스 상세는 홈 탭의 WebView 스택에 연다.
-대상 탭을 선택하면 다른 탭의 웹 스택은 보존된다. 같은 URL이 이미 최상단이면 기존 상세를 유지하고 요청을 소비한다.
+대상 탭을 선택하면 다른 탭의 웹 스택은 보존된다. 게시글·밸런스 상세에는 양의 ASCII 정수인 commentId만 쿼리로 붙인다. 같은 글이 최상단이면 새 주소로 그 자리를 교체한다. 로딩 중이거나 키보드가 열려 있으면 클릭만 소비한다. 대회 상세는 같은 URL이면 그대로 유지한다.
 
 OS 푸시 클릭은 읽음 API를 직접 호출하지 않는다. 목록/읽음 처리는 기존 웹 계약에 맡기고
 홈 진입·복귀·수신·상세/알림함 스택 변경에서 미읽음 수를 재조회한다. 원본 count는 Long이고
@@ -151,7 +151,7 @@ FCM HTTP v1 발송 요청 구조 예시(테스트용 자리표시자이며 실�
 
 ```bash
 alias_component=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p kr.bjj_oss | tail -1 | tr -d '\r')
-adb shell am start -n "$alias_component" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x14000000 --es type BOARD_DETAIL --es data 123 --es pushType NEW_COMMENTS
+adb shell am start -n "$alias_component" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x14000000 --es type BOARD_DETAIL --es data 123 --es commentId 456 --es pushType NEW_COMMENTS
 ```
 
 검증 결과와 잔여 제약은 [FCM 작업 기록](../workstreams/fcm-push.md)에 별도로 기록한다.

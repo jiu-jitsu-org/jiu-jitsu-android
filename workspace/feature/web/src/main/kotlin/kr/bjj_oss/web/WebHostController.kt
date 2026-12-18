@@ -146,10 +146,9 @@ internal class WebHostController(
         prepare()
     }
 
-    fun retry(page: WebViewPage, automatic: Boolean = false) {
+    fun retry(page: WebViewPage, automatic: Boolean = false, url: String = page.currentUrl) {
         val index = entries.indexOfFirst { it.page == page }
         if (index < 0) return
-        val url = page.currentUrl
         val style = entries[index].presentation
         // 다시 시도로 교체된 자식도 최초 OPEN_SUBVIEW의 보조 초기화 정책을 유지한다.
         val initializeOnFinished = page.initializeBridgeOnPageFinished
@@ -186,14 +185,23 @@ internal class WebHostController(
 
     /**
      * OS 푸시 클릭도 부모를 보존하는 기존 자식 생성 경로를 사용한다. 준비/로그인/작성 보호
-     * 중에는 false를 반환해 앱의 pending 클릭을 유지한다. 동일 상세는 중복 생성/강제 reload하지
-     * 않아 작성 중인 DOM 상태를 보호한다. 최대 스택에서도 클릭을 잃지 않고 보류한다.
+     * 중에는 false를 반환해 앱의 pending 클릭을 유지한다. 같은 커뮤니티 상세는 현재 위치에서 교체하되 로딩·입력 중에는 클릭만 소비한다. 최대 스택에서도 클릭을 잃지 않고 보류한다.
      */
-    fun openPushDetail(path: String): Boolean {
+    fun openPushDetail(path: String, imeVisible: Boolean): Boolean {
         if (disposed || preparing || preparationFailed || loginVisible || surface != null || fileRequest != null) return false
         val page = top ?: return false
-        if (!page.failed && page.backGuard) return false
         val url = policy.resolveScreenPath(path) ?: return false
+        val contentPath = Uri.parse(url).encodedPath
+        if (contentPath != null && Regex("/community/(?:balance/)?[1-9][0-9]*").matches(contentPath) &&
+            Uri.parse(page.currentUrl).encodedPath == contentPath) {
+            // 로딩·작성 중인 문서는 건드리지 않고 클릭을 소비해 키보드가 닫힌 뒤에도 초안이 사라지지 않게 한다.
+            if (page.loading || imeVisible) return true
+            if (!page.failed && page.backGuard) return false
+            // 같은 스택 위치의 문서를 푸시 주소로 교체한다. Back으로 이전 댓글 강조 상태가 되살아나지 않는다.
+            retry(page, url = url)
+            return true
+        }
+        if (!page.failed && page.backGuard) return false
         if (page.currentUrl == url) return true
         if (entries.size >= 8) return false
         open(url, initializeOnFinished = true)

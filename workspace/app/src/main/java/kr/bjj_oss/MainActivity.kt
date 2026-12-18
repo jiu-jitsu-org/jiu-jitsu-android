@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
         }
         if (push != null) {
             // 이동할 곳이 없는 푸시도 연 것으로 센다 — content_type만 비운다(iOS push_open).
-            (application as App).noteEntry("push", push.path?.let(::contentOf), push.noticeType)
+            (application as App).noteEntry("push", push.path?.substringBefore('?')?.let(::contentOf), push.noticeType)
             return
         }
         val uri = intent.data

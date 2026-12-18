@@ -58,6 +58,8 @@ class PushNotifications @Inject constructor(@ApplicationContext private val cont
             // 클릭 목적지가 마지막 알림의 extras로 덮이는 것을 방지하며 외부 URL로 사용하지 않는다.
             data = Uri.Builder().scheme("oss-push").authority("notification").appendPath(key).build()
             putExtra("type", message.data["type"])
+            // SDK가 직접 표시한 알림과 같은 댓글 위치를 탭 Intent에 보존한다.
+            putExtra("commentId", message.data["commentId"])
             putExtra("data", message.data["data"])
             // 알림 종류(서버 FcmPushType). 앱을 연 기록(push_open notice_type)에만 쓴다.
             putExtra("pushType", message.data["pushType"])

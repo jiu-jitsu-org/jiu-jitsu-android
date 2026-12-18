@@ -33,7 +33,7 @@ MainActivity의 시작 창은 BeltSplash와 같은 파란색을 사용한다. An
 
 Android Studio에서 일반 Run/Debug 시 공유 설정 [app - MainActivity](../../.run/app-MainActivity.run.xml)를 선택한다. 띠 아이콘으로 전환하면 기본 런처 별칭이 비활성화되므로 이 설정은 MainActivity를 직접 실행한다. 런처 진입 경로는 기기 홈 화면에서 현재 아이콘을 눌러 별도로 확인한다.
 
-런처 별칭은 별도 태스크의 LauncherEntryActivity로 연결한다. 이 진입점은 MainActivity를 앱 태스크에서 열고 즉시 종료한다. Firebase SDK가 표시한 알림을 누르면 이 진입점이 문자열 `type`, `data`, `pushType`을 MainActivity로 전달한다. 앱이 직접 표시한 알림은 MainActivity를 바로 연다.
+런처 별칭은 별도 태스크의 LauncherEntryActivity로 연결한다. 이 진입점은 MainActivity를 앱 태스크에서 열고 즉시 종료한다. Firebase SDK가 표시한 알림을 누르면 이 진입점이 문자열 `type`, `data`, `commentId`, `pushType`을 MainActivity로 전달한다. 앱이 직접 표시한 알림은 MainActivity를 바로 연다.
 
 [LauncherIcon](../src/main/java/kr/bjj_oss/LauncherIcon.kt)은 프로세스가 백그라운드로 이동하고 3초 뒤 MY 프로필을 확인한다. 그 전에 복귀하면 예약을 취소한다. 프로필 미조회 및 세션 만료 시 기존 아이콘을 유지하고, 띠 미설정·로그아웃·탈퇴 시 기본 아이콘을 사용한다. 전환 실패 시 다음 백그라운드 진입에서 다시 확인한다. 별칭 이름은 AndroidManifest.xml과 LauncherIcon에서 일치해야 한다.
 

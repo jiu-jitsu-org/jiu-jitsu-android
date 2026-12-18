@@ -19,10 +19,11 @@ class PushNavigationViewModel @Inject constructor(private val state: SavedStateH
         val extras = intent.extras
         val tapped = extras != null && (extras.containsKey("type") || extras.containsKey("pushType"))
         // FCM 자동 표시 알림과 앱 직접 표시 알림 모두 같은 문자열 extras 계약을 사용한다.
-        val path = parser.path(extras?.getString("type"), extras?.getString("data"))
+        val path = parser.path(extras?.getString("type"), extras?.getString("data"), extras?.getString("commentId"))
         val pushType = extras?.getString("pushType")
         intent.removeExtra("type")
         intent.removeExtra("data")
+        intent.removeExtra("commentId")
         intent.removeExtra("pushType")
         if (path != null) state["push_pending"] = "${UUID.randomUUID()}|$path"
         return if (tapped) PushTap(path, noticeType(pushType)) else null

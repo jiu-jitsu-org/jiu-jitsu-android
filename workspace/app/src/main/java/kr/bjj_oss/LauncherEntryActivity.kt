@@ -25,7 +25,7 @@ class LauncherEntryActivity : Activity() {
             // 외부에 공개된 별칭이므로 앱의 푸시 계약에 속하는 문자열만 복사한다.
             // type과 data는 목적지 종류와 콘텐츠 ID이고, pushType은 분석용 알림 종류다.
             // 목적지 검증은 직접 표시한 알림과 동일하게 PushNavigationViewModel에 맡긴다.
-            for (key in listOf("type", "data", "pushType")) {
+            for (key in listOf("type", "data", "commentId", "pushType")) {
                 intent.getStringExtra(key)?.let { main.putExtra(key, it) }
             }
             // 백그라운드 태스크에 MainActivity가 있으면 CLEAR_TOP으로 그 화면까지 돌아가고
