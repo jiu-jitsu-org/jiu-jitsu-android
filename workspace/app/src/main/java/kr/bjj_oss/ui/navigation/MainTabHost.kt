@@ -123,12 +123,7 @@ fun MainTabHost(
                             onSettingsClick = { nav.navigate(SettingScreen) { launchSingleTop = true } },
                             onCommunityClick = { nav.navigate(ProfileCommunityDestination) { launchSingleTop = true } },
                             onLoginClick = {
-                                nav.navigate(LoginGraph) { launchSingleTop = true }
-                                // 게스트 MY의 [로그인]은 첫 실행 로그인(launch)과 나눈다(iOS my_profile · my_tab, guest_start 아님).
-                                nav.currentBackStackEntry?.savedStateHandle?.apply {
-                                    set(LOGIN_ENTRY_KEY, "my_profile")
-                                    set(LOGIN_REASON_KEY, "my_tab")
-                                }
+                                nav.navigate(MyLoginDestination) { launchSingleTop = true }
                             },
                             onHeaderAppearanceChanged = onProfileHeaderAppearanceChanged,
                         )

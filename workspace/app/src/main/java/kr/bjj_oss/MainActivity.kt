@@ -82,6 +82,7 @@ import kr.bjj_oss.ui.navigation.LocalWebBeltLoginEntry
 import kr.bjj_oss.ui.navigation.MainTabHost
 import kr.bjj_oss.ui.navigation.NavigationAnalyticsViewModel
 import kr.bjj_oss.ui.navigation.pushTab
+import kr.bjj_oss.ui.navigation.MyLoginDestination
 import kr.bjj_oss.ui.navigation.selectMainTab
 import kr.bjj_oss.competition.navigation.CompetitionDestination
 import androidx.compose.foundation.layout.*
@@ -220,6 +221,7 @@ fun AppRoot(
     val canRoutePush = destination != null &&
         destination.hasRoute(SplashScreen::class) != true &&
         destination.hierarchy.none { it.hasRoute(LoginGraph::class) } &&
+        !destination.hasRoute(MyLoginDestination::class) &&
         !destination.hasRoute(NickNameScreen::class)
     val context = LocalContext.current
     val permissionReplies = remember { mutableListOf<(Boolean) -> Unit>() }
@@ -237,7 +239,8 @@ fun AppRoot(
             val current = navController.currentDestination
             // 시작 중 만료는 스플래시가 목적지와 안내를 함께 결정한다. 로그인 화면에서는 추가 알럿을 띄우지 않는다.
             if (current != null && !current.hasRoute(SplashScreen::class) &&
-                current.hierarchy.none { it.hasRoute(LoginGraph::class) }) {
+                current.hierarchy.none { it.hasRoute(LoginGraph::class) } &&
+                !current.hasRoute(MyLoginDestination::class)) {
                 // 탭 전환이 MY 편집이나 설정 상세를 복원 대상으로 저장하기 전에 홈 위의 화면부터 닫는다.
                 navController.popBackStack<HomeScreen>(inclusive = false)
                 navController.selectMainTab(DockTab.Home)

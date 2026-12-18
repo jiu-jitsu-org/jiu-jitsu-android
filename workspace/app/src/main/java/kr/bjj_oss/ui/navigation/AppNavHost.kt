@@ -297,6 +297,23 @@ private fun AppNavigationGraph(
                     .fillMaxSize()
                     .padding(padding))
         }
+        dialog<MyLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
+            WebLoginFlow(
+                padding = PaddingValues(),
+                analyticsEntry = "my_profile",
+                analyticsReason = "my_tab",
+                showBeltCrowd = true,
+            ) { result ->
+                // 뒤늦은 인증 콜백이 이미 닫힌 로그인 창 아래의 MY 화면까지 꺼내지 않도록 한다.
+                if (nav.currentBackStackEntry === entry) {
+                    // 기존 회원은 창만 닫으면 세션을 관찰하는 MY가 내 프로필을 표시한다.
+                    // 둘러보기와 가입 취소도 같은 위치로 복귀하며 게스트 상태를 유지한다.
+                    nav.popBackStack()
+                    // 닉네임까지 등록한 신규 회원만 홈에서 시작한다. 로그인 창은 탭 복원 대상에서 제외한다.
+                    if (result == LoginFlowResult.SignedUp) nav.selectMainTab(DockTab.Home)
+                }
+            }
+        }
         dialog<SettingsLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
             WebLoginFlow(PaddingValues(), analyticsEntry = "settings", analyticsReason = "my_tab", showBeltCrowd = false) { result ->
                 if (nav.currentBackStackEntry === entry) {
@@ -343,8 +360,6 @@ private fun AppNavigationGraph(
                         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
-                // 앱 첫 로그인 화면은 launch. 게스트 MY [로그인]처럼 같은 화면을 다른 곳에서 열면 연 곳이 입구를 적어 둔다.
-                val loginFrom = loginEntry.savedStateHandle.get<String>(LOGIN_ENTRY_KEY) ?: "launch"
                 val login = hiltViewModel<kr.bjj_oss.login.LoginViewModel>()
                 val goHome: () -> Unit = {
                     nav.navigate(HomeGraph) {
@@ -354,8 +369,7 @@ private fun AppNavigationGraph(
                     }
                 }
                 LoginScreen(
-                    analyticsEntry = loginFrom,
-                    analyticsReason = loginEntry.savedStateHandle.get<String>(LOGIN_REASON_KEY),
+                    analyticsEntry = "launch",
                     showBeltCrowd = true,
                     serviceTermsContent = { type, onClose -> ServiceTermsDialog(type, onClose) },
                     modifier = modifier,
@@ -374,7 +388,6 @@ private fun AppNavigationGraph(
                         nav.navigate(NickNameScreen(isMarketingAgreed)) {
                             launchSingleTop = true
                         }
-                        nav.currentBackStackEntry?.savedStateHandle?.set(LOGIN_ENTRY_KEY, loginFrom)
                     },
                 )
             }
@@ -386,7 +399,7 @@ private fun AppNavigationGraph(
                 modifier = modifier,
                 padding = padding,
                 isMarketingAgree = args.isMarketingAgreed,
-                analyticsEntry = backStackEntry.savedStateHandle.get<String>(LOGIN_ENTRY_KEY) ?: "launch",
+                analyticsEntry = "launch",
                 onBackClick = { nav.popBackStack() },
                 goHome = {
                     nav.navigate(HomeGraph) {
@@ -523,9 +536,8 @@ private fun ProfileCommunityHost(
     }
 }
 
-/** 로그인 화면(LoginGraph)을 앱 첫 화면 밖에서 열 때 그 entry에 적어 두는 입구 · 이유(sign_up from까지 이어진다). */
-internal const val LOGIN_ENTRY_KEY = "analyticsLoginEntry"
-internal const val LOGIN_REASON_KEY = "analyticsLoginReason"
+@kotlinx.serialization.Serializable
+internal data object MyLoginDestination
 
 /** Only the WebView's current parent destination can place a profile above it. */
 internal fun NavHostController.openCompetitionRecord(record: WebMessage.OpenCompetitionRecord) {
