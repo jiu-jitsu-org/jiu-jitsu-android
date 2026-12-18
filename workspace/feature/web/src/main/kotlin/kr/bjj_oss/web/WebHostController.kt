@@ -42,6 +42,7 @@ internal val LOGIN_REASONS = setOf(
 internal class FileRequest(val target: ReplyTarget, val callback: ValueCallback<Array<Uri>>, val multiple: Boolean, val limit: Int = if (multiple) 3 else 1)
 internal class WebEntry(val page: WebViewPage, val presentation: String) {
     var autoRetried = false
+    var recoveringRenderer = false
 }
 
 /** Composition-owned orchestration; the data layer owns tokens and HTTP. */
@@ -146,7 +147,7 @@ internal class WebHostController(
         prepare()
     }
 
-    fun retry(page: WebViewPage, automatic: Boolean = false, url: String = page.currentUrl) {
+    fun retry(page: WebViewPage, automatic: Boolean = false, url: String = page.currentUrl, recoveringRenderer: Boolean = false) {
         val index = entries.indexOfFirst { it.page == page }
         if (index < 0) return
         val style = entries[index].presentation
@@ -154,7 +155,10 @@ internal class WebHostController(
         val initializeOnFinished = page.initializeBridgeOnPageFinished
         entries.removeAt(index)
         page.destroy()
-        entries.add(index, createEntry(url, style, initializeOnFinished, detail = index > 0).also { it.autoRetried = automatic })
+        entries.add(index, createEntry(url, style, initializeOnFinished, detail = index > 0).also {
+            it.autoRetried = automatic
+            it.recoveringRenderer = recoveringRenderer
+        })
     }
 
     private fun createEntry(url: String, style: String, initializeOnFinished: Boolean = false, detail: Boolean = entries.isNotEmpty()): WebEntry = WebEntry(

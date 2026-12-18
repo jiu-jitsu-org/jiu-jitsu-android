@@ -36,4 +36,5 @@
     <string name="web_unread_notifications">새 알림 있음</string>
     <string name="web_document_error">잠시 문제가 생겼어요</string>
     <string name="web_document_retry">재시도</string>
+    <string name="web_lost_draft">쓰던 글은 사라졌어요</string>
 </resources>

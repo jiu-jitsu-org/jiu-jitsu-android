@@ -228,7 +228,20 @@ fun WebContentRoute(
         }
     }
     val screen = topPage?.let { host.screens[it] }
-    val visible = collectionEnabled && active && !screenObscured && pushRequest == null && !host.loginVisible && host.surface == null && host.fileRequest == null
+    val visible = active && !screenObscured && pushRequest == null && !host.loginVisible && host.surface == null && host.fileRequest == null
+    // 공유 렌더러가 죽으면 가려진 루트에도 콜백이 온다. 스택을 되돌리거나 탭으로
+    // 복귀할 때까지 실패 상태를 보존하고, 실제로 보이는 RESUMED 루트만 교체한다.
+    val recoveryEntry = host.entries.firstOrNull()?.takeIf {
+        (useCommunityRoot || competitionRoot) && it.page.failure is WebLoadFailure.RendererGone &&
+            (!it.recoveringRenderer || it.page.hasCompletedLoad)
+    }
+    if (visible && recoveryEntry != null && host.top === recoveryEntry.page) {
+        LaunchedEffect(host, recoveryEntry, lifecycleOwner) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (host.top === recoveryEntry.page) host.retry(recoveryEntry.page, recoveringRenderer = true)
+            }
+        }
+    }
     var previousSelection by remember(host) { mutableStateOf(selectedTab) }
     var enteredFromTab by remember(host) { mutableStateOf(false) }
     SideEffect {
@@ -255,8 +268,8 @@ fun WebContentRoute(
         shownScreens.keys.retainAll(alive)
         if (loggedScreen[0]?.first !in alive) loggedScreen[0] = null
     }
-    LaunchedEffect(host, topPage, screen, visible, lifecycleOwner) {
-        if (visible && screen != null) {
+    LaunchedEffect(host, topPage, screen, visible, collectionEnabled, lifecycleOwner) {
+        if (collectionEnabled && visible && screen != null) {
             var loggedAt: Int? = null
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 kotlinx.coroutines.delay(500)
@@ -458,12 +471,20 @@ fun WebContentRoute(
                                 ) { bandVisible ->
                                     // 오류 화면이 사용자에게 보일 때 한 번 남긴다(iOS WebAnalytics.loadFailed). 미리 만든 탭의 실패는
                                     // 그 탭을 열 때, 당겨서 새로고침 · 문서 이동 실패도 오류 화면이 뜨면 남는다.
-                                    if (visible && entry.page.failed) LaunchedEffect(entry.page, active) {
+                                    val recovering = entry === recoveryEntry
+                                    if (visible && !recovering && entry.page.failed) LaunchedEffect(entry.page, active) {
                                         if (active) entry.page.run { model.recordWebLoadFailed(document.id, document.generation, failureCode) }
                                     }
-                                    if (visible && entry.page.loading && !entry.page.loadingFromPull && !bandVisible) WebLoading()
-                                    if (visible && entry.page.failed && !bandVisible) {
-                                        WebFailure(failureMessage(entry.page.failure), { host.retry(entry.page) })
+                                    if (visible && (recovering || (entry.page.loading && !entry.page.loadingFromPull && !bandVisible))) WebLoading()
+                                    if (visible && !recovering && entry.page.failed && !bandVisible) {
+                                        val termination = entry.page.failure as? WebLoadFailure.RendererGone
+                                        // 등록 후 같은 WebView가 상세로 이동할 수 있어 최초 주소 대신 현재 경로를 본다.
+                                        val editorLost = index > 0 && termination != null && isEditor(entry.page.currentUrl)
+                                        WebFailure(
+                                            failureMessage(entry.page.failure),
+                                            retry = if (editorLost) null else ({ host.retry(entry.page) }),
+                                            showLostDraft = editorLost && termination?.hadDraft == true,
+                                        )
                                     }
                                 }
                             }
@@ -504,7 +525,7 @@ private fun failureMessage(kind: WebLoadFailure?) = stringResource(
 )
 
 @Composable
-private fun WebFailure(message: String, retry: () -> Unit, modifier: Modifier = Modifier) {
+private fun WebFailure(message: String, retry: (() -> Unit)?, modifier: Modifier = Modifier, showLostDraft: Boolean = false) {
     Surface(modifier.fillMaxSize()) {
         Column(
             Modifier
@@ -514,7 +535,8 @@ private fun WebFailure(message: String, retry: () -> Unit, modifier: Modifier = 
             verticalArrangement = Arrangement.Center
         ) {
             Text(message)
-            Button(onClick = retry, modifier = Modifier.padding(top = 16.dp)) {
+            if (showLostDraft) Text(stringResource(R.string.web_lost_draft))
+            if (retry != null) Button(onClick = retry, modifier = Modifier.padding(top = 16.dp)) {
                 Text(
                     stringResource(
                         R.string.web_retry

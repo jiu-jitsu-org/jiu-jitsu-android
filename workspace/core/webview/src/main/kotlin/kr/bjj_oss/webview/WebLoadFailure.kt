@@ -4,7 +4,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.webkit.WebViewClient
 
-enum class WebLoadFailure { Connection, Other }
+sealed interface WebLoadFailure {
+    data object Connection : WebLoadFailure
+    data object Other : WebLoadFailure
+    data class RendererGone(val hadDraft: Boolean) : WebLoadFailure
+}
 
 fun ConnectivityManager.hasInternetNetwork(): Boolean =
     getNetworkCapabilities(activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true

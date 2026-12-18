@@ -53,6 +53,9 @@ class WebViewPage(
     private var headerPixels = 0
     var headerTint by mutableStateOf<Int?>(null); private set
     var sheetOpen by mutableStateOf(false); private set
+    // 이 인스턴스가 복구 후 첫 로드를 마쳤는지는 이후 문서 이동이나 종료 정리에도 보존한다.
+    var hasCompletedLoad = false
+        private set
     private var finishedDocument = false
     private var pullRequest: PullRequest? = null
     var loadingFromPull by mutableStateOf(false); private set
@@ -245,6 +248,7 @@ class WebViewPage(
             }
             override fun onPageFinished(v: WebView, url: String?) {
                 if (url == null || url != v.url || !policy.isTrustedDocument(url) || failed) return
+                hasCompletedLoad = true
                 val request = pullRequest
                 val generation = document.generation
                 handler.postDelayed({ if (document.matches(generation)) loadStartedAt = null }, 10_000)
@@ -295,6 +299,8 @@ class WebViewPage(
                 if (relevantError(error.url)) fail(code = WebViewClient.ERROR_FAILED_SSL_HANDSHAKE.toString())
             }
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // endDocument가 문서의 이탈 가드를 초기화하기 전에 작성 중이었는지 보존한다.
+                val termination = WebLoadFailure.RendererGone(backGuard)
                 failureCode = "PROCESS_TERMINATED"
                 finishMeasurement("fail")
                 endDocument()
@@ -302,7 +308,7 @@ class WebViewPage(
                 rendererGone = true
                 (v.parent as? ViewGroup)?.removeView(v)
                 v.destroy()
-                failure = WebLoadFailure.Other
+                failure = termination
                 loading = false
                 return true
             }

@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
 private val bandBlue = Color(0xFFE6F5FF)
 private val editorPath = Regex("/community/[^/]+/edit")
 
-private fun isEditor(url: String): Boolean {
+internal fun isEditor(url: String): Boolean {
     val path = Uri.parse(url).path.orEmpty().trimEnd('/')
     return path == "/community/write" || editorPath.matches(path)
 }
