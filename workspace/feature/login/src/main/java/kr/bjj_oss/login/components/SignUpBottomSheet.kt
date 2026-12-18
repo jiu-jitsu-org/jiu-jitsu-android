@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,10 +30,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kr.bjj_oss.login.R
 import kr.bjj_oss.model.AgreementPolicyType
 import kr.bjj_oss.ui.components.button.PrimaryCTAButton
+import kr.bjj_oss.ui.theme.ColorSemantic
 import kr.bjj_oss.ui.theme.ColorComponents
 import kr.bjj_oss.ui.theme.Typography
 
@@ -101,7 +107,33 @@ fun SignUpBottomSheet(
             "GOOGLE" -> "Google"
             else -> null
         }
-        if (providerName != null) Text(stringResource(R.string.signup_previous, providerName))
+        if (providerName != null) {
+            val warning = stringResource(R.string.signup_warning)
+            val message = stringResource(R.string.signup_previous, providerName)
+            val description = stringResource(R.string.signup_warning_description, warning, message)
+            // 행 전체에 낭독 순서를 지정해 경고와 이전 로그인 수단을 한 번의 포커스로 전달한다.
+            Row(
+                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_signup_warning),
+                    contentDescription = warning,
+                    modifier = Modifier.size(15.dp),
+                    // iOS 약관 안내의 경고색. 현재 이 아이콘에서만 사용한다.
+                    tint = Color(0xFFFFC233),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                // 큰 글씨에서 공간이 부족하면 화면에만 말줄임을 적용하고 낭독에는 원문을 쓴다.
+                Text(
+                    text = message,
+                    style = Typography.bodySmall,
+                    color = ColorSemantic.Text.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         // Agree List
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),

@@ -37,6 +37,8 @@ The root guide and accepted ADRs win if instructions conflict.
 - Render actionable loading/error/retry behavior. Never expose raw exception, HTTP, or provider error
   text directly to users.
 
+로그인 버튼과 약관 안내에는 Google, Apple, 카카오 표기를 사용한다. 가입 약관 시트에서 이전 로그인 수단을 안내할 때는 제목 아래에 경고 아이콘과 한 줄 문구를 표시하고, 접근성 서비스에는 하나의 안내로 전달한다.
+
 ## Adaptive Login UI
 
 Follow the canonical
