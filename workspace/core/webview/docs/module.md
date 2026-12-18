@@ -14,6 +14,8 @@
 - 부모 유지 목적의 loadUrl/reload/clearHistory 또는 전역 pauseTimers를 추가하지 않는다. onPause를 JS 완전 정지로 설명하지 않는다.
 - 문서 세대와 원래 응답 대상 검증을 유지하고 미합의 chrome/ACK 메시지를 추가하지 않는다.
 
+글쓰기의 커뮤니티 운영정책 링크는 같은 origin의 `/policies/community-guidelines`를 자식 WebView에서 연다. 원본 쿼리의 `view=subview`는 웹 뒤로 앱바 표시용이고 `from=post_write`는 선택 사항이다. 앱바의 `CLOSE_SUBVIEW` 또는 첫 정책 화면에서의 시스템 뒤로가기는 부모 글쓰기 WebView로 복귀한다.
+
 ## 관련 문서
 
 - [공통 WebView 개발 지침](development/webview.md)

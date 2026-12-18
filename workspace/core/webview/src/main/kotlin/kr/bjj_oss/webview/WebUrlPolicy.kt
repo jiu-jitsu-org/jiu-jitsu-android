@@ -52,6 +52,10 @@ class WebUrlPolicy private constructor(
 
     private fun isScreenPath(path: String): Boolean = path in setOf(
         "", "/", "/community/blocked-users", "/community/search", "/community/write", "/community/notifications", "/community/me",
+        // 글쓰기 안내 링크(FE #176)는 OPEN_SUBVIEW로 운영정책을 연다. 여기서는 rawPath만 검사하고
+        // 호스트는 원본 URL을 자식 WebView에 전달한다. 웹은 view=subview로 뒤로 앱바를 표시하고
+        // 선택적인 from=post_write로 유입을 기록한다. 자식이 닫히면 부모의 작성 내용은 그대로 남는다.
+        "/policies/community-guidelines",
         "/policies", "/policies/terms-of-service", "/competition",
         "/policies/privacy-policy", "/policies/marketing-consent", "/service-info", "/version-info",
     ) || Regex("/community/[1-9][0-9]*").matches(path)

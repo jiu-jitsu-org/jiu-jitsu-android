@@ -82,6 +82,7 @@ class WebContractTest {
     private val policy = WebUrlPolicy("https://web.example.com:443/")
     @Test fun trustedRoutesAndNormalizedPort() {
         listOf("/", "/community/3", "/community/write", "/community/3?sort=oldest", "/policies/privacy-policy", "/version-info?osName=ANDROID",
+            "/policies/community-guidelines?view=subview", "/policies/community-guidelines?view=subview&from=post_write",
             "/community/3/edit", "/community/3/edit?from=post_detail", "/community/12/edit?from=home").forEach {
             assertTrue(it, policy.isTrustedDocument("https://web.example.com$it"))
         }
