@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WebContractTest {
+    @Test fun coveredDocumentReceivesChangesOnceAndKeepsOtherMessagesForResume() {
+        val document = WebDocument("community")
+        val changes = listOf(NativeMessage.userBlockChanged(3, true), NativeMessage.competitionSaved(7))
+        val logout = NativeMessage.logout
+        (listOf(logout) + changes).forEach { document.enqueue(document.generation, it) }
+        assertTrue(document.drain(visible = false).isEmpty())
+        document.markReady()
+        assertEquals(changes, document.drain(visible = false))
+        assertEquals(listOf(logout), document.drain())
+    }
+
     @Test fun rejectsMalformedAnalyticsParameters() {
         for (params in listOf("[]", "null", """{"surface":"native"}""", """{"page":9007199254740992}""", """{"ga_value":1}""")) {
             assertNull(params, BridgeCodec.decode("""{"type":"ANALYTICS_EVENT","payload":{"name":"list_load_more","params":$params}}"""))

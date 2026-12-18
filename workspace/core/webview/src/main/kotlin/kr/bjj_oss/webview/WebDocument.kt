@@ -27,6 +27,19 @@ class WebDocument(val id: String) {
         ready = true
         return true
     }
-    fun drain(): List<NativeMessage> = if (ready && alive) pending.toList().also { pending.clear() } else emptyList()
+    fun drain(visible: Boolean = true): List<NativeMessage> {
+        if (!ready || !alive) return emptyList()
+        // 가려진 문서도 차단·기록 저장은 즉시 반영한다. 인증 응답 등 나머지는 표시될 때 전달한다.
+        val outgoing = mutableListOf<NativeMessage>()
+        val iterator = pending.iterator()
+        while (iterator.hasNext()) {
+            val message = iterator.next()
+            if (visible || message.type == "USER_BLOCK_CHANGED" || message.type == "COMPETITION_RECORD_SAVED") {
+                outgoing.add(message)
+                iterator.remove()
+            }
+        }
+        return outgoing
+    }
     fun destroy() { start(); alive = false }
 }

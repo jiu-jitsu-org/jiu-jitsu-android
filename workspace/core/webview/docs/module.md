@@ -28,3 +28,5 @@ WebViewPage.failure는 메인 문서의 DNS 조회 실패와 오프라인 실패
 루트 문서가 로딩·실패 상태가 아니고 `SET_SHEET_OPEN`의 `open`이 참이면 뒤로 입력에 `BACK_PRESSED`를 보낸다. 닫힘 애니메이션 중 `dimmed`가 먼저 거짓이 되어도 같은 규칙을 적용하며, 기존 1초 중복 전송 방지를 공유한다.
 
 공개 문서의 새 창 링크도 현재 문서 정책을 적용한다. 허용된 문서는 본문 WebView에서 열고, 외부 웹·전화·메일 주소는 화면의 링크 처리기로 전달한다.
+
+준비된 문서는 가려져 있어도 USER_BLOCK_CHANGED와 COMPETITION_RECORD_SAVED를 전달받는다. 다른 메시지는 해당 문서가 다시 표시되고 resumed 상태가 될 때까지 대기한다.

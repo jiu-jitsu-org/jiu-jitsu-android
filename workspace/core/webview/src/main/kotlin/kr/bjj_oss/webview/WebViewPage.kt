@@ -434,8 +434,8 @@ class WebViewPage(
     }
 
     private fun flush() {
-        if (!resumed || !visible || !isCurrent(document.generation)) return
-        document.drain().forEach { message ->
+        if (!isCurrent(document.generation)) return
+        document.drain(visible = visible && resumed).forEach { message ->
             view.evaluateJavascript(BridgeCodec.script(policy.origin, document.key, message)) { delivered ->
                 if (delivered != "true") android.util.Log.w("WebBridge", "Delivery skipped: ${message.type}")
             }

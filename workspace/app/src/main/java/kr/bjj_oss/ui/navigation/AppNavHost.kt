@@ -16,6 +16,10 @@ import androidx.navigation.compose.dialog
 import androidx.compose.ui.window.DialogProperties
 import kr.bjj_oss.profile.screen.PublicProfileDestination
 import kr.bjj_oss.profile.screen.PublicProfileScreen
+import androidx.navigation.compose.ComposeNavigator
+import androidx.navigation.compose.LocalOwnersProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navigation
@@ -419,18 +423,8 @@ private fun AppNavigationGraph(
                 onBack = { if (nav.currentBackStackEntry === entry) nav.popBackStack() },
             )
         }
-        composable<ProfileCommunityDestination> { entry ->
-            val current = nav.currentBackStackEntryAsState().value
-            WebContentRoute(padding = padding, modifier = Modifier.fillMaxSize(), initialPath = "/community/me",
-                onFullscreenChanged = {}, loginContent = { done -> WebLoginFlow(padding) { result -> done(result.authenticated) } },
-                active = current === entry,
-                onOpenHomeFeed = nav::openHomeFeed,
-                onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
-                onOpenProfile = { request, fromScreen ->
-                    if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(request, fromScreen)
-                },
-                onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() })
-        }
+        // 목적지는 뒤로 가기와 화면 수명을 소유한다. 실제 웹 본문은 아래 형제 호스트가 그린다.
+        composable<ProfileCommunityDestination> {}
         // Modify Profile
         composable<ModifyProfileScreen> { profileEntry ->
             ModifyProfileScreen(
@@ -483,6 +477,49 @@ private fun AppNavigationGraph(
             )
         }
 
+    }
+    ProfileCommunityHost(nav, modifier, padding)
+}
+
+/**
+ * 공개 프로필이나 기록 입력을 push하면 NavHost는 이전 목적지의 본문을 composition에서 제거한다.
+ * 커뮤니티 웹은 각 entry가 스택에 머무는 동안 같은 WebView와 이벤트 수집기를 유지해야 한다.
+ * 따라서 화면 표시 여부는 현재 entry로, 웹 생성·해제 여부는 ComposeNavigator의 스택으로 정한다.
+ */
+@Composable
+private fun ProfileCommunityHost(
+    nav: NavHostController,
+    modifier: Modifier,
+    padding: PaddingValues,
+) {
+    val navigator = remember(nav) { nav.navigatorProvider.getNavigator(ComposeNavigator::class.java) }
+    val current by nav.currentBackStackEntryAsState()
+    val entries by navigator.backStack.collectAsState()
+    val stateHolder = rememberSaveableStateHolder()
+    entries.filter { it.destination.hasRoute(ProfileCommunityDestination::class) }.forEach { entry ->
+        // 같은 경로로 다시 진입해도 별도 웹 스택이다. pop/popUpTo로 이 entry가 빠지면
+        // WebContentRoute의 onDispose가 해당 entry의 WebView들을 함께 해제한다.
+        key(entry.id) {
+            entry.LocalOwnersProvider(stateHolder) {
+                val active = current === entry
+                // 가려진 동안 WebView는 GONE/onPause 상태이고 BackHandler도 비활성이다.
+                // profileEvents 수집기는 계속 살아 있어 차단·기록 저장을 기존 문서에 전달한다.
+                WebContentRoute(
+                    modifier = modifier.retainedContentVisibility(active),
+                    padding = padding,
+                    initialPath = "/community/me",
+                    active = active,
+                    onFullscreenChanged = {},
+                    loginContent = { done -> WebLoginFlow(padding) { done(it.authenticated) } },
+                    onOpenHomeFeed = { if (nav.currentBackStackEntry === entry) nav.openHomeFeed(it) },
+                    onOpenCompetition = { if (nav.currentBackStackEntry === entry) nav.openCompetitionRecord(it) },
+                    onOpenProfile = { request, fromScreen ->
+                        if (nav.currentBackStackEntry === entry) nav.openAuthorProfile(request, fromScreen)
+                    },
+                    onCloseInitialSubview = { if (nav.currentBackStackEntry === entry) nav.popBackStack() },
+                )
+            }
+        }
     }
 }
 

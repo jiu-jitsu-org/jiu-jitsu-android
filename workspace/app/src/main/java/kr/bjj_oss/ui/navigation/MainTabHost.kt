@@ -60,14 +60,6 @@ fun MainTabHost(
         DockTab.entries.filter { it in mounted }.forEach { tab ->
             key(tab) {
                 val active = rootDestination && dock.selected == tab
-                // 투명도만으로는 Compose 클릭 영역이 남는다. 비활성 본문은 그리기/입력 좌표도
-                // 창 밖으로 옮기고 접근성을 제거한다. WebView는 별도로 GONE/onPause 처리한다.
-                // Modifier 노드 구조도 고정한다. 활성화 때 wrapper를 추가/제거하면 내부
-                // rememberLazyListState 등 보존 대상이 재생성될 수 있음을 기기에서 확인했다.
-                val visibility = Modifier.graphicsLayer {
-                    alpha = if (active) 1f else 0f
-                    translationX = if (active) 0f else size.width * 2f
-                }.semantics { if (!active) hideFromAccessibility() }
                 val nativeRecording = Modifier.drawWithContent {
                     // 실제 네이티브 본문만 기록한다. 형제 WebView가 GONE으로 바뀌기 전의
                     // 전환 프레임까지 GL functor가 섞이지 않도록 Scaffold 전체는 기록하지 않는다.
@@ -76,7 +68,7 @@ fun MainTabHost(
                         drawLayer(nativeBackdrop)
                     } else this@drawWithContent.drawContent()
                 }
-                Box(Modifier.fillMaxSize().then(visibility).then(nativeRecording)) {
+                Box(Modifier.fillMaxSize().retainedContentVisibility(active).then(nativeRecording)) {
                     when (tab) {
                         DockTab.Home, DockTab.Competition -> {
                             val home = tab == DockTab.Home
@@ -173,3 +165,11 @@ internal fun NavHostController.openHomeFeed(path: String) {
     popBackStack<HomeScreen>(inclusive = false)
     getBackStackEntry<HomeScreen>().savedStateHandle["homeFeedPath"] = path
 }
+
+/** 비활성 본문의 터치 좌표를 창 밖으로 옮기고 접근성 탐색에서도 숨긴다.
+ * 활성 상태가 바뀌더라도 Modifier 구조와 내부 composition은 유지한다.
+ */
+internal fun Modifier.retainedContentVisibility(active: Boolean): Modifier = graphicsLayer {
+    alpha = if (active) 1f else 0f
+    translationX = if (active) 0f else size.width * 2f
+}.semantics { if (!active) hideFromAccessibility() }
