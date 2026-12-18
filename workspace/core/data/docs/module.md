@@ -156,3 +156,5 @@ by missing local configuration without revealing its values.
 웹 세션 쿠키 발급과 선행 토큰 갱신은 DNS 조회 실패와 시간 초과를 구분해 반환한다.
 
 세션 저장소는 갱신 요청 당시 계정과 현재 계정이 일치해 만료 정리를 마친 경우에만 sessionExpirations를 발행한다.
+
+시작 화면의 연결 재시도에서는 BootStrapRepository의 forceRefresh로 6시간 캐시를 건너뛰고 버전 정책을 다시 조회한다. 갱신 서버의 408과 5xx는 본문의 코드와 관계없이 토큰을 보존한다.

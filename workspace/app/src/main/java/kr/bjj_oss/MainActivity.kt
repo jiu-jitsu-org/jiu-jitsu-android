@@ -177,7 +177,7 @@ fun AppRoot(
         // 프로세스 복원으로 홈부터 열린 경우에도 필수 안내를 띄울 수 있다.
         activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val entry = navController.currentBackStackEntryFlow.first()
-            updates.check(entry.destination.hasRoute(SplashScreen::class))
+            if (!entry.destination.hasRoute(SplashScreen::class)) updates.check(splash = false)
         }
     }
     val fold by rememberWindowFold(LocalContext.current.findActivity() as? ComponentActivity)
@@ -493,7 +493,6 @@ fun AppRoot(
                             nativeBackdrop = nativeBackdropLayer,
                         )
                         AppNavHost(
-                            versionReady = { updates.ready && updates.prompt == null },
                             nav = navController,
                             analyticsObscured = greetingVisible || profileObscured && isProfile,
                             settingsFeedbackPadding = if (rootDestination) PaddingValues(bottom = reservedHeight) else innerPadding,
@@ -551,7 +550,7 @@ fun AppRoot(
             }
         }
     }
-    AppUpdateDialog(updates, activity)
+    if (backStack?.destination?.hasRoute(SplashScreen::class) == false) AppUpdateDialog(updates, activity)
 }
 
 // 1) 화면별 E2E 정책

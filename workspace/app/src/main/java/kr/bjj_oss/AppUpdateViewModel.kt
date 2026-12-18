@@ -17,6 +17,9 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kr.bjj_oss.data.repository.AnalyticsRepository
 import kr.bjj_oss.data.repository.BootStrapRepository
@@ -46,13 +49,26 @@ internal class AppUpdateViewModel @Inject constructor(
         if (prompt?.forced == false) prompt = null
     }
 
-    suspend fun check(splash: Boolean) {
+    private var checkJob: Job? = null
+
+    fun check(splash: Boolean, retry: Boolean = false) {
+        if (checkJob?.isActive == true) return
+        if (retry) {
+            // 연결 안내의 재시도는 새 시작 시도다. 직전 버전 판정과 6시간 캐시를 모두 건너뛴다.
+            ready = false
+            prompt = null
+            lastCheck = null
+        }
+        checkJob = viewModelScope.launch { load(splash, retry) }
+    }
+
+    private suspend fun load(splash: Boolean, retry: Boolean) {
         val now = SystemClock.elapsedRealtime()
         if (lastCheck?.let { now - it < 6 * 60 * 60_000L } == true) return
         val launch = splash && !ready
         // 3초 제한은 버전 조회에만 적용한다. 시간 초과와 ANDROID 정책 미등록(400 V0001)을 포함한
         // 조회 실패에서는 안내를 생략하고, 자동 로그인은 자체 결과에 따라 진행한다.
-        val result = withTimeoutOrNull(3_000) { repository.getBootStrapInfo() }
+        val result = withTimeoutOrNull(3_000) { repository.getBootStrapInfo(forceRefresh = retry) }
         val info = (result as? AppResult.Success)?.data?.appVersionInfo
         // 실패한 시도에도 6시간 간격을 적용해 잠깐 다른 앱에 다녀올 때마다 요청이 반복되는 것을 막는다.
         lastCheck = now

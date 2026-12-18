@@ -127,7 +127,7 @@ class SettingViewModelTest {
     private fun createModel(sessions: SessionRepository, history: RecentErrorRepository = RecentErrorRepository()) = SettingViewModel(sessions,
         object : BootStrapRepository {
             override val cachedInfo: BootStrapInfo? = null
-            override suspend fun getBootStrapInfo(): AppResult<BootStrapInfo> = error("Unused")
+            override suspend fun getBootStrapInfo(forceRefresh: Boolean): AppResult<BootStrapInfo> = error("Unused")
         },
         object : AnalyticsRepository {
             override fun setAccount(analyticsId: String?, accountType: String?, method: String?) = Unit
