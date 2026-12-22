@@ -12,6 +12,7 @@ internal class SettingsResponseAdapters {
         communityEnabled = wire.communityEnabled ?: wire.community ?: missing("communityEnabled"),
         marketingEnabled = wire.marketingEnabled ?: wire.marketing ?: missing("marketingEnabled"),
         competitionEnabled = wire.competitionEnabled ?: wire.competition,
+        balanceResultEnabled = wire.balanceResultEnabled ?: wire.balanceResult,
         marketingAgreedAt = null,
     )
 
@@ -33,6 +34,7 @@ internal class SettingsResponseAdapters {
         val communityEnabled: Boolean?, @Json(name = "community_enabled") val community: Boolean?,
         val marketingEnabled: Boolean?, @Json(name = "marketing_enabled") val marketing: Boolean?,
         val competitionEnabled: Boolean?, @Json(name = "competition_enabled") val competition: Boolean?,
+        val balanceResultEnabled: Boolean?, @Json(name = "balance_result_enabled") val balanceResult: Boolean?,
     )
     data class BootstrapFields(
         val appVersionInfo: AppVersionInfoResponse?, @Json(name = "app_version_info") val version: AppVersionInfoResponse?,

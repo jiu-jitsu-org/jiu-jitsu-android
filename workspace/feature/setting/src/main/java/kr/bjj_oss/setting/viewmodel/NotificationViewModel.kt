@@ -17,17 +17,19 @@ import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.NoticeSettingInfo
 import kr.bjj_oss.setting.R
 
-internal enum class Category(val title: Int, val hint: Int) {
-    Security(R.string.settings_security, R.string.settings_security_hint),
-    Service(R.string.settings_service, R.string.settings_service_hint),
-    Community(R.string.settings_community, R.string.settings_community_hint),
-    Competition(R.string.settings_competition, R.string.settings_competition_hint),
-    Marketing(R.string.settings_marketing, R.string.settings_marketing_hint);
+internal enum class Category(val title: Int, val hint: Int, val analyticsSection: String) {
+    Security(R.string.settings_security, R.string.settings_security_hint, "security"),
+    Service(R.string.settings_service, R.string.settings_service_hint, "service"),
+    Community(R.string.settings_community, R.string.settings_community_hint, "community"),
+    BalanceResult(R.string.settings_balance_result, R.string.settings_balance_result_hint, "balance_result"),
+    Competition(R.string.settings_competition, R.string.settings_competition_hint, "competition"),
+    Marketing(R.string.settings_marketing, R.string.settings_marketing_hint, "marketing");
 
     fun read(s: NoticeSettingInfo) = when (this) {
         Security -> s.securityEnabled
         Service -> s.serviceEnabled
         Community -> s.communityEnabled
+        BalanceResult -> s.balanceResultEnabled
         Competition -> s.competitionEnabled
         Marketing -> s.marketingEnabled
     }
@@ -35,6 +37,7 @@ internal enum class Category(val title: Int, val hint: Int) {
         Security -> s.copy(securityEnabled = value)
         Service -> s.copy(serviceEnabled = value)
         Community -> s.copy(communityEnabled = value)
+        BalanceResult -> s.copy(balanceResultEnabled = value)
         Competition -> s.copy(competitionEnabled = value)
         Marketing -> s.copy(marketingEnabled = value)
     }
@@ -138,9 +141,17 @@ class NotificationViewModel @Inject constructor(
                     if (current == null || (edits.isEmpty() && sent.isEmpty())) {
                         saved = result.data
                         draft.value = result.data
-                    } else if (Category.Competition !in edits && Category.Competition !in sent) {
-                        saved = saved?.copy(competitionEnabled = result.data.competitionEnabled)
-                        draft.value = current.copy(competitionEnabled = result.data.competitionEnabled)
+                    } else {
+                        // 다른 기기에서 변경할 수 있는 두 설정을 각각 동기화한다.
+                        // 편집 중이거나 저장 응답을 기다리는 항목은 로컬 입력을 유지한다.
+                        var updated: NoticeSettingInfo = current
+                        for (category in listOf(Category.BalanceResult, Category.Competition)) {
+                            if (category in edits || category in sent) continue
+                            val remote = category.read(result.data)
+                            saved = saved?.let { category.write(it, remote) }
+                            updated = category.write(updated, remote)
+                        }
+                        draft.value = updated
                     }
                 }
                 is AppResult.Failure -> {
@@ -172,7 +183,12 @@ class NotificationViewModel @Inject constructor(
         val includeCompetition = Category.Competition in sent
         write = viewModelScope.launch {
             if (sessions.revision.first() != epoch || !sessions.isLoggedIn()) return@launch
-            val result = notices.updateNoticeSetting(desired, includeCompetition, epoch)
+            val result = notices.updateNoticeSetting(
+                setting = desired,
+                includeCompetition = includeCompetition,
+                includeBalanceResult = Category.BalanceResult in sent,
+                sessionRevision = epoch,
+            )
             if (sessions.revision.first() != epoch) return@launch
             generation++
             when (result) {
@@ -181,7 +197,7 @@ class NotificationViewModel @Inject constructor(
                     for (category in sent.keys) {
                         val after = category.read(result.data)
                         if (category.read(baseline) != after) analytics.record("notification_setting_change",
-                            mapOf("section" to category.name.lowercase(), "state" to if (after) "on" else "off"))
+                            mapOf("section" to category.analyticsSection, "state" to if (after) "on" else "off"))
                     }
                     if (includeCompetition && desired.competitionEnabled && result.data.competitionEnabled)
                         events.trySend(NoticeEffect.CompetitionEnabled)

@@ -32,7 +32,9 @@
     <string name="settings_service">서비스 공지 알림</string>
     <string name="settings_service_hint">정책 변경, 공지사항</string>
     <string name="settings_community">커뮤니티 활동 알림</string>
-    <string name="settings_community_hint">댓글, 답글, 좋아요, 밸런스 게임 결과</string>
+    <string name="settings_community_hint">댓글, 답글, 좋아요</string>
+    <string name="settings_balance_result">밸런스 게임 결과 알림</string>
+    <string name="settings_balance_result_hint">투표한 판의 결과</string>
     <string name="settings_competition">관심 대회 알림</string>
     <string name="settings_competition_hint">얼리버드 · 접수 마감 전날</string>
     <string name="settings_marketing">마케팅 정보 알림</string>

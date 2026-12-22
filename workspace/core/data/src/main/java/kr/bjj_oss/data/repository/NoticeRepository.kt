@@ -17,5 +17,10 @@ interface NoticeRepository {
     fun invalidateSetting()
 
     suspend fun fetchNoticeSetting(): AppResult<NoticeSettingInfo>
-    suspend fun updateNoticeSetting(setting: NoticeSettingInfo, includeCompetition: Boolean, sessionRevision: Long): AppResult<NoticeSettingInfo>
+    suspend fun updateNoticeSetting(
+        setting: NoticeSettingInfo,
+        includeCompetition: Boolean,
+        includeBalanceResult: Boolean,
+        sessionRevision: Long,
+    ): AppResult<NoticeSettingInfo>
 }

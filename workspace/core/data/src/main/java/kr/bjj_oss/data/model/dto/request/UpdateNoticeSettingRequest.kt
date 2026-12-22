@@ -9,4 +9,5 @@ data class UpdateNoticeSettingRequest(
     val communityEnabled: Boolean,
     val marketingEnabled: Boolean,
     val competitionEnabled: Boolean? = null,
+    val balanceResultEnabled: Boolean? = null,
 )

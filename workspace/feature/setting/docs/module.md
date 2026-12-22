@@ -79,3 +79,5 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 - [SettingViewModel](../src/main/java/kr/bjj_oss/setting/viewmodel/SettingViewModel.kt)
 
 탈퇴 실패는 공통 인증 안내를 따른다. 문의 메일을 열 때 앱 메모리의 최근 오류를 읽어 회원과 게스트 모두에게 코드와 시각을 첨부한다.
+
+커뮤니티 활동 알림은 댓글·답글·좋아요를 제어한다. 바로 아래의 밸런스 게임 결과 알림은 투표한 판의 결과 푸시를 독립적으로 제어하며, 꺼도 결과는 알림함에 남는다.

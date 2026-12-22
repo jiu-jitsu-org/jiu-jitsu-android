@@ -15,20 +15,33 @@ class NoticeSettingsWireTest {
     private val requests = moshi.adapter(UpdateNoticeSettingRequest::class.java)
     private val responses = moshi.adapter(FetchNoticeSettingData::class.java)
 
-    @Test fun onlyUntouchedCompetitionIsOmitted() {
+    @Test fun untouchedOptionalSettingsAreOmitted() {
         val four = UpdateNoticeSettingRequest(false, true, true, false)
         val body = requests.toJsonValue(four) as Map<*, *>
         assertEquals(setOf("securityEnabled", "serviceEnabled", "communityEnabled", "marketingEnabled"), body.keys)
         assertEquals(false, body["securityEnabled"])
+        val balanceOnly = requests.toJsonValue(four.copy(balanceResultEnabled = false)) as Map<*, *>
+        assertEquals(false, balanceOnly["balanceResultEnabled"])
+        assertFalse(balanceOnly.containsKey("competitionEnabled"))
         assertEquals(false, (requests.toJsonValue(four.copy(competitionEnabled = false)) as Map<*, *>)["competitionEnabled"])
     }
 
-    @Test fun nullableCompetitionCanDefaultInOlderResponses() {
+    @Test fun missingOptionalFieldsUseTheirServerDefaults() {
         val fields = """{"security_enabled":false,"service_enabled":true,"community_enabled":true,"marketing_enabled":false}"""
         val result = requireNotNull(responses.fromJson(fields)).toInfo()
         assertFalse(result.securityEnabled)
         assertFalse(result.competitionEnabled)
         assertTrue(result.communityEnabled)
+        assertTrue(result.balanceResultEnabled)
+    }
+
+    @Test fun balanceResultCanBeDisabledIndependentlyInBothResponseFormats() {
+        for (key in listOf("balanceResultEnabled", "balance_result_enabled")) {
+            val json = """{"securityEnabled":true,"serviceEnabled":true,"communityEnabled":true,"marketingEnabled":false,"$key":false}"""
+            val result = requireNotNull(responses.fromJson(json)).toInfo()
+            assertTrue(result.communityEnabled)
+            assertFalse(result.balanceResultEnabled)
+        }
     }
 
     @Test(expected = JsonDataException::class) fun incompletePreferencesCannotBecomeEditable() {

@@ -10,4 +10,5 @@ data class NoticeSettingInfo(
     val communityEnabled: Boolean,
     val marketingEnabled: Boolean,
     val competitionEnabled: Boolean = false,
+    val balanceResultEnabled: Boolean = true,
 )

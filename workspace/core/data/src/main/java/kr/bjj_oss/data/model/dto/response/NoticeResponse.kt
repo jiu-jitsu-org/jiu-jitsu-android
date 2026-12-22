@@ -38,6 +38,7 @@ data class FetchNoticeSettingData(
     val marketingEnabled: Boolean,
     val competitionEnabled: Boolean? = null,
     val marketingAgreedAt: String?,
+    val balanceResultEnabled: Boolean? = null,
 )
 
 internal fun FetchNoticeSettingData.toInfo(): NoticeSettingInfo =
@@ -47,4 +48,6 @@ internal fun FetchNoticeSettingData.toInfo(): NoticeSettingInfo =
         communityEnabled = this.communityEnabled,
         marketingEnabled = this.marketingEnabled,
         competitionEnabled = competitionEnabled ?: false,
+        // 구버전 응답에 키가 없으면 신규·기존 회원의 서버 기본값인 켜짐을 사용한다.
+        balanceResultEnabled = balanceResultEnabled ?: true,
     )

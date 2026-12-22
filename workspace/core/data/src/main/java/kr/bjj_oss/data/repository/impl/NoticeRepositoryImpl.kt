@@ -51,9 +51,16 @@ class NoticeRepositoryImpl @Inject constructor(
         safeApiCall { noticeService.fetchNoticeSetting() }
             .mapEnvelope(requireSuccessCode = false) { response -> response.toInfo() }
 
-    override suspend fun updateNoticeSetting(setting: NoticeSettingInfo, includeCompetition: Boolean, sessionRevision: Long): AppResult<NoticeSettingInfo> =
+    override suspend fun updateNoticeSetting(
+        setting: NoticeSettingInfo,
+        includeCompetition: Boolean,
+        includeBalanceResult: Boolean,
+        sessionRevision: Long,
+    ): AppResult<NoticeSettingInfo> =
         safeApiCall { noticeService.updateNoticeSetting(UpdateNoticeSettingRequest(
             setting.securityEnabled, setting.serviceEnabled, setting.communityEnabled, setting.marketingEnabled,
+            // null인 선택 필드는 JSON에서 생략된다. 다른 기기가 바꾼 서버 값을 유지하기 위함이다.
+            balanceResultEnabled = setting.balanceResultEnabled.takeIf { includeBalanceResult },
             competitionEnabled = setting.competitionEnabled.takeIf { includeCompetition },
         ), kr.bjj_oss.data.session.SessionRequestRevision(sessionRevision)) }
             .mapEnvelope(requireSuccessCode = false) { response -> response.toInfo() }
