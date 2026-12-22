@@ -23,7 +23,10 @@ android {
     buildTypes {
         configureEach {
             with(localFields) {
-                stringField("GOOGLE_OAUTH_WEB_CLIENT_ID")
+                // debug는 dev-api가 검증하는 DEV_GOOGLE_OAUTH_WEB_CLIENT_ID를 사용한다.
+                // 개발 설정 누락 시 release 값으로 빌드하면 계정 선택까지 성공한 뒤 서버에서
+                // aud 불일치로 거절될 수 있으므로, 빌드 시점에 환경별 설정을 확인한다.
+                stringField("GOOGLE_OAUTH_WEB_CLIENT_ID", shared = false)
             }
         }
 

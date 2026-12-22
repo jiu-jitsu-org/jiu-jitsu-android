@@ -157,7 +157,8 @@ class LoginViewModel @Inject constructor(
         webClientId: String,
         nonce: String? = null,
     ): GetGoogleIdOption = GetGoogleIdOption.Builder()
-        // The backend validates a token minted for the web OAuth client, not the Android client.
+        // 이 웹 OAuth 클라이언트 ID가 Google ID 토큰의 수신 대상(aud)이 된다.
+        // 기본 요청과 아래 계정 추가 요청에 같은 값을 쓰고, 서버도 해당 값을 허용해야 한다.
         .setServerClientId(webClientId)
         .setFilterByAuthorizedAccounts(false)
         // 평소에는 조건을 만족하면 자동 선택을 허용한다. 세션 종료 시 SocialSessionCleaner가
@@ -191,6 +192,8 @@ class LoginViewModel @Inject constructor(
                     credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                 ) {
                     val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                    // iOS의 GIDGoogleUser.idToken.tokenString과 같은 Google ID 토큰 원문이다.
+                    // 저장소는 이를 sns-login의 accessToken 필드에 담고, 서버가 검증한 뒤 앱 세션을 발급한다.
                     exchange(LoginType.GOOGLE, googleCredential.idToken)
                 } else failed()
             } catch (_: GetCredentialCancellationException) {
