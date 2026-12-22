@@ -1,21 +1,19 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Kakao SDK JSON models (Kakao Android integration guide).
+-keep class com.kakao.sdk.**.model.* { <fields>; }
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# core:data uses KotlinJsonAdapterFactory without Moshi codegen, including annotated DTOs.
+-keep @com.squareup.moshi.JsonClass class kr.bjj_oss.data.** { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Moshi Kotlin reflection fallback for DTOs without generated adapters.
+-keep class kr.bjj_oss.data.model.dto.request.RefreshTokenRequest { *; }
+-keep class kr.bjj_oss.data.model.dto.request.RegisterImageRequest { *; }
+-keep class kr.bjj_oss.data.api.interceptor.TokenRefreshInterceptor$TokenErrorResponse { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Navigation resolves this enum argument using its serialized class name.
+-keep enum kr.bjj_oss.setting.SettingDocument { *; }
+
+# Runtime serializer lookup for Kotlin object destinations needs INSTANCE and serializer().
+-keepclassmembers @kotlinx.serialization.Serializable class kr.bjj_oss.** {
+    public static final *** INSTANCE;
+    public kotlinx.serialization.KSerializer serializer();
+}

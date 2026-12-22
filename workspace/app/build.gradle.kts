@@ -1,3 +1,4 @@
+import java.util.Properties
 import kr.bjj_oss.buildlogic.LocalBuildFields
 
 plugins {
@@ -23,6 +24,17 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        create("upload") {
+            val properties = Properties()
+            rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { properties.load(it) }
+            storeFile = rootProject.file("../oss-play-upload.jks")
+            keyAlias = "oss-upload"
+            storePassword = properties.getProperty("RELEASE_STORE_PASSWORD", "")
+            keyPassword = properties.getProperty("RELEASE_KEY_PASSWORD", "")
+        }
+    }
+
     val localFields = LocalBuildFields(project)
     buildTypes {
         configureEach {
@@ -40,7 +52,8 @@ android {
         }
 
         getByName("release") {
-            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("upload")
+            isMinifyEnabled = true
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

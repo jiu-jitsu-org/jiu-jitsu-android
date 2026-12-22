@@ -31,10 +31,11 @@ Artifact names follow the Android Gradle plugin defaults; no timestamped duplica
   out of commits/logs. Existing tracked debug configuration still requires separate untracking.
   Build and real delivery validation are distinct; see [FCM operations and tests](../development/fcm.md).
 
-- Release minification is currently disabled.
+- Release uses R8 with the Android optimized defaults, dependency consumer rules and app/proguard-rules.pro.
+- Android Studio에서 workspace를 열고 local.properties의 RELEASE_STORE_PASSWORD와 RELEASE_KEY_PASSWORD에 각각 저장소와 키 암호를 입력한 후 Gradle을 동기화한다. Build Variants에서 app을 release로 선택하고 APK를 빌드하거나 Gradle 창에서 :app:bundleRelease를 실행한다. 업로드 키는 저장소 최상위의 oss-play-upload.jks다.
+- 배포 버전별 app/build/outputs/mapping/release/mapping.txt를 보관한다.
 - Version code and version name are currently defined directly in `app/build.gradle.kts`.
 - Firebase configuration is required by the Google Services plugin.
-- Signing and store-publishing procedures are not documented in this repository.
 - No CI workflow, automated deployment pipeline, or documented rollback mechanism was found.
 
 Do not claim a production release is ready until signing, environment selection, Firebase configuration, backend compatibility, and publishing ownership are confirmed.
