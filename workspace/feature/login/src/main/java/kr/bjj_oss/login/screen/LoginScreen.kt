@@ -45,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import kr.bjj_oss.login.LoginViewModel
@@ -99,6 +100,11 @@ fun LoginScreen(
     DisposableEffect(viewModel) {
         viewModel.enterLogin(open)
         onDispose { viewModel.leaveScreen() }
+    }
+    LifecycleResumeEffect(viewModel) {
+        val recovery = viewModel.onLoginResumed()
+        // 유예 시간 중 다시 앱을 떠나면 다음 복귀 시점부터 온전히 1초를 기다린다.
+        onPauseOrDispose { recovery?.cancel() }
     }
     val loading = viewModel.loginUiState is LoginUiState.Loading
     LaunchedEffect(viewModel.loginUiState) {

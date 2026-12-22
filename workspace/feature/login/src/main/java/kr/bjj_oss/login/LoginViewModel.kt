@@ -37,6 +37,7 @@ import kr.bjj_oss.ui.state.AuthFailureNotice
 import kr.bjj_oss.ui.state.authFailureNotice
 import kr.bjj_oss.data.repository.RecentErrorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -83,10 +84,25 @@ class LoginViewModel @Inject constructor(
     private var generation = 0
     private var signupOpen = false
 
-    private var loginEntry: String? = null
-    private var providerPending = false
+    // generation은 같은 로그인 화면에서 먼저 도착한 성공을 수락하는 범위다.
+    // 같은 제공자를 다시 눌러도 서로 다른 객체를 만들어 잠금 소유자를 구분한다.
+    private class ProviderAttempt(val generation: Int, val entry: String)
+    private var pendingAttempt: ProviderAttempt? = null
 
-    fun leaveScreen() { generation++; providerPending = false; shownScreens.clear() }
+    fun leaveScreen() {
+        generation++
+        pendingAttempt = null
+        shownScreens.clear()
+    }
+
+    internal fun onLoginResumed() = pendingAttempt?.let { returningAttempt ->
+        viewModelScope.launch {
+            // 화면 복귀 직후에는 SDK의 정상 취소·성공 콜백이 아직 전달 중일 수 있다.
+            // 1초 뒤에도 복귀 당시의 요청이 대기 중일 때만 두 로그인 버튼을 다시 허용한다.
+            delay(1_000)
+            if (pendingAttempt === returningAttempt) pendingAttempt = null
+        }
+    }
 
     fun enterLogin(sheetOpen: Boolean) { if (!sheetOpen && loginUiState !is LoginUiState.Success) signupOpen = false }
 
@@ -98,8 +114,9 @@ class LoginViewModel @Inject constructor(
     private fun accepts(attempt: Int) = attempt == generation && !signupOpen &&
         loginUiState !is LoginUiState.Loading && loginUiState !is LoginUiState.Success
 
-    private fun failed(failure: ProviderFailure = ProviderFailure.Other) {
-        providerPending = false
+    private fun failed(attempt: ProviderAttempt, failure: ProviderFailure = ProviderFailure.Other) {
+        if (pendingAttempt !== attempt) return
+        pendingAttempt = null
         analytics.record("login_fail", mapOf("method" to loginType.type.lowercase(), "reason" to failure.analyticsReason))
         // SNS 단계 실패는 서버 코드가 없어 종류를 모른다(iOS도 SNS 오류는 unknown).
         analytics.recordErrorShown(ErrorShownType.UNKNOWN)
@@ -134,18 +151,18 @@ class LoginViewModel @Inject constructor(
     fun recordGuestStart() = analytics.record("guest_start", emptyMap())
 
     fun startSnsLogin(context: Context, provider: LoginType, from: String, reason: String? = null) {
-        if (providerPending || !accepts(generation) || provider == LoginType.APPLE) return
-        providerPending = true
+        if (pendingAttempt != null || !accepts(generation) || provider == LoginType.APPLE) return
+        val attempt = ProviderAttempt(generation, from)
+        pendingAttempt = attempt
         loginType = provider
-        loginEntry = from
         analytics.record("login_start", buildMap {
             put("method", provider.type.lowercase())
             put("from", from)
             reason?.let { put("reason", it) }
         })
         when (provider) {
-            LoginType.KAKAO_ACCOUNT -> loginWithKakaoTalk(context, generation)
-            LoginType.GOOGLE -> signInWithGoogle(context, generation)
+            LoginType.KAKAO_ACCOUNT -> loginWithKakaoTalk(context, attempt)
+            LoginType.GOOGLE -> signInWithGoogle(context, attempt)
             // TODO: iOS Primary App ID에 연결한 Services ID와 환경별 HTTPS Return URL을 Apple에 등록한다.
             // 서버는 Team ID·Key ID·서버 보관 개인키로 code를 교환하고 state, nonce, ID 토큰을 검증한다.
             // Android는 브라우저 인증 후 앱 복귀·취소를 처리하고 기존 세션 시작 또는 신규 가입 흐름에 연결한다.
@@ -167,7 +184,7 @@ class LoginViewModel @Inject constructor(
         .apply { nonce?.let(::setNonce) }
         .build()
 
-    private fun signInWithGoogle(context: Context, attempt: Int) {
+    private fun signInWithGoogle(context: Context, attempt: ProviderAttempt) {
         val credentialManager = CredentialManager.create(context)
         val webClientId = BuildConfig.GOOGLE_OAUTH_WEB_CLIENT_ID
         val request = GetCredentialRequest.Builder()
@@ -179,13 +196,13 @@ class LoginViewModel @Inject constructor(
                 val response = try {
                     credentialManager.getCredential(context, request)
                 } catch (_: NoCredentialException) {
-                    if (!accepts(attempt)) return@launch
+                    if (pendingAttempt !== attempt) return@launch
                     val signInRequest = GetCredentialRequest.Builder()
                         .addCredentialOption(GetSignInWithGoogleOption.Builder(webClientId).build())
                         .build()
                     credentialManager.getCredential(context, signInRequest)
                 }
-                if (!accepts(attempt)) return@launch
+                if (!accepts(attempt.generation)) return@launch
                 val credential = response.credential
                 if (
                     credential is CustomCredential &&
@@ -194,24 +211,24 @@ class LoginViewModel @Inject constructor(
                     val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
                     // iOS의 GIDGoogleUser.idToken.tokenString과 같은 Google ID 토큰 원문이다.
                     // 저장소는 이를 sns-login의 accessToken 필드에 담고, 서버가 검증한 뒤 앱 세션을 발급한다.
-                    exchange(LoginType.GOOGLE, googleCredential.idToken)
-                } else failed()
+                    exchange(LoginType.GOOGLE, googleCredential.idToken, attempt.entry)
+                } else failed(attempt)
             } catch (_: GetCredentialCancellationException) {
-                if (accepts(attempt)) cancelled()
+                if (accepts(attempt.generation)) cancelled(attempt)
                 return@launch
             } catch (_: GetCredentialException) {
-                if (accepts(attempt)) failed()
+                if (accepts(attempt.generation)) failed(attempt)
             } catch (_: com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException) {
-                if (accepts(attempt)) failed()
+                if (accepts(attempt.generation)) failed(attempt)
             }
         }
     }
 
-    private fun loginWithKakaoTalk(context: Context, attempt: Int) {
+    private fun loginWithKakaoTalk(context: Context, attempt: ProviderAttempt) {
         val accountCallback: (OAuthToken?, Throwable?) -> Unit = { token, error ->
-            if (accepts(attempt)) {
-                if (token != null && error == null) exchange(LoginType.KAKAO_ACCOUNT, token.accessToken)
-                else if (error is ClientError && error.reason == ClientErrorCause.Cancelled) cancelled() else failed(kakaoFailure(error))
+            if (accepts(attempt.generation)) {
+                if (token != null && error == null) exchange(LoginType.KAKAO_ACCOUNT, token.accessToken, attempt.entry)
+                else if (error is ClientError && error.reason == ClientErrorCause.Cancelled) cancelled(attempt) else failed(attempt, kakaoFailure(error))
             }
         }
 
@@ -222,13 +239,16 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    private fun cancelled() {
-        providerPending = false
+    private fun cancelled(attempt: ProviderAttempt) {
+        if (pendingAttempt !== attempt) return
+        pendingAttempt = null
         analytics.record("login_fail", mapOf("method" to loginType.type.lowercase(), "reason" to "cancel"))
     }
 
-    private fun exchange(provider: LoginType, credential: String) {
-        providerPending = false
+    private fun exchange(provider: LoginType, credential: String, entry: String? = null) {
+        // 잠금이 풀린 이전 시도도 성공할 수 있다. 첫 성공이 서버 교환을 시작하면
+        // 세대를 바꿔 같은 화면에서 시작한 나머지 SDK 결과를 모두 만료시킨다.
+        pendingAttempt = null
         generation++
         loginType = provider
         loginUiState = LoginUiState.Loading
@@ -249,7 +269,7 @@ class LoginViewModel @Inject constructor(
                         analytics.record("login", buildMap {
                             put("method", provider.type.lowercase())
                             put("restored", outcome.restored.toString())
-                            loginEntry?.let { put("from", it) }
+                            entry?.let { put("from", it) }
                         })
                         loginUiState = LoginUiState.Success(SnsLoginSucceedType.SIGN_IN)
                     }
