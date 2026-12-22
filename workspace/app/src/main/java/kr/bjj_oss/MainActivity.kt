@@ -537,7 +537,6 @@ fun AppRoot(
                 )
             }
             if (activeWebFullscreen && !webBeltLoginVisible && !greetingVisible) StatusBarBackground(color = Color.White)
-            if (rootDestination && dock.selected != DockTab.Home && !activeWebFullscreen && !webBeltLoginVisible && !greetingVisible) webTints[dock.selected]?.let { StatusBarBackground(color = it) }
             if (greetingVisible) {
                 // 전환이 끝나기 전에 드러난 홈에 터치가 닿지 않도록 별도 입력 레이어에서 소비한다.
                 Box(Modifier

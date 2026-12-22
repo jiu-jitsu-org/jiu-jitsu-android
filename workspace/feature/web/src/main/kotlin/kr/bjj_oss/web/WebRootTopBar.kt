@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun WebRootTopBar(
+    competition: Boolean,
     statusBarHeight: androidx.compose.ui.unit.Dp,
     tint: Color?, glass: Boolean, dimmed: Boolean, enabled: Boolean,
     loggedIn: Boolean, hasUnread: Boolean,
@@ -29,10 +30,16 @@ internal fun WebRootTopBar(
 ) {
     val white = Color(0xFFFAFAFA)
     val clearGlass = glass && tint == null
-    val background by animateColorAsState(tint ?: if (glass) Color.Transparent else white,
-        tween(200, easing = EaseOut), label = "homeBackground")
-    val foreground by animateColorAsState(if (tint != null) white else Color(0xFF292A2E),
-        tween(200, easing = EaseOut), label = "homeContent")
+    val targetBackground = tint ?: if (glass) Color.Transparent else white
+    // 대회 웹은 스크롤 위치에 맞춰 필터 줄의 색을 연속해서 보낸다.
+    // 상태 바까지 이어지는 머리줄도 같은 프레임에 칠해야 두 면 사이에 색 경계가 생기지 않는다.
+    val background = if (competition) targetBackground else animateColorAsState(
+        targetBackground, tween(200, easing = EaseOut), label = "homeBackground"
+    ).value
+    val headerText = Color(0xFF292A2E)
+    val foreground = if (competition) headerText else animateColorAsState(
+        if (tint != null) white else headerText, tween(200, easing = EaseOut), label = "homeContent"
+    ).value
     val dimAlpha by animateFloatAsState(
         targetValue = if (dimmed) 0.4f else 0f,
         animationSpec = if (dimmed) tween(300, easing = EaseOut)
@@ -42,13 +49,17 @@ internal fun WebRootTopBar(
     val scrim = Color.Black.copy(alpha = dimAlpha)
     fun contentColor(color: Color) = if (clearGlass) scrim.compositeOver(color) else color
     val iconColor = contentColor(foreground)
+    // Surface는 투명한 유리 모드에서도 머리줄 전체에서 뒤쪽 WebView로 터치가 통과하는 것을 막는다.
     Surface(modifier = modifier, color = background) {
         Box {
             Row(Modifier.fillMaxWidth().padding(top = statusBarHeight).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp)
                 .semantics { if (dimmed) hideFromAccessibility() },
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(kr.bjj_oss.ui.R.drawable.belt_crowd_logo), stringResource(R.string.web_home),
+                if (competition) {
+                    Text(stringResource(R.string.web_competition), Modifier.semantics { heading() },
+                        color = iconColor, style = MaterialTheme.typography.titleSmall)
+                } else Icon(painterResource(kr.bjj_oss.ui.R.drawable.belt_crowd_logo), stringResource(R.string.web_home),
                     Modifier.height(20.dp).aspectRatio(271f / 98f).semantics { heading() }, tint = iconColor)
                 Spacer(Modifier.weight(1f))
                 if (loggedIn) {
@@ -65,11 +76,11 @@ internal fun WebRootTopBar(
                         }
                     }
                 }
-                IconButton(onSearch, Modifier.size(48.dp), enabled = enabled && !dimmed) {
+                if (!competition) IconButton(onSearch, Modifier.size(48.dp), enabled = enabled && !dimmed) {
                     Icon(painterResource(R.drawable.web_home_search), stringResource(R.string.web_search), Modifier.size(24.dp), tint = iconColor)
                 }
             }
-            if (tint == null && !glass) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Color(0xFFEDEFEF))
+            if (!competition && tint == null && !glass) HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Color(0xFFEDEFEF))
             if (!clearGlass && dimAlpha > 0f) Spacer(Modifier.matchParentSize().background(scrim))
         }
     }

@@ -49,7 +49,7 @@ See [MY profile behavior and verification](../../../feature/profile/docs/product
 
 - Main tabs are Home / Competition / MY (`홈` / `대회` / `MY`), rendered as a floating capsule over content.
 - Home and Competition use a translucent dock over their WebViews. MY uses the native backdrop.
-- Competition opens `/competition` through the shared WebView bridge. Its native top bar is pending.
+- Competition opens `/competition` through the shared WebView bridge. The list header shows 대회 and, for signed-in users, the same inbox and unread indicator as Home.
 - Tab changes retain both live WebViews and the MY scroll state. Reselecting either web tab scrolls
   its own document to the top. Guest MY entry remains allowed.
 - Scrolling down hides the dock. Scrolling up by 8dp or reaching the top 44dp shows it again.

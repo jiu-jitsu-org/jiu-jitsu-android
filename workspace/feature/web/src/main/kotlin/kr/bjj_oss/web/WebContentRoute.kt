@@ -35,7 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** 앱 루트가 만료 알럿을 표시하는 동안 각 웹 화면의 로그인 요청을 취소하기 위한 값. */
@@ -87,14 +86,6 @@ fun WebContentRoute(
     val loggedIn by model.loggedIn.collectAsState(initial = false)
     val hasUnread by model.hasUnread.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, model, useCommunityRoot) {
-        // SDK가 백그라운드 알림을 직접 표시하면 Service 수신 신호가 없으므로 복귀 때 재조회한다.
-        val observer = LifecycleEventObserver { _, event ->
-            if (useCommunityRoot && event == Lifecycle.Event.ON_RESUME) model.unreadNoticeCnt()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
     val scope = rememberCoroutineScope()
     val policy = remember(model.origin) {
         runCatching {
@@ -161,6 +152,7 @@ fun WebContentRoute(
     val keyboard = LocalSoftwareKeyboardController.current
     val rootUrl = if (useCommunityRoot) "${policy.origin}/" else initialUrl
     val competitionRoot = !useCommunityRoot && Uri.parse(initialUrl).path?.trimEnd('/') == "/competition"
+    val hasRootHeader = useCommunityRoot || competitionRoot
     val host = remember(policy, model, rootUrl, initialUrl) {
         WebHostController(
             context, policy, rootUrl, initialUrl, model, scope,
@@ -334,10 +326,6 @@ fun WebContentRoute(
             } else host.sessionChanged(model.token())
         }
     }
-    LaunchedEffect(host.entries.size) {
-        // 알림함/상세에서 돌아오면 웹·서버가 반영한 읽음 상태를 다시 조회한다.
-        if (useCommunityRoot) model.unreadNoticeCnt()
-    }
     LaunchedEffect(host) { model.tokenRotations.collect(host::tokenRotated) }
     LaunchedEffect(host) { model.profileEvents.collect(host::profileChanged) }
     val density = LocalDensity.current
@@ -355,10 +343,15 @@ fun WebContentRoute(
     val reportScroll by rememberUpdatedState(onRootScroll)
     val reportSheet by rememberUpdatedState(onRootSheetOpen)
     val reportLoaded by rememberUpdatedState(onRootLoadFinished)
-    LaunchedEffect(
-        active,
-        refreshHeaderToken
-    ) { if (useCommunityRoot && (active || refreshHeaderToken > 0)) model.unreadNoticeCnt() }
+    // 유지된 두 탭은 같은 저장소의 미읽음 값을 관찰한다. 실제 머리줄이 드러날 때만
+    // 조회해 탭 전환, 알림함 pop, 앱 복귀가 모두 같은 읽음 상태를 반영하도록 한다.
+    if (hasRootHeader && active && !fullscreen && rootPage != null && loggedIn) {
+        LaunchedEffect(model, lifecycleOwner, refreshHeaderToken) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                model.unreadNoticeCnt()
+            }
+        }
+    }
     LaunchedEffect(host.preparing, host.preparationFailed, rootPage?.loading) {
         if (!host.preparing && (host.preparationFailed || rootPage?.loading == false)) reportLoaded()
     }
@@ -391,10 +384,11 @@ fun WebContentRoute(
     }
     BackHandler(enabled = active && (host.canHandleBack() || imeVisible), onBack = onBack)
 
-    val fullHeightHome = useCommunityRoot && initialPath == "/"
+    // 루트 머리줄이 상태 바까지 직접 그린다. 상세는 같은 inset을 본문 위에 한 번만 둔다.
+    val fullHeightRoot = competitionRoot || (useCommunityRoot && initialPath == "/")
     val topInset = padding.calculateTopPadding()
     val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-    val containerPadding = if (fullHeightHome) PaddingValues(
+    val containerPadding = if (fullHeightRoot) PaddingValues(
         start = padding.calculateStartPadding(layoutDirection),
         end = padding.calculateEndPadding(layoutDirection),
         bottom = padding.calculateBottomPadding(),
@@ -424,12 +418,13 @@ fun WebContentRoute(
                         Box(Modifier
                             .fillMaxSize()
                             .then(visibilityModifier)) {
-                            if (index == 0 && useCommunityRoot) {
+                            if (index == 0 && hasRootHeader) {
                                 // 사용자에게는 entries.size == 1 && !loginVisible일 때만 보인다.
                                 // 숨겨진 부모도 같은 composition/레이아웃 구조를 유지한다.
                                 WebRootTopBar(
                                     modifier = Modifier.zIndex(1f).onSizeChanged { headerHeight = it.height },
-                                    statusBarHeight = if (fullHeightHome) topInset else 0.dp,
+                                    competition = competitionRoot,
+                                    statusBarHeight = if (fullHeightRoot) topInset else 0.dp,
                                     tint = tint ?: headerTint,
                                     glass = glass,
                                     dimmed = entry.page.sheetDimmed,
@@ -438,7 +433,7 @@ fun WebContentRoute(
                                     loggedIn = loggedIn,
                                     hasUnread = hasUnread,
                                     onNotifications = {
-                                        model.recordUiClick("home.notification_button")
+                                        model.recordUiClick(if (competitionRoot) "competition.notification_button" else "home.notification_button")
                                         host.openNativeSubview("/community/notifications")
                                     },
                                     onSearch = {
@@ -451,7 +446,7 @@ fun WebContentRoute(
                             // 이 본문이 상단 바 영역까지 포함한 남은 전체 높이를 사용한다.
                             Box(Modifier
                                 .fillMaxSize()
-                                .padding(top = with(density) { if (fullHeightHome && index > 0) topInset else (if (glass) 0 else headerHeight).toDp() })) {
+                                .padding(top = with(density) { if (fullHeightRoot && index > 0) topInset else (if (glass) 0 else headerHeight).toDp() })) {
                                 RefreshableWebPage(
                                     page = entry.page, visible = visible, enabled = pullToRefreshEnabled,
                                     inputAllowed = !imeVisible && !host.preparing && host.surface == null &&
