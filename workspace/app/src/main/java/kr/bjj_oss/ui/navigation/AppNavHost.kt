@@ -312,20 +312,18 @@ private fun AppNavigationGraph(
                 }
             }
         }
-        dialog<SettingsLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
-            WebLoginFlow(PaddingValues(), analyticsEntry = "settings", analyticsReason = "my_tab", showBeltCrowd = false) { result ->
+        // 외부 인증 Activity가 앱을 가려도 로그인 요청을 소유한 화면 구성을 유지한다.
+        composable<SettingsLoginDestination> { entry ->
+            WebLoginFlow(PaddingValues(), analyticsEntry = "settings", analyticsReason = "my_tab") { result ->
                 if (nav.currentBackStackEntry === entry) {
-                    // MY 프로필 위에 설정, 그 위에 로그인 창이 쌓여 있다. 취소하면 맨 위의 창만 닫는다.
-                    // 기존 회원은 설정까지 꺼내면 원래 MY 프로필이 드러난다. 신규 회원도 설정을 먼저 꺼내야
-                    // 홈으로 탭을 전환할 때 MY 탭의 복원 대상에 게스트 설정이 포함되지 않는다.
-                    when (result) {
-                        LoginFlowResult.Dismissed -> nav.popBackStack()
-                        LoginFlowResult.LoggedIn -> nav.popBackStack<SettingScreen>(inclusive = true)
-                        LoginFlowResult.SignedUp -> {
-                            nav.popBackStack<SettingScreen>(inclusive = true)
-                            nav.selectMainTab(DockTab.Home)
-                        }
+                    val fromSettings = nav.previousBackStackEntry?.destination?.hasRoute(SettingScreen::class) == true
+                    if (result.authenticated && fromSettings) {
+                        nav.popBackStack<SettingScreen>(inclusive = true)
+                    } else {
+                        // 취소하거나 세션 만료 안내에서 시작한 경우 로그인 목적지만 닫는다.
+                        nav.popBackStack()
                     }
+                    if (result == LoginFlowResult.SignedUp) nav.selectMainTab(DockTab.Home)
                 }
             }
         }
