@@ -1,5 +1,7 @@
 package kr.bjj_oss.web
 
+import kr.bjj_oss.ui.components.dialog.AlertAction
+import kr.bjj_oss.ui.components.dialog.AppAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -10,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import kr.bjj_oss.webview.ConfirmResult
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -19,9 +20,9 @@ internal fun WebNativeSurfaces(controller: WebHostController) {
     when (val surface = controller.surface) {
         is WebSurface.Confirm -> {
             val request = surface.request
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = controller::dismissSurface,
-                properties = DialogProperties(dismissOnClickOutside = request.dismissOnOutsideTap),
+                // 브리지의 dismissOnOutsideTap 값과 관계없이 바깥 터치는 공용 알럿이 무시한다.
                 title = {
                     val parts = request.titleParts
                     if (parts == null) Text(request.title) else Row {
@@ -30,13 +31,10 @@ internal fun WebNativeSurfaces(controller: WebHostController) {
                         Text(parts.suffix, maxLines = 1)
                     }
                 },
-                text = request.message?.let { { Text(it, Modifier.verticalScroll(rememberScrollState())) } },
-                confirmButton = { TextButton(onClick = { controller.confirm(ConfirmResult.CONFIRM) }) {
-                    Text(request.confirmText, color = if (request.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                } },
-                dismissButton = { TextButton(onClick = { controller.confirm(ConfirmResult.CANCEL) }) {
-                    Text(request.cancelText ?: stringResource(R.string.web_cancel))
-                } },
+                message = request.message,
+                destructive = request.destructive,
+                primary = AlertAction(request.confirmText, { controller.confirm(ConfirmResult.CONFIRM) }),
+                secondary = AlertAction(request.cancelText ?: stringResource(R.string.web_cancel), { controller.confirm(ConfirmResult.CANCEL) }),
             )
         }
         is WebSurface.Select -> key(surface) {
@@ -67,12 +65,12 @@ internal fun WebNativeSurfaces(controller: WebHostController) {
             }
         }
         // iOS와 같이 제목에서 게스트가 시도한 행동을 알려 준다. 본문과 ‘로그인’·‘닫기’ 버튼은 모든 진입 경로에서 같다.
-        is WebSurface.Login -> AlertDialog(
+        is WebSurface.Login -> AppAlertDialog(
             onDismissRequest = controller::dismissSurface,
             title = { Text(stringResource(loginPromptTitleRes(surface.reason))) },
-            text = { Text(stringResource(R.string.web_login_prompt_body)) },
-            confirmButton = { TextButton(onClick = controller::startLogin) { Text(stringResource(R.string.web_login)) } },
-            dismissButton = { TextButton(onClick = controller::dismissSurface) { Text(stringResource(R.string.web_close)) } },
+            message = stringResource(R.string.web_login_prompt_body),
+            primary = AlertAction(stringResource(R.string.web_login), controller::startLogin),
+            secondary = AlertAction(stringResource(R.string.web_close), controller::dismissSurface),
         )
         null -> Unit
     }

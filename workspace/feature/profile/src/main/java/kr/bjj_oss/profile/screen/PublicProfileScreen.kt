@@ -1,5 +1,7 @@
 package kr.bjj_oss.profile.screen
 
+import kr.bjj_oss.ui.components.dialog.AlertAction
+import kr.bjj_oss.ui.components.dialog.AppAlertDialog
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -84,26 +86,23 @@ fun PublicProfileScreen(
             }
         }
     }
-    if (state.missing) AlertDialog(onDismissRequest = onBack,
+    if (state.missing) AppAlertDialog(onDismissRequest = onBack,
         title = { Text(stringResource(R.string.public_profile_missing)) },
-        text = { Text(stringResource(R.string.public_profile_missing_message)) },
-        confirmButton = { TextButton(onClick = onBack) { Text(stringResource(R.string.profile_confirm)) } })
-    // 웹 댓글 ⋮ 차단과 같은 문구 · 버튼 하나, 바깥을 누르면 닫힌다(iOS).
-    if (state.canModerate && confirmBlock) AlertDialog(onDismissRequest = { confirmBlock = false },
+        message = stringResource(R.string.public_profile_missing_message),
+        primary = AlertAction(stringResource(R.string.profile_confirm), onBack))
+    // 취소는 확인창만 닫는다. 차단 요청은 빨간 버튼을 눌렀을 때만 보낸다.
+    if (state.canModerate && confirmBlock) AppAlertDialog(onDismissRequest = { confirmBlock = false },
         title = { BlockTitle(author?.profile?.nickname.orEmpty()) },
-        text = { Text(stringResource(R.string.public_profile_block_message)) },
-        confirmButton = { TextButton(onClick = { confirmBlock = false; model.setBlocked(true) }, enabled = !state.busy) {
-            Text(stringResource(R.string.public_profile_block_action), color = MaterialTheme.colorScheme.error)
-        } })
-    if (state.canModerate && state.offerBlock) AlertDialog(onDismissRequest = model::dismissBlockOffer,
+        message = stringResource(R.string.public_profile_block_message),
+        secondary = AlertAction(stringResource(R.string.profile_cancel), { confirmBlock = false }),
+        destructive = true,
+        primary = AlertAction(stringResource(R.string.public_profile_block_action), { confirmBlock = false; model.setBlocked(true) }, enabled = !state.busy))
+    if (state.canModerate && state.offerBlock) AppAlertDialog(onDismissRequest = model::dismissBlockOffer,
         title = { Text(stringResource(R.string.public_profile_report_done)) },
-        text = { Text(stringResource(R.string.public_profile_offer_block, author?.profile?.nickname.orEmpty())) },
-        confirmButton = { TextButton(onClick = model::blockAfterReport, enabled = !state.busy) {
-            Text(stringResource(R.string.public_profile_block_action), color = MaterialTheme.colorScheme.error)
-        } },
-        dismissButton = { TextButton(onClick = model::dismissBlockOffer, enabled = !state.busy) {
-            Text(stringResource(R.string.public_profile_offer_block_later))
-        } })
+        message = stringResource(R.string.public_profile_offer_block, author?.profile?.nickname.orEmpty()),
+        destructive = true,
+        primary = AlertAction(stringResource(R.string.public_profile_block_action), model::blockAfterReport, enabled = !state.busy),
+        secondary = AlertAction(stringResource(R.string.public_profile_offer_block_later), model::dismissBlockOffer, enabled = !state.busy))
     if (state.canModerate && report) ReportSheet(onClose = { report = false }, onReport = { reason, detail ->
         report = false
         model.report(reason, detail)

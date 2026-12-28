@@ -1,5 +1,7 @@
 package kr.bjj_oss
 
+import kr.bjj_oss.ui.components.dialog.AlertAction
+import kr.bjj_oss.ui.components.dialog.AppAlertDialog
 import kr.bjj_oss.webview.ContentCreatedKind
 import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
@@ -31,9 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import kr.bjj_oss.setting.SettingsLoginDestination
 import kr.bjj_oss.web.LocalSuppressWebLoginPrompt
@@ -251,20 +251,16 @@ fun AppRoot(
         }
     }
     if (showExpiration) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showExpiration = false },
             title = { Text(stringResource(R.string.session_expired_title)) },
-            text = { Text(stringResource(R.string.session_expired_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showExpiration = false
-                    // 설정에서 쓰는 로그인 창을 게스트 홈 위에 열어, 취소하면 바로 홈으로 돌아오게 한다.
-                    navController.navigate(SettingsLoginDestination) { launchSingleTop = true }
-                }) { Text(stringResource(R.string.session_expired_login)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showExpiration = false }) { Text(stringResource(R.string.session_expired_close)) }
-            },
+            message = stringResource(R.string.session_expired_message),
+            primary = AlertAction(stringResource(R.string.session_expired_login), {
+                showExpiration = false
+                // 설정에서 쓰는 로그인 창을 게스트 홈 위에 열어, 취소하면 바로 홈으로 돌아오게 한다.
+                navController.navigate(SettingsLoginDestination) { launchSingleTop = true }
+            }),
+            secondary = AlertAction(stringResource(R.string.session_expired_close), { showExpiration = false }),
         )
     }
     val clearingSession by sessions.isClearingSession.collectAsState()

@@ -1,5 +1,7 @@
 package kr.bjj_oss.setting.components
 
+import kr.bjj_oss.ui.components.dialog.AlertAction
+import kr.bjj_oss.ui.components.dialog.AppAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,8 +25,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kr.bjj_oss.setting.R
 import kr.bjj_oss.ui.theme.ColorSemantic
 
@@ -153,20 +153,14 @@ internal fun SettingButton(label: Int, onClick: () -> Unit, modifier: Modifier =
 @Composable
 internal fun SettingsDialog(title: Int, message: Int?, action: Int, onAction: () -> Unit,
                             cancel: Int? = null, onCancel: () -> Unit = {}, destructive: Boolean = false) {
-    Dialog(onDismissRequest = if (cancel == null) onAction else onCancel,
-        properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-        SettingsDim()
-        Column(Modifier.padding(horizontal = 27.5.dp).widthIn(max = 480.dp).fillMaxWidth()
-            .background(colorResource(R.color.settings_card), RoundedCornerShape(20.dp))
-            .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(title), style = labelStyle(20, true), color = colorResource(R.color.settings_primary_text))
-            if (message != null) Text(stringResource(message), style = labelStyle(16), color = colorResource(R.color.settings_primary_text))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (cancel != null) SettingButton(cancel, onCancel, Modifier.weight(1f), neutral = true, small = false)
-                SettingButton(action, onAction, Modifier.weight(1f), destructive = destructive, small = false)
-            }
-        }
-    }
+    AppAlertDialog(
+        title = { Text(stringResource(title)) },
+        message = message?.let { stringResource(it) },
+        primary = AlertAction(stringResource(action), onAction),
+        secondary = cancel?.let { AlertAction(stringResource(it), onCancel) },
+        destructive = destructive,
+        onDismissRequest = if (cancel == null) onAction else onCancel,
+    )
 }
 
 @Composable

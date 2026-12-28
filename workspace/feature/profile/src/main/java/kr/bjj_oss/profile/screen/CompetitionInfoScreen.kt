@@ -1,5 +1,7 @@
 package kr.bjj_oss.profile.screen
 
+import kr.bjj_oss.ui.components.dialog.AlertAction
+import kr.bjj_oss.ui.components.dialog.AppAlertDialog
 import android.widget.Toast
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -329,11 +331,12 @@ fun CompetitionInfoScreen(
         }
         }
     }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false },
+    if (deleting) AppAlertDialog(onDismissRequest = { deleting = false },
         title = { Text(stringResource(R.string.profile_competition_delete_title)) },
-        text = { Text(stringResource(R.string.record_delete_body, state.originalTitle)) },
-        confirmButton = { TextButton({ deleting = false; model.editOperation(true)?.let(onEditFinished) }) { Text(stringResource(R.string.profile_delete)) } },
-        dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.profile_cancel)) } })
+        message = stringResource(R.string.record_delete_body, state.originalTitle),
+        destructive = true,
+        primary = AlertAction(stringResource(R.string.profile_delete), { deleting = false; model.editOperation(true)?.let(onEditFinished) }),
+        secondary = AlertAction(stringResource(R.string.profile_cancel), { deleting = false }))
 }
 
 private fun highlightSuggestion(name: String, query: String): androidx.compose.ui.text.AnnotatedString {

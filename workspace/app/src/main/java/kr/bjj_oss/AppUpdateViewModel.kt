@@ -1,17 +1,16 @@
 package kr.bjj_oss
 
+import kr.bjj_oss.ui.components.dialog.AlertAction
+import kr.bjj_oss.ui.components.dialog.AppAlertDialog
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -112,24 +111,18 @@ internal class AppUpdateViewModel @Inject constructor(
 internal fun AppUpdateDialog(updates: AppUpdateViewModel, activity: Activity) {
     val item = updates.prompt ?: return
     LaunchedEffect(item) { updates.view(item) }
-    AlertDialog(
+    AppAlertDialog(
         // 필수 안내에서 뒤로 가기를 허용해야 아래 콜백이 태스크를 종료한다.
         // 바깥 터치는 무시하고, 권장 안내는 버튼으로만 응답을 받는다.
-        properties = DialogProperties(dismissOnClickOutside = false, dismissOnBackPress = item.forced),
+        dismissOnBackPress = item.forced,
         onDismissRequest = { if (item.forced) activity.finishAndRemoveTask() },
         title = { Text(stringResource(if (item.forced) R.string.update_required_title else R.string.update_optional_title)) },
-        text = { Text(stringResource(if (item.forced) R.string.update_required_body else R.string.update_optional_body)) },
-        confirmButton = {
-            TextButton(onClick = {
-                updates.action(item, "update")
-                activity.openSettingsStore()
-            }) { Text(stringResource(R.string.update_store)) }
-        },
-        dismissButton = {
-            if (!item.forced) TextButton(onClick = { updates.action(item, "later") }) {
-                Text(stringResource(R.string.update_later))
-            }
-        },
+        message = stringResource(if (item.forced) R.string.update_required_body else R.string.update_optional_body),
+        primary = AlertAction(stringResource(R.string.update_store), {
+            updates.action(item, "update")
+            activity.openSettingsStore()
+        }),
+        secondary = if (item.forced) null else AlertAction(stringResource(R.string.update_later), { updates.action(item, "later") }),
     )
 }
 

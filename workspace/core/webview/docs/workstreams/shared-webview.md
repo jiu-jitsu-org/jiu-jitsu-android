@@ -141,6 +141,5 @@ bash scripts/check-architecture.sh
   서브 화면 사이에는 부모 인스턴스를 보존한다. 영구 초안 복원은 이번 범위가 아니다.
 - push/modal은 독립 전체 화면 컨테이너로 처리한다. 서로 다른 전환 애니메이션은 제공하지 않는다.
 - 현재 경로 allowlist 외의 신규 웹 화면은 정책·테스트를 함께 추가한다. 게시글 수정은 웹 화면(`/community/{positive id}/edit`)을 서브 화면으로 열고 앱에서 따로 구현하지 않는다.
-- bridge confirm은 파괴적 동작 표시와 가변 본문 스크롤이 필요하므로 기존 CommonDialog의
-  고정 표면 대신 Material3 AlertDialog를 사용한다. 앱 디자인 확정 시 공통 컴포넌트 API를 확장할 수 있다.
+- 브리지 확인창은 `:feature:web`에서 공용 `AppAlertDialog`로 표시한다. 파괴적 확인 버튼은 빨간색이며, `dismissOnOutsideTap` 값과 관계없이 바깥 터치는 무시한다.
 

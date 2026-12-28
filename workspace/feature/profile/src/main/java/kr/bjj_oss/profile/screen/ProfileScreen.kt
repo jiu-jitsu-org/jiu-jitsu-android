@@ -1,5 +1,7 @@
 package kr.bjj_oss.profile.screen
 
+import kr.bjj_oss.ui.components.dialog.AlertAction
+import kr.bjj_oss.ui.components.dialog.AppAlertDialog
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -223,16 +225,16 @@ fun ProfileScreen(
         logResume = overlay?.second != "photo" && overlay?.second != "owner_cert") {
         model.analytics.record("screen_view", it)
     }
-    if (active && cameraDenied) AlertDialog(
+    if (active && cameraDenied) AppAlertDialog(
         onDismissRequest = { cameraDenied = false },
         title = { Text(stringResource(R.string.profile_camera_access_title)) },
-        text = { Text(stringResource(R.string.profile_camera_access_message)) },
-        confirmButton = { TextButton(onClick = {
+        message = stringResource(R.string.profile_camera_access_message),
+        primary = AlertAction(stringResource(R.string.profile_camera_access_settings), {
             cameraDenied = false
             context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:" + context.packageName)))
-        }) { Text(stringResource(R.string.profile_camera_access_settings)) } },
-        dismissButton = { TextButton(onClick = { cameraDenied = false }) { Text(stringResource(R.string.profile_camera_access_close)) } },
+        }),
+        secondary = AlertAction(stringResource(R.string.profile_camera_access_close), { cameraDenied = false }),
     )
     val hasOpenedFavorites by model.hasOpenedFavorites.collectAsStateWithLifecycle()
     // 저장 중에도 버튼은 켜 두고, 누를 때 열 수 없는 이유를 알린다(iOS와 같음).
@@ -381,26 +383,18 @@ fun ProfileScreen(
 
     val pending = deleteGroup
 
-    if (active && pending != null) AlertDialog(
+    if (active && pending != null) AppAlertDialog(
         onDismissRequest = { deleteGroup = null },
         title = { Text(stringResource(R.string.profile_competition_delete_title)) },
-        text = {
-            // 부문 하나면 '…의 부문 1개가 함께'가 어색하다 — 그 기록이 지워진다고만 쓴다(iOS).
-            Text(
-                if (pending.entries.size == 1) stringResource(R.string.record_delete_body, competitionTitle(pending))
-                else stringResource(R.string.profile_competition_delete_body, competitionTitle(pending), pending.entries.size)
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                model.deleteGroup(pending); deleteGroup = null
-            }) { Text(stringResource(R.string.profile_delete)) }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                deleteGroup = null
-            }) { Text(stringResource(R.string.profile_cancel)) }
-        })
+        // 부문 하나면 '…의 부문 1개가 함께'가 어색하다 — 그 기록이 지워진다고만 쓴다(iOS).
+        message = if (pending.entries.size == 1) stringResource(R.string.record_delete_body, competitionTitle(pending))
+            else stringResource(R.string.profile_competition_delete_body, competitionTitle(pending), pending.entries.size),
+        destructive = true,
+        primary = AlertAction(stringResource(R.string.profile_delete), {
+            model.deleteGroup(pending); deleteGroup = null
+        }),
+        secondary = AlertAction(stringResource(R.string.profile_cancel), { deleteGroup = null }),
+    )
     if (active) cropUri?.let { uri ->
         ProfileCropDialog(uri, onCancel = { cropUri = null }, onCropped = { output ->
             cropUri = null; model.uploadImage(output, false, method)

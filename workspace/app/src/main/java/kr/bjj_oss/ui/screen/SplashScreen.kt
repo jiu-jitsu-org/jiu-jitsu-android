@@ -1,18 +1,17 @@
 package kr.bjj_oss.ui.screen
 
+import kr.bjj_oss.ui.components.dialog.AlertAction
+import kr.bjj_oss.ui.components.dialog.AppAlertDialog
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -104,14 +103,11 @@ fun SplashScreen(
                 }
             }
         }
-        AlertDialog(
-            properties = DialogProperties(dismissOnClickOutside = false),
+        AppAlertDialog(
             onDismissRequest = { activity.moveTaskToBack(true) },
             title = { Text(stringResource(R.string.splash_connection_title)) },
-            text = { Text(stringResource(R.string.splash_connection_body)) },
-            confirmButton = {
-                TextButton(onClick = retry) { Text(stringResource(R.string.splash_retry)) }
-            },
+            message = stringResource(R.string.splash_connection_body),
+            primary = AlertAction(stringResource(R.string.splash_retry), retry),
         )
     } else if (action == SplashAction.Update) {
         AppUpdateDialog(updates, activity)

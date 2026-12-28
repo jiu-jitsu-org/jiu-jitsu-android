@@ -78,3 +78,7 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 ## 대회 기록 입력
 
 VerticalWheelPicker의 expandDragArea를 켜면 호출자가 제공한 영역 전체에서 같은 목록을 끌 수 있다. 가운데 선택 가이드와 보이는 칸은 itemWidth와 visibleCount로 정한다.
+
+## 앱 알럿
+
+확인창은 `AppAlertDialog`를 사용한다. 제목은 Title2(20sp 세미볼드), 본문은 Body M(16sp)이다. 버튼은 같은 폭과 최소 높이 51dp를 사용하고 삭제·차단은 빨간색으로 표시한다. 바깥 터치는 항상 무시하며, 시스템 뒤로가기와 버튼이 수행할 동작은 호출 화면에서 지정한다.
