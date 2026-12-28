@@ -83,6 +83,7 @@ Use the space offered to the composable, not cached physical-display dimensions.
   to live constraint changes.
 - Long/localized text and large font scale must reflow instead of overlap. Use ellipsis only when
   truncation is an explicit product rule and the full value remains accessible.
+  MY and public profile competition names and division summaries use single-line ellipsis by product decision. TalkBack must have access to the full competition name.
 - Scrolling content uses bottom content padding derived from the root bottom bar and navigation
   insets, not a fixed final spacer.
 - Use `start`/`end` and layout-direction-aware `PaddingValues`; verify RTL navigation affordances.

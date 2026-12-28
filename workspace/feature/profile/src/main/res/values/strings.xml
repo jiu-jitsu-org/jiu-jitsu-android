@@ -176,6 +176,7 @@
     <string name="profile_gi">도복</string>
     <string name="profile_no_gi">노기</string>
     <string name="profile_uniform">복장</string>
+    <string name="profile_competition_belt_description">%1$s 벨트</string>
     <string name="profile_competition_belt">출전 벨트</string>
     <string name="profile_weight">체급 (kg)</string>
     <string name="profile_weight_error">0보다 큰 숫자를 소수점 한 자리까지 입력해주세요</string>
