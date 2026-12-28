@@ -1,5 +1,10 @@
 package kr.bjj_oss.profile.screen
 
+import android.widget.Toast
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +65,14 @@ fun CompetitionInfoScreen(
     var loadAttempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(model, loadAttempt) { model.initialize(originalIndex, groupKey, webName, webYear, webId) }
     val state by model.state.collectAsStateWithLifecycle()
+    // 저장 실패만 한 번 알린 뒤 소비한다. 삭제된 기록 안내는 재저장이 불가능한 이유라 계속 표시한다.
+    val context = LocalContext.current
+    LaunchedEffect(state.error) {
+        if (state.error == R.string.profile_save_error) {
+            Toast.makeText(context, R.string.profile_save_error, Toast.LENGTH_SHORT).show()
+            model.saveErrorShown()
+        }
+    }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -75,17 +88,21 @@ fun CompetitionInfoScreen(
             // 자리는 그대로 두어 제목이 단계마다 움직이지 않게 한다.
             val hidden = Modifier.alpha(if (done) 0f else 1f).semantics { if (done) hideFromAccessibility() }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ model.back(onBackClick) }, hidden, enabled = !done && !state.saving) {
+                IconButton({ model.back(onBackClick) }, hidden, enabled = !done && !state.saving && !state.loading) {
                     Icon(painterResource(R.drawable.profile_icon_arrow_left), stringResource(R.string.profile_back))
                 }
                 Text(stringResource(if (done) R.string.profile_competition_title else if (state.editing) R.string.record_edit
                     else if (state.fixedGroup) R.string.profile_division_add else R.string.profile_competition_title),
                     Modifier.weight(1f), textAlign = TextAlign.Center)
-                TextButton({ if (state.editing) deleting = true else onBackClick() }, hidden, enabled = !done && !state.saving) {
+                TextButton({ if (state.editing) deleting = true else onBackClick() }, hidden, enabled = !done && !state.saving && !state.loading) {
                     Text(stringResource(if (state.editing) R.string.profile_delete else R.string.profile_cancel))
                 }
             }
             // 수정할 기록이나 부문을 추가할 묶음을 불러올 때까지 입력 폼 대신 재시도를 표시한다. 저장 오류는 폼 안에서 처리한다.
+            if (state.loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                return@Column
+            }
             if (state.error == R.string.profile_load_error) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally) {
@@ -115,33 +132,34 @@ fun CompetitionInfoScreen(
                 slideInHorizontally(tween(300)) { direction * it } togetherWith
                     slideOutHorizontally(tween(300)) { -direction * it }
             }, label = "competition step") { step ->
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = if (step == CompetitionStep.COMPLETE) 0.dp else 40.dp),
+                // 대회명은 추천 목록만 스크롤하고, 휠 단계는 남은 높이를 드래그 영역으로 쓴다.
+                val body = if (step == CompetitionStep.DIVISION || step == CompetitionStep.COMPLETE)
+                    Modifier.verticalScroll(rememberScrollState()) else Modifier
+                Column(Modifier.fillMaxSize().then(body).padding(top = if (step == CompetitionStep.COMPLETE) 0.dp else 40.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (step != CompetitionStep.COMPLETE) Text(stringResource(when (step) {
                         CompetitionStep.RESULT -> R.string.profile_competition_result_title
                         CompetitionStep.NAME -> R.string.record_name
                         CompetitionStep.YEAR -> R.string.record_year
                         else -> R.string.record_division
-                    }), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                    }), style = MaterialTheme.typography.displayLarge, textAlign = TextAlign.Center)
                     when (step) {
                         CompetitionStep.RESULT -> {
                             val ranks = listOf("GOLD", "SILVER", "BRONZE", "PARTICIPATION")
                             val labels = ranks.map { medalLabel(it.toCompetitionRank()) }
-                            Spacer(Modifier.height((availableHeight / 2 - 324.dp).coerceAtLeast(0.dp)))
                             VerticalWheelPicker(ranks, ranks.indexOf(state.rank), { _, rank -> if (model.state.value.step == step) model.rank(rank) },
-                                visibleCount = 5, itemWidth = 200.dp, itemHeight = 56.dp, rowContent = { rank ->
+                                expandDragArea = true, visibleCount = 5, itemWidth = 200.dp, itemHeight = 56.dp, rowContent = { rank ->
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         MedalIcon(rank.toCompetitionRank())
-                                        Text(labels[ranks.indexOf(rank)])
+                                        Text(labels[ranks.indexOf(rank)], fontSize = if (rank == state.rank) 24.sp else 20.sp)
                                     }
                                 })
                         }
                         CompetitionStep.YEAR -> {
                             val years = remember { (maxOf(Year.now().value, state.year) downTo minOf(1990, state.year)).toList() }
-                            Spacer(Modifier.height((availableHeight / 2 - 324.dp).coerceAtLeast(0.dp)))
                             val yearFormat = stringResource(R.string.record_year_value)
                             VerticalWheelPicker(years, years.indexOf(state.year), { _, year -> if (model.state.value.step == step) model.year(year) },
-                                visibleCount = 5, itemWidth = 200.dp, itemHeight = 56.dp, itemText = { yearFormat.format(it) })
+                                expandDragArea = true, visibleCount = 5, itemWidth = 200.dp, itemHeight = 56.dp, textSize = 24.sp, itemText = { yearFormat.format(it) })
                         }
                         CompetitionStep.NAME -> {
                             val requester = remember { FocusRequester() }
@@ -149,28 +167,39 @@ fun CompetitionInfoScreen(
                             androidx.compose.foundation.text.BasicTextField(state.name, model::name,
                                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 16.dp).focusRequester(requester),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                                textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.displayLarge.copy(textAlign = TextAlign.Center),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                 keyboardActions = KeyboardActions(onNext = { if (model.state.value.step == step) model.next() }))
-                            state.suggestions.take(20).forEach { item ->
-                                TextButton({ model.suggestion(item) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                    // 연도가 있는 대회는 고르면 그 해로 맞춰지므로 이름 뒤에 미리 보인다. 이름에 이미 있으면 반복하지 않는다(iOS).
-                                    val year = item.year?.toString()?.takeUnless { it in item.name }
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Text(highlightSuggestion(item.name, state.name), Modifier.weight(1f, fill = false))
-                                        if (year != null) Text(year, style = MaterialTheme.typography.bodySmall,
-                                            color = ColorSemantic.Text.TextTertiary)
+                            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                state.suggestions.take(20).forEach { item ->
+                                    TextButton({ model.suggestion(item) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                        // 연도가 있는 대회는 고르면 그 해로 맞춰지므로 이름 뒤에 미리 보인다. 이름에 이미 있으면 반복하지 않는다(iOS).
+                                        val year = item.year?.toString()?.takeUnless { it in item.name }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(highlightSuggestion(item.name, state.name), Modifier.weight(1f, fill = false), textAlign = TextAlign.Center)
+                                            if (year != null) Text(year, style = MaterialTheme.typography.bodySmall,
+                                                color = ColorSemantic.Text.TextTertiary)
+                                        }
                                     }
                                 }
+                                if (state.suggestions.size > 20) Text(stringResource(R.string.record_more))
                             }
-                            if (state.suggestions.size > 20) Text(stringResource(R.string.record_more))
                         }
                         CompetitionStep.DIVISION -> {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.width(160.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                                .selectableGroup()) {
                                 listOf("GI", "NO_GI").forEach { uniform ->
-                                    FilterChip(state.uniform == uniform, { model.uniform(uniform) },
-                                        { Text(stringResource(if (uniform == "GI") R.string.profile_gi else R.string.profile_no_gi)) })
+                                    val selected = state.uniform == uniform
+                                    Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                                        .selectable(selected, enabled = !state.saving, role = Role.RadioButton) { model.uniform(uniform) },
+                                        contentAlignment = Alignment.Center) {
+                                        Text(stringResource(if (uniform == "GI") R.string.profile_gi else R.string.profile_no_gi),
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                             Spacer(Modifier.height(((availableHeight - 360.dp) / 3).coerceAtLeast(0.dp)))
@@ -178,28 +207,39 @@ fun CompetitionInfoScreen(
                             var typedWeight by remember { mutableStateOf(TextFieldValue(state.weight, TextRange(state.weight.length))) }
                             val weightField = if (typedWeight.text == state.weight) typedWeight
                                 else TextFieldValue(state.weight, TextRange(state.weight.length))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(weightField, { typedWeight = it; model.weight(it.text) }, Modifier.width(150.dp),
+                            // 선택을 풀면 기존 숫자와 커서를 복원하도록 표시값만 비운다.
+                            val weightOff = state.unlimited || state.absolute
+                            val weightStyle = MaterialTheme.typography.displaySmall.copy(fontSize = 48.sp,
+                                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                            Row(Modifier.alpha(if (weightOff) .4f else 1f), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(if (weightOff) TextFieldValue("") else weightField, { typedWeight = it; model.weight(it.text) }, Modifier.width(150.dp),
                                     shape = RoundedCornerShape(16.dp),
-                                    textStyle = MaterialTheme.typography.displaySmall.copy(fontSize = 48.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
-                                    enabled = !state.unlimited && !state.absolute, singleLine = true,
+                                    textStyle = weightStyle,
+                                    placeholder = { Text(stringResource(if (weightOff) R.string.record_weight_off else R.string.record_weight_hint),
+                                        Modifier.fillMaxWidth(), style = weightStyle) },
+                                    enabled = !weightOff && !state.saving, singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
                                 Text(stringResource(R.string.record_limit), Modifier.padding(start = 8.dp))
                             }
-                            listOf(R.string.profile_unlimited to state.unlimited, R.string.profile_absolute to state.absolute).forEach { (label, checked) ->
-                                Row(Modifier.fillMaxWidth().clickable {
-                                    focus.clearFocus()
-                                    if (label == R.string.profile_unlimited) model.unlimited(!checked) else model.absolute(!checked)
-                                }.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(stringResource(label), Modifier.weight(1f))
-                                    Checkbox(checked, null)
+                            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                listOf(R.string.profile_unlimited to state.unlimited, R.string.profile_absolute to state.absolute).forEach { (label, checked) ->
+                                    Row(Modifier.toggleable(checked, enabled = !state.saving, role = Role.Checkbox) { value ->
+                                        focus.clearFocus()
+                                        if (label == R.string.profile_unlimited) model.unlimited(value) else model.absolute(value)
+                                    }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Icon(painterResource(UiR.drawable.ic_check), null, Modifier.size(20.dp)
+                                            .background(if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                                            .padding(3.dp), tint = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(label))
+                                    }
                                 }
                             }
                             val beltRank = state.belt.toBeltRank()
                             val beltName = beltRank?.let { beltLabel(it) }
                             TextButton({ focus.clearFocus(); picking = true },
-                                Modifier.fillMaxWidth().semantics { if (beltName != null) stateDescription = beltName }) {
+                                Modifier.fillMaxWidth().semantics { if (beltName != null) stateDescription = beltName }, enabled = !state.saving) {
                                 Text(stringResource(R.string.profile_competition_belt), Modifier.weight(1f))
                                 // 고른 띠는 휠과 같은 그림으로, 고르기 전에는 글자로 둔다. 꺾쇠는 휠이 열린다는 표시(iOS).
                                 if (beltRank != null) PickerBeltIcon(beltRank, true)
@@ -232,7 +272,7 @@ fun CompetitionInfoScreen(
                 }
             }
             }
-            state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            state.error?.takeUnless { it == R.string.profile_save_error }?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (done) {
                 // 한 부문만 나간 대부분은 '완료'로 닫으므로 부문 추가는 옅은 색 면의 보조 버튼으로 둔다(iOS).
                 Button(model::anotherDivision, Modifier.fillMaxWidth().heightIn(min = 51.dp),
@@ -248,6 +288,7 @@ fun CompetitionInfoScreen(
             // 벨트 휠이 열리면 같은 자리에 '확인'이 뜬다. 뒤의 '완료'가 흐림 너머로 파랗게 번져 보이지 않게 숨긴다(iOS).
             Column(Modifier.alpha(if (picking) 0f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 ProfileSubmit(stringResource(when {
+                    division && state.saving -> R.string.record_saving
                     division && keyboard -> R.string.profile_confirm
                     division || done -> R.string.record_done
                     else -> R.string.profile_next
@@ -258,9 +299,7 @@ fun CompetitionInfoScreen(
             }
             Spacer(Modifier.height(if (keyboard) 4.dp else 24.dp))
         }
-        if (state.saving) Surface(Modifier.fillMaxSize().clickable(indication = null,
-            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {},
-            color = Color.White.copy(alpha = .5f)) { Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+
     }
     if (picking) Dialog({ picking = false }, properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         var draft by rememberSaveable { mutableStateOf(state.belt ?: "WHITE") }
@@ -274,15 +313,14 @@ fun CompetitionInfoScreen(
         ProfilePane(Modifier.fillMaxSize().background(ColorSemantic.Surface.SurfaceContainer.copy(alpha = plate)).safeDrawingPadding()) {
         Column(Modifier.align(Alignment.Center).widthIn(max = 600.dp).fillMaxSize().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+            Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center) {
                 Text(stringResource(R.string.profile_competition_belt), style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(24.dp))
-                VerticalWheelPicker(belts, belts.indexOf(draft), { _, belt -> draft = belt }, itemWidth = 200.dp,
+                VerticalWheelPicker(belts, belts.indexOf(draft), { _, belt -> draft = belt }, itemHeight = 56.dp, visibleCount = 5, expandDragArea = true, itemWidth = 200.dp,
                     rowContent = { value ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             value.toBeltRank()?.let { PickerBeltIcon(it, value == draft) }
-                            Text(labels[belts.indexOf(value)])
+                            Text(labels[belts.indexOf(value)], fontSize = if (value == draft) 24.sp else 20.sp)
                         }
                     })
             }

@@ -1,10 +1,13 @@
 package kr.bjj_oss.ui.components.picker
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +54,7 @@ fun <T> VerticalWheelPicker(
     textSize: TextUnit = 20.sp,
     enableHaptics: Boolean = true,
     itemText: (T) -> String = { it.toString() },
+    expandDragArea: Boolean = false,
     rowContent: (@Composable (T) -> Unit)? = null,
 ) {
     require(items.isNotEmpty()) { "items must not be empty" }
@@ -65,7 +69,6 @@ fun <T> VerticalWheelPicker(
 
     // 뷰포트 높이와 상/하 패딩(가운데 1칸을 위해)
     val viewportHeight = itemHeight * visibleCount
-    val verticalPadding = itemHeight * (visibleCount / 2)
 
     // 현재 뷰포트 중앙에 가장 가까운 실제 아이템 인덱스 계산
     val centeredIndex by remember {
@@ -97,63 +100,60 @@ fun <T> VerticalWheelPicker(
             }
     }
 
+    // 바깥 여백에서 시작한 드래그도 목록과 같은 상태·스냅 동작을 사용한다.
+    // 목록 안에서 시작한 제스처는 LazyColumn이 처리하므로 항목 탭과 기존 휠의 동작도 유지된다.
     Box(
-        modifier = modifier
-            .width(itemWidth)
-            .height(viewportHeight),
+        modifier = if (expandDragArea) modifier.fillMaxSize()
+            .scrollable(state, Orientation.Vertical, reverseDirection = true, flingBehavior = fling)
+        else modifier,
         contentAlignment = Alignment.Center
     ) {
+        BoxWithConstraints(Modifier.width(itemWidth).height(viewportHeight), contentAlignment = Alignment.Center) {
+            val verticalPadding = ((maxHeight - itemHeight) / 2).coerceAtLeast(0.dp)
+            // 가운데 선택 가이드(필요 시 색/선으로 변경)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .height(itemHeight)
+                    .background(color = CoolGray50, shape = RoundedCornerShape(10.dp))
+            )
 
-        // 가운데 선택 가이드(필요 시 색/선으로 변경)
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .height(itemHeight)
-                .background(color = CoolGray50, shape = RoundedCornerShape(10.dp))
-        )
+            LazyColumn(
+                state = state,
+                flingBehavior = fling,
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(vertical = verticalPadding)
+            ) {
+                itemsIndexed(items) { index, item ->
+                    val dist = abs(index - centeredIndex)
+                    val isCenter = dist == 0
+                    val scale = if (isCenter) 1f else 0.86f
+                    val alpha = if (isCenter) 1f else 0.45f
 
-        LazyColumn(
-            state = state,
-            flingBehavior = fling,
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(vertical = verticalPadding)
-        ) {
-            itemsIndexed(items) { index, item ->
-                val dist = abs(index - centeredIndex)
-                val isCenter = dist == 0
-                val scale = if (isCenter) 1f else 0.86f
-                val alpha = if (isCenter) 1f else 0.45f
-
-                Box(
-                    modifier = Modifier
-                        .width(itemWidth)
-                        .height(itemHeight)
-                        .clickable { scope.launch { state.animateScrollToItem(index) } },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (rowContent != null) Box(Modifier.alpha(alpha)) { rowContent(item) } else Text(
-                        text = itemText(item),
-                        fontSize = textSize,
-                        fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Medium,
+                    Box(
                         modifier = Modifier
-                            .alpha(alpha)
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                    )
+                            .width(itemWidth)
+                            .height(itemHeight)
+                            .clickable { scope.launch { state.animateScrollToItem(index) } },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (rowContent != null) Box(Modifier.alpha(alpha)) { rowContent(item) } else Text(
+                            text = itemText(item),
+                            fontSize = textSize,
+                            fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Medium,
+                            modifier = Modifier
+                                .alpha(alpha)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                        )
+                    }
                 }
             }
         }
-
-        // 위/아래 페이드
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(Color.Transparent)
-        )
     }
 }
 

@@ -305,4 +305,7 @@
     <string name="profile_style_save_failed">저장하지 못했어요. 다시 시도해 주세요</string>
     <string name="profile_style_top_info">이미 끝났어. 넌 내 아래 있고, 난 네 위에 있어. 여기서 버티는 건 용기가 아닌 그냥 시간 낭비일 뿐.</string>
     <string name="profile_style_takedown_info">서 있을 수 있을 때 실컷 즐겨 둬. 네 발이 바닥에서 떨어지는 순간, 다음에 닿는 건 네 등이니까.</string>
+    <string name="record_weight_hint">00</string>
+    <string name="record_weight_off">–</string>
+    <string name="record_saving">저장 중…</string>
 </resources>

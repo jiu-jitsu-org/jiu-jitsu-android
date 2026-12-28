@@ -27,6 +27,7 @@ data class CompetitionEditorState(
     val competitionId: Int? = null, val fixedGroup: Boolean = false, val editing: Boolean = false,
     val profileBelt: String? = null, val originalTitle: String = "",
     val savedDivision: Boolean = false, val celebrate: Boolean = false,
+    val loading: Boolean = false,
     val saving: Boolean = false, val error: Int? = null,
     val suggestions: List<CompetitionSuggestion> = emptyList(), val searchFailed: Boolean = false,
     val completedEntries: List<CompetitionInfo> = emptyList(),
@@ -60,14 +61,14 @@ class ModifyCompetitionViewModel @Inject constructor(
         originalIndex = index
         // 앱 실행 후 MY를 열기 전에 대회 상세에서 진입하면 캐시가 비어 있을 수 있다. 이때는 프로필을 조회해 기본값을 채운다.
         val profile = repository.communityProfile.value ?: run {
-            mutableState.update { it.copy(saving = true) }
+            mutableState.update { it.copy(loading = true) }
             when (val result = repository.getCommunityProfile()) {
                 is AppResult.Success -> result.data
                 is AppResult.Failure -> {
                     // 수정은 선택한 기록(index), 부문 추가는 대회 묶음(key)이 필요하다. 조회 실패 시에는 대상이 남아 있는지 알 수 없다.
                     // initialized를 설정하기 전에 반환해야 같은 화면에서 초기화를 다시 시도할 수 있다.
                     if (index >= 0 || key != null) {
-                        mutableState.update { it.copy(saving = false, error = R.string.profile_load_error) }
+                        mutableState.update { it.copy(loading = false, error = R.string.profile_load_error) }
                         return
                     }
                     // 새 기록은 프로필 조회가 실패해도 띠·체급 기본값을 비워 두고 입력을 시작한다.
@@ -227,7 +228,7 @@ class ModifyCompetitionViewModel @Inject constructor(
         // 붙여넣은 '76kg' 등도 버리지 않고 숫자만 남겨 받는다(iOS).
         val sanitized = sanitizeWeightInput(value)
         if (sanitized == state.value.weight) return
-        touched += "weight"; update { it.copy(weight = sanitized, error = null) }
+        touched += "weight"; update { it.copy(weight = sanitized) }
     }
 
     fun unlimited(value: Boolean) {
@@ -249,7 +250,7 @@ class ModifyCompetitionViewModel @Inject constructor(
     }
 
     fun back(onClose: () -> Unit) {
-        if (state.value.saving) return
+        if (state.value.loading || state.value.saving) return
         when (state.value.step) {
             CompetitionStep.COMPLETE -> onClose()
             CompetitionStep.RESULT -> if (state.value.savedDivision) update {
@@ -262,7 +263,7 @@ class ModifyCompetitionViewModel @Inject constructor(
     }
 
     fun next() {
-        if (state.value.saving) return
+        if (state.value.loading || state.value.saving) return
         when (state.value.step) {
             CompetitionStep.RESULT -> update { it.copy(step = if (it.fixedGroup) CompetitionStep.DIVISION else CompetitionStep.NAME) }
             CompetitionStep.NAME -> if (state.value.name.trim()
@@ -273,6 +274,10 @@ class ModifyCompetitionViewModel @Inject constructor(
             CompetitionStep.DIVISION -> save(false)
             CompetitionStep.COMPLETE -> Unit
         }
+    }
+
+    fun saveErrorShown() {
+        mutableState.update { if (it.error == R.string.profile_save_error) it.copy(error = null) else it }
     }
 
     fun save(skip: Boolean) {

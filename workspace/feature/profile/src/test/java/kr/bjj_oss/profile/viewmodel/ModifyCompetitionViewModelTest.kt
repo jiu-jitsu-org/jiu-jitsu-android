@@ -83,6 +83,8 @@ class ModifyCompetitionViewModelTest {
         model.next()
         advanceUntilIdle()
         assertEquals(kr.bjj_oss.profile.R.string.profile_save_error, model.state.value.error)
+        model.saveErrorShown()
+        assertNull(model.state.value.error)
         assertEquals(CompetitionStep.DIVISION, model.state.value.step)
         assertEquals("76", model.state.value.weight)
         repository.communityProfile.value = CommunityProfileInfo()

@@ -74,3 +74,7 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 - [Belt Crowd Android 구현](workstreams/belt-crowd.md)
 
 인증 실패 안내는 `AppError.authFailureNotice()`에서 고른다. 서버 원문은 U0004·U0005에서만 표시한다.
+
+## 대회 기록 입력
+
+VerticalWheelPicker의 expandDragArea를 켜면 호출자가 제공한 영역 전체에서 같은 목록을 끌 수 있다. 가운데 선택 가이드와 보이는 칸은 itemWidth와 visibleCount로 정한다.

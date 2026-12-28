@@ -131,3 +131,7 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 - [MY profile](product/my-profile.md)
 - [MY 프로필 최애 기술 카드 · Android 작업 준비](workstreams/MyProfileStyle.md)
 - [최애 스타일 설정 화면 Android 이식 준비](workstreams/MyStyleSetting.md)
+
+## 대회 기록 입력
+
+대회 기록 입력에서 대회명 추천만 스크롤한다. 체급 옵션을 켜면 숫자를 보관하고 칸에는 대시를 표시한다. 저장 중에는 입력과 재제출을 막으며, 저장 실패 토스트를 표시한 뒤 같은 단계에서 재시도할 수 있다. 삭제된 기록 안내는 폼에 남는다.
