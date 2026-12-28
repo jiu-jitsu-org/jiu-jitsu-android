@@ -135,15 +135,13 @@ class ModifyMyStyleViewModel @Inject constructor(
                     favoriteSubmission = before.selected.toSubmission(),
                 )
             }
-            val previous = currentSelection(before.page)
             when (val result = repository.modifyCommunityProfile(update)) {
                 is AppResult.Failure -> {
                     analytics.recordErrorShown(result.error)
                     mutableState.update { it.copy(saving = false, error = true) }
                 }
                 is AppResult.Success -> {
-                    // 첫 설정(단계마다 하나씩)은 add, 바꾼 것은 edit(iOS register · edit).
-                    analytics.recordProfileEdit(MyStyleSection.of(before.page), if (previous == null) "add" else "edit")
+                    analytics.recordProfileEdit(MyStyleSection.of(before.page), if (all) "add" else "edit")
                     advance(before.page)
                 }
             }

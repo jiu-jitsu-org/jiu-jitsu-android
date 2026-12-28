@@ -18,6 +18,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModifyMyStyleViewModelTest {
+    private val analytics = RecordingStyleAnalytics()
     private val dispatcher = StandardTestDispatcher()
     @Before fun setUp() { Dispatchers.setMain(dispatcher) }
     @After fun tearDown() { Dispatchers.resetMain() }
@@ -41,6 +42,28 @@ class ModifyMyStyleViewModelTest {
 
         assertEquals(listOf(EditorResult(R.string.profile_position_saved)), results)
         assertEquals(1, repository.saves)
+    }
+
+    @Test fun firstSaveFromEmptyCardRecordsEdit() = runTest(dispatcher) {
+        val (model, _) = start(StyleRepository(CommunityProfileInfo()), "position")
+        model.select("TOP")
+        model.completeSelection()
+        advanceUntilIdle()
+
+        assertEquals(listOf("edit"), analytics.profileEditActions)
+    }
+
+    @Test fun resavingPreviousRegistrationStepRecordsAdd() = runTest(dispatcher) {
+        val (model, _) = start(StyleRepository(CommunityProfileInfo()), "all")
+        model.select("TOP")
+        model.completeSelection()
+        advanceUntilIdle()
+        model.back { fail("Expected to return to the position step") }
+        model.select("GUARD")
+        model.completeSelection()
+        advanceUntilIdle()
+
+        assertEquals(listOf("add", "add"), analytics.profileEditActions)
     }
 
     @Test fun registeringNothingClosesWithoutToast() = runTest(dispatcher) {
@@ -78,7 +101,7 @@ class ModifyMyStyleViewModelTest {
     }
 
     private fun TestScope.start(repository: StyleRepository, type: String): Pair<ModifyMyStyleViewModel, List<EditorResult>> {
-        val model = ModifyMyStyleViewModel(repository, SavedStateHandle(), NoAnalytics())
+        val model = ModifyMyStyleViewModel(repository, SavedStateHandle(), analytics)
         val results = mutableListOf<EditorResult>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.events.collect { results += it } }
         model.initialize(type)
@@ -112,7 +135,7 @@ private class StyleRepository(profile: CommunityProfileInfo) : CommunityReposito
     override fun clearCachedProfile() = Unit
 }
 
-private class NoAnalytics : AnalyticsRepository {
+private class RecordingStyleAnalytics : AnalyticsRepository {
     override val enabled = MutableStateFlow(true)
     override fun setAccount(analyticsId: String?, accountType: String?, method: String?) = Unit
     override fun setUserProperty(name: String, value: String?) = Unit
@@ -120,5 +143,8 @@ private class NoAnalytics : AnalyticsRepository {
     override fun resetAccountData() = Unit
     override fun setEnabled(value: Boolean) = Unit
     override fun recordWeb(name: String, strings: Map<String, String>, integers: Map<String, Long>) = Unit
-    override fun record(name: String, parameters: Map<String, String>, surface: String) = Unit
+    val profileEditActions = mutableListOf<String>()
+    override fun record(name: String, parameters: Map<String, String>, surface: String) {
+        if (name == "profile_edit") profileEditActions += parameters.getValue("action")
+    }
 }

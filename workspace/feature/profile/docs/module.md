@@ -106,6 +106,8 @@ again. Use focused compilation, unit tests, and non-screenshot interaction check
 
 ## 분석 기준
 
+- 최애 포지션·기술·서브미션 저장 성공 시 `profile_edit.action`은 진입 경로로 정한다. [내 스타일 등록하기]에서는 이전 단계로 돌아가 다시 저장해도 `add`, MY 개별 카드에서는 첫 저장도 `edit`이다.
+
 - 마이 스타일 단계 ↔ section은 [`MyStyleSection`](../src/main/java/kr/bjj_oss/profile/model/MyStyleSection.kt) 한 곳에서 정한다(편집 화면 · ViewModel). 앱의 화면 기록은 화면이 첫 프레임부터 알리는 `onSectionChanged` 값만 쓴다.
 - `PublicProfileDestination.from`은 `profile_view`의 from 사전 값이다. 프로필을 연 화면에서 앱이 정해 넘긴다.
 - 승급 축하(`BeltPromotion`)는 `:core:model` `BeltChange` 기준을 쓴다(분석 `belt_update`와 같음).
