@@ -78,7 +78,12 @@ fun PublicProfileScreen(
                         DropdownMenuItem(text = { Text(stringResource(R.string.public_profile_report)) },
                             onClick = { menu = false; report = true })
                         author.isBlocked?.let { blocked ->
-                            DropdownMenuItem(text = { Text(stringResource(if (blocked) R.string.public_profile_unblock else R.string.public_profile_block)) },
+                            DropdownMenuItem(text = {
+                                Text(
+                                    stringResource(if (blocked) R.string.public_profile_unblock else R.string.public_profile_block),
+                                    color = if (blocked) LocalContentColor.current else MaterialTheme.colorScheme.error,
+                                )
+                            },
                                 onClick = { menu = false; if (blocked) model.setBlocked(false) else confirmBlock = true })
                         }
                     }

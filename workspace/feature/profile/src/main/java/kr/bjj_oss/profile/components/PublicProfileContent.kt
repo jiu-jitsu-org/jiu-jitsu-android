@@ -17,12 +17,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kr.bjj_oss.model.*
 import kr.bjj_oss.profile.R
 import kr.bjj_oss.profile.model.competitionGroups
+import kr.bjj_oss.ui.theme.ColorComponents
+import kr.bjj_oss.ui.theme.CoolGray50
 import kr.bjj_oss.ui.theme.White
 import kr.bjj_oss.ui.theme.CoolGray900
 
@@ -64,12 +67,20 @@ internal fun PublicProfileContent(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (profile.isOwner) Image(painterResource(R.drawable.profile_icon_badge_check_light),
                         stringResource(R.string.profile_verification_approved), Modifier.size(24.dp))
-                    Text(profile.nickname, color = foreground, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        profile.nickname, color = foreground, style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                profile.academyName?.takeIf { it.isNotEmpty() }?.let { Text(it, color = foreground) }
+                profile.academyName?.takeIf { it.isNotEmpty() }?.let { academyName ->
+                    Text(
+                        academyName, color = foreground.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         Box(Modifier.fillMaxWidth().drawBehind {
@@ -78,8 +89,15 @@ internal fun PublicProfileContent(
             Surface(modifier = Modifier.widthIn(max = 680.dp).padding(horizontal = 20.dp), shape = RoundedCornerShape(18.dp), tonalElevation = 2.dp) {
                 if (belt != null) FilledBeltRow(belt, profile.beltStripe, false, null)
                 else Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.size(40.dp).background(Color.LightGray, RoundedCornerShape(10.dp)))
-                    Text(stringResource(R.string.public_profile_no_belt), Modifier.padding(start = 12.dp))
+                    Spacer(Modifier.size(40.dp).background(CoolGray50, RoundedCornerShape(10.dp)))
+                    Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            stringResource(R.string.profile_belt_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ColorComponents.BeltCard.Filled.LabelText,
+                        )
+                        Text(stringResource(R.string.public_profile_no_belt), style = MaterialTheme.typography.titleSmall)
+                    }
                 }
             }
         }
@@ -98,7 +116,7 @@ private fun PublicCompetitions(profile: CommunityProfileInfo) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.heightIn(min = 32.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.profile_competitions), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.profile_competitions), style = MaterialTheme.typography.titleSmall)
             MedalCounts(profile.medalCount)
         }
         val groups = remember(profile) { profile.competitions.orEmpty().competitionGroups() }

@@ -436,7 +436,7 @@ private fun CompetitionSection(
         Text(
             stringResource(R.string.profile_competitions),
             Modifier.padding(end = 8.dp),
-            style = MaterialTheme.typography.titleLarge
+            style = MaterialTheme.typography.titleSmall
         )
         MedalCounts(state.community?.medalCount ?: MedalCount())
         }
