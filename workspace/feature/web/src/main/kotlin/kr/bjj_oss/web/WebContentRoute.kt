@@ -9,7 +9,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.drawWithContent
@@ -409,7 +413,11 @@ fun WebContentRoute(
             .padding(containerPadding)
             .consumeWindowInsets(if (postPage != null) containerPadding else padding)
             .imePadding()) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().clipToBounds()) {
+                val front = host.entries.lastOrNull()
+                val moving by remember(front) {
+                    derivedStateOf { front != null && (front.closing || front.slide.value > 0f) }
+                }
                 host.entries.forEachIndexed { index, entry ->
                     key(entry.page.document.id) {
                         // 상세 사진은 웹 안의 fixed 오버레이다. viewport를 위아래로 자르면
@@ -426,14 +434,26 @@ fun WebContentRoute(
                         }
                         val visible =
                             active && index == host.entries.lastIndex && !host.loginVisible
-                        // 모든 entry를 composition에 유지해야 AndroidView가 재생성되지 않는다.
-                        // 부모는 그리기/접근성에서 제외하고 실제 WebView는 GONE/onPause 처리한다.
-                        // 루트의 헤더 공간은 entry에 귀속시켜 자식 진입 시 제거하지 않는다.
-                        // 표시 상태가 바뀌어도 modifier 노드를 추가/제거하지 않는다.
-                        // WebPageView의 composition도 고정해 부모/비활성 탭의 런타임을 보존한다.
+                        val closing = entry.closing
+                        LaunchedEffect(entry, closing, active) {
+                            val target = if (closing) 1f else 0f
+                            if (entry.slide.value != target) {
+                                if (active) entry.slide.animateTo(target, tween(280))
+                                else entry.slide.snapTo(target)
+                            }
+                            if (closing) host.finishClose(entry)
+                        }
+                        // 바로 아래 한 장만 함께 그린다. WebPageView에도 drawn을 전달해야
+                        // 부모의 실제 Android View가 GONE이 되지 않아 기존 DOM과 스크롤이 보인다.
+                        val drawn = visible || (active && !host.loginVisible && moving &&
+                            index == host.entries.lastIndex - 1)
                         val visibilityModifier = Modifier
-                            .graphicsLayer { alpha = if (visible) 1f else 0f }
-                            .semantics { if (!visible) hideFromAccessibility() }
+                            .graphicsLayer {
+                                alpha = if (drawn) 1f else 0f
+                                translationX = entry.slide.value * size.width
+                            }
+                            .background(MaterialTheme.colorScheme.surface)
+                            .semantics { if (!visible || moving) hideFromAccessibility() }
                         var headerHeight by remember { mutableIntStateOf(0) }
                         val glass = entry.page.topGlass
                         LaunchedEffect(glass, headerHeight) { entry.page.setHeaderObscured(if (glass) headerHeight else 0) }
@@ -470,8 +490,8 @@ fun WebContentRoute(
                                 .fillMaxSize()
                                 .padding(top = with(density) { if (isPost) 0.dp else if (fullHeightRoot && index > 0) topInset else (if (glass) 0 else headerHeight).toDp() })) {
                                 RefreshableWebPage(
-                                    page = entry.page, visible = visible, enabled = pullToRefreshEnabled,
-                                    inputAllowed = !imeVisible && !host.preparing && host.surface == null &&
+                                    page = entry.page, visible = drawn, enabled = pullToRefreshEnabled,
+                                    inputAllowed = visible && !moving && !imeVisible && !host.preparing && host.surface == null &&
                                         host.fileRequest == null && !entry.page.backGuard && !entry.page.sheetOpen,
                                     detail = index > 0 || (!useCommunityRoot && !competitionRoot),
                                     competition = index == 0 && competitionRoot,
@@ -508,6 +528,10 @@ fun WebContentRoute(
                         }
                     }
                 }
+                // 이동 중 드러난 목록이나 퇴장 중인 상세가 새 터치 스트림을 받지 않게 한다.
+                if (moving) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+                })
                 if (host.preparing) WebLoading()
                 if (host.preparationFailed) WebFailure(
                     failureMessage(host.preparationFailure),

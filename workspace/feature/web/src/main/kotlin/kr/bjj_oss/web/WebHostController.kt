@@ -40,7 +40,11 @@ internal val LOGIN_REASONS = setOf(
     "info_report", "record", "report", "block", "my_tab", "profile", "session_expired",
 )
 internal class FileRequest(val target: ReplyTarget, val callback: ValueCallback<Array<Uri>>, val multiple: Boolean, val limit: Int = if (multiple) 3 else 1)
-internal class WebEntry(val page: WebViewPage, val presentation: String) {
+internal class WebEntry(val page: WebViewPage, val presentation: String, startOffscreen: Boolean) {
+    // 0은 제자리, 1은 오른쪽 한 화면 밖이다. 같은 entry에서 방향만 바꿔
+    // 진입 도중 Back을 눌러도 현재 위치에서 자연스럽게 돌아간다.
+    val slide = androidx.compose.animation.core.Animatable(if (startOffscreen) 1f else 0f)
+    var closing by mutableStateOf(false)
     var autoRetried = false
     var recoveringRenderer = false
 }
@@ -150,6 +154,7 @@ internal class WebHostController(
     fun retry(page: WebViewPage, automatic: Boolean = false, url: String = page.currentUrl, recoveringRenderer: Boolean = false) {
         val index = entries.indexOfFirst { it.page == page }
         if (index < 0) return
+        if (entries[index].closing) return
         val style = entries[index].presentation
         // 다시 시도로 교체된 자식도 최초 OPEN_SUBVIEW의 보조 초기화 정책을 유지한다.
         val initializeOnFinished = page.initializeBridgeOnPageFinished
@@ -161,9 +166,9 @@ internal class WebHostController(
         })
     }
 
-    private fun createEntry(url: String, style: String, initializeOnFinished: Boolean = false, detail: Boolean = entries.isNotEmpty()): WebEntry = WebEntry(
+    private fun createEntry(url: String, style: String, initializeOnFinished: Boolean = false, detail: Boolean = entries.isNotEmpty(), startOffscreen: Boolean = false): WebEntry = WebEntry(
         WebViewPage(context, policy, url, model.debuggingEnabled, ::message, ::documentEnded, external, ::file,
-            initializeBridgeOnPageFinished = initializeOnFinished, detail = detail, onLoadResult = ::loadResult, home = !detail && rootUrl == policy.origin + "/"), style,
+            initializeBridgeOnPageFinished = initializeOnFinished, detail = detail, onLoadResult = ::loadResult, home = !detail && rootUrl == policy.origin + "/"), style, startOffscreen,
     )
 
     private fun open(url: String, style: String = "push", initializeOnFinished: Boolean = false) {
@@ -171,7 +176,9 @@ internal class WebHostController(
         // 부모 page에는 loadUrl/reload를 호출하지 않는다. 새 entry가 자신만의 WebView,
         // 문서 ID, READY 상태와 응답 큐를 가지며 기존 부모는 entries 안에 그대로 남는다.
         // 실제 최초 로드는 WebPageView의 LaunchedEffect(page)가 한 번 수행한다.
-        entries.add(createEntry(url, style, initializeOnFinished))
+        if (entries.lastOrNull()?.closing == true) return
+        val slideIn = active && entries.isNotEmpty() && android.animation.ValueAnimator.areAnimatorsEnabled()
+        entries.add(createEntry(url, style, initializeOnFinished, startOffscreen = slideIn))
     }
 
     /** 네이티브 루트 액션도 기존 OPEN_SUBVIEW 생성/브리지 초기화 경로를 사용한다. */
@@ -193,6 +200,7 @@ internal class WebHostController(
      */
     fun openPushDetail(path: String, imeVisible: Boolean): Boolean {
         if (disposed || preparing || preparationFailed || loginVisible || surface != null || fileRequest != null) return false
+        if (entries.lastOrNull()?.closing == true) return false
         val page = top ?: return false
         val url = policy.resolveScreenPath(path) ?: return false
         val contentPath = Uri.parse(url).encodedPath
@@ -246,6 +254,7 @@ internal class WebHostController(
      * 실패/renderer 종료 문서는 WebView 메서드 호출 대신 닫아 부모로 복귀할 수 있게 한다.
      */
     fun back() {
+        if (entries.lastOrNull()?.closing == true) return
         if (surface != null) { dismissSurface(); return }
         if (loginVisible) { completeLogin(false); return }
         val page = top ?: return
@@ -261,6 +270,17 @@ internal class WebHostController(
 
     private fun close(page: WebViewPage) {
         if (page != top || entries.size <= 1) return
+        val entry = entries.last()
+        if (entry.closing) return
+        entry.closing = true
+        if (!active || !android.animation.ValueAnimator.areAnimatorsEnabled()) finishClose(entry)
+    }
+
+    // 전환 완료 전에 세션 초기화나 홈 이동이 스택을 교체할 수 있다.
+    // 닫기를 요청한 바로 그 entry가 여전히 맨 위일 때만 제거한다.
+    fun finishClose(entry: WebEntry) {
+        if (entries.lastOrNull() !== entry || !entry.closing) return
+        val page = entry.page
         if (entries.size == 2 && closeInitialSubview != null) {
             if (!initialSubviewClosed) { initialSubviewClosed = true; closeInitialSubview.invoke() }
             return
@@ -277,7 +297,7 @@ internal class WebHostController(
     private fun message(page: WebViewPage, generation: Long, message: WebMessage) {
         if (disposed) return
         val target = ReplyTarget(page, generation)
-        if (!active) {
+        if (!active || entries.lastOrNull()?.closing == true) {
             when (message) {
                 is WebMessage.Login -> { target.send(NativeMessage.cancelled); return }
                 is WebMessage.Confirm -> { target.send(NativeMessage.confirm(message.request.requestId, ConfirmResult.DISMISS)); return }
