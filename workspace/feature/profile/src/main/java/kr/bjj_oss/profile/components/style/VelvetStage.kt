@@ -6,6 +6,10 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -24,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kr.bjj_oss.profile.R
+import kr.bjj_oss.profile.components.CameraDistanceUnitPx
 import kr.bjj_oss.profile.components.styleLabelRes
 import kotlin.math.*
 
@@ -95,8 +100,9 @@ internal fun VelvetStage(options: List<VelvetStyle>, selected: VelvetStyle?, cat
             glow.animateTo(.45f, tween(600))
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // 벨트 광원 자체의 불투명도(40%)에 선택 전환 애니메이션을 곱한다.
             Canvas(Modifier.size(width * 1.6f, height * 1.1f)) {
-                drawOval(Brush.radialGradient(listOf(belt.glow.copy(alpha = glow.value), Color.Transparent), radius = size.minDimension * .55f))
+                drawOval(Brush.radialGradient(listOf(belt.glow.copy(alpha = .4f * glow.value), Color.Transparent), radius = size.minDimension * .55f))
             }
             val indices = if (populated) options.indices else -1..-1
             for (index in indices) {
@@ -184,17 +190,27 @@ private fun RotatingSlot(item: VelvetStyle?, belt: VelvetBelt, category: String,
                 if (abs(speed) > 60) direction = sign(speed)
                 paused = false
             } else if (abs(travel) > 30) onSwipe(if (travel < 0) 1 else -1)
-        }).clickable(enabled = enabled) {
+        }).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled) {
             if (!active || item == null) onTap() else if (!cruising) flip() else paused = !paused
         }.semantics {
             if (active && item != null && enabled) customActions = listOf(CustomAccessibilityAction(flipLabel) { flip(); true })
         }) {
-            // 얇은 측면은 정면이 사라지는 90도에서도 남고, 뒷면의 글자는 반전시키지 않는다.
-            Box(Modifier.align(Alignment.Center).width(width * (abs(sin(rotation * PI / 180)).toFloat() * .0184f))
-                .fillMaxHeight().background(belt.edge, shape))
+            // 깊이 방향 간격은 회전하면 화면에서 sin(각도)에 비례한 가로 간격이 된다.
+            // 같은 둥근 윤곽을 앞뒤로 벌리고, 정확히 90도에서 면적이 0이 되는 틈은 중앙 띠로 채운다.
+            val projectedDepth = width * .0184f * sin(rotation * PI / 180).toFloat()
+            for (layer in -1..1) {
+                Spacer(Modifier.matchParentSize().graphicsLayer {
+                    rotationY = rotation
+                    cameraDistance = 1100.dp.toPx() / CameraDistanceUnitPx
+                    translationX = projectedDepth.toPx() * layer / 2
+                }.background(belt.edge, shape))
+            }
+            Spacer(Modifier.align(Alignment.Center).width(abs(projectedDepth.value).dp)
+                .fillMaxHeight().background(belt.edge))
             Box(Modifier.fillMaxSize().graphicsLayer {
                 rotationY = rotation
-                cameraDistance = 1100.dp.toPx()
+                cameraDistance = 1100.dp.toPx() / CameraDistanceUnitPx
+                translationX = projectedDepth.toPx() * (if (cosine < 0) -.5f else .5f)
                 this.shape = shape
                 clip = true
             }.graphicsLayer { rotationY = if (cosine < 0) 180f else 0f }) {
@@ -202,7 +218,7 @@ private fun RotatingSlot(item: VelvetStyle?, belt: VelvetBelt, category: String,
                 Canvas(Modifier.fillMaxSize()) {
                     val shine = (1 - abs(cosine)) * .23f
                     drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = shine), Color.Transparent)))
-                    drawRect(Color.Black.copy(alpha = min(1f, abs(distance)) * .38f))
+                    drawRect(Color(0xFFE9E4F5).copy(alpha = min(1f, abs(distance)) * .38f))
                 }
             }
         }
@@ -224,11 +240,11 @@ private fun VelvetFace(item: VelvetStyle?, belt: VelvetBelt, category: String, w
                 .size(240.dp * scale).clip(RoundedCornerShape(33.dp * scale)), contentScale = ContentScale.Crop)
             Column(Modifier.fillMaxSize().padding(top = height * .544f).padding(horizontal = width * .072f),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(title, color = Color(0xFF111111), fontSize = (29 * scale).sp, lineHeight = (32 * scale).sp,
-                    fontFamily = font, textAlign = TextAlign.Center)
+                // 제목이 두 줄이어도 설명의 공간을 확보한다. 실제 그려질 폭·높이에서만 축소한다.
+                CardText(title, (29 * scale).sp, 1.12f, Color(0xFF111111),
+                    Modifier.heightIn(max = height * .16f), font, 2)
                 Spacer(Modifier.height(12.dp * scale))
-                Text(stringResource(item.description), color = Color.DarkGray, fontSize = (12.5f * scale).sp,
-                    lineHeight = (18 * scale).sp, textAlign = TextAlign.Center)
+                CardText(stringResource(item.description), (12.5f * scale).sp, 1.44f, Color.DarkGray)
             }
         } else {
             if (item != null) {
@@ -242,11 +258,23 @@ private fun VelvetFace(item: VelvetStyle?, belt: VelvetBelt, category: String, w
                     }, colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }))
             } else Text("+", Modifier.align(Alignment.Center), color = Color.White.copy(alpha = .14f), fontSize = (96 * scale).sp)
             Box(Modifier.fillMaxSize().padding(12.dp * scale).border(1.5.dp * scale, Color.White.copy(alpha = .17f), RoundedCornerShape(28.dp * scale)))
-            Text(category, Modifier.padding(top = height * .098f), color = Color.Gray, fontSize = (16 * scale).sp)
-            Text(title, Modifier.padding(top = height * .16f), color = Color.White, fontSize = (30 * scale).sp,
-                fontFamily = font, textAlign = TextAlign.Center)
+            CardText(category, (16 * scale).sp, 1.15f, Color.Gray,
+                Modifier.padding(top = height * .098f).heightIn(max = height * .062f), maxLines = 1)
+            CardText(title, (30 * scale).sp, 1.2f, Color.White,
+                Modifier.padding(top = height * .16f).padding(horizontal = width * .064f)
+                    .heightIn(max = height * .22f), font, 2)
             Image(painterResource(R.drawable.my_style_logo), null, Modifier.align(Alignment.BottomCenter)
                 .padding(bottom = 34.dp * scale).size(56.dp * scale, 20.dp * scale), colorFilter = ColorFilter.tint(Color.LightGray))
         }
     }
+}
+
+// em 줄 높이는 자동 축소된 글자 크기를 따라간다. 고정 sp 줄 높이를 쓰면 큰 글자 설정에서
+// 글리프만 작아지고 줄 사이 공간은 그대로 남아 여러 줄 설명이 카드 아래로 밀릴 수 있다.
+@Composable
+private fun CardText(text: String, size: TextUnit, leading: Float, color: Color,
+    modifier: Modifier = Modifier, font: FontFamily? = null, maxLines: Int = Int.MAX_VALUE) {
+    BasicText(text, modifier, style = TextStyle(color = color, fontFamily = font, fontSize = size,
+        lineHeight = leading.em, textAlign = TextAlign.Center), maxLines = maxLines,
+        autoSize = TextAutoSize.StepBased(size * .35f, size, .25.sp))
 }

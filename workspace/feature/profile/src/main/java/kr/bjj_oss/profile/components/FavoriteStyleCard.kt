@@ -86,6 +86,10 @@ internal fun favoriteFace(
     }
 }
 
+// Android 그래픽 레이어의 원근 카메라는 거리 한 단위를 72px로 투영한다.
+// 큰 카드와 작은 카드 모두 설계상의 거리를 먼저 px로 구한 뒤 같은 단위로 변환한다.
+internal const val CameraDistanceUnitPx = 72f
+
 private val cardShape = RoundedCornerShape(18.dp)
 private val artShape = RoundedCornerShape(14.dp)
 
@@ -105,7 +109,7 @@ internal fun FavoriteStyleCard(
         for (depthFraction in listOf(-0.5f, 0f, 0.5f)) {
             Spacer(Modifier.matchParentSize().graphicsLayer {
                 rotationY = angle.value
-                cameraDistance = (4.4f * size.width).coerceAtLeast(1f)
+                cameraDistance = 4.4f * size.width / CameraDistanceUnitPx
                 val depth = maxOf(1.5.dp.toPx(), size.width * 4.6f / 250f)
                 translationX = sin(Math.toRadians(angle.value.toDouble())).toFloat() * depth * depthFraction
             }.clip(cardShape).drawBehind { drawRect(edgeColor(face.edge, angle.value)) })
@@ -117,7 +121,7 @@ internal fun FavoriteStyleCard(
         }
         Box(Modifier.fillMaxSize().graphicsLayer {
             rotationY = angle.value
-            cameraDistance = (4.4f * size.width).coerceAtLeast(1f)
+            cameraDistance = 4.4f * size.width / CameraDistanceUnitPx
             val depth = maxOf(1.5.dp.toPx(), size.width * 4.6f / 250f)
             translationX = sin(Math.toRadians(angle.value.toDouble())).toFloat() * depth *
                 (if (showBack) -0.5f else 0.5f)
