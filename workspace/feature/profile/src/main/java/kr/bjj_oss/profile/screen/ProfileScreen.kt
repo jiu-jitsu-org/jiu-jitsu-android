@@ -50,6 +50,7 @@ import kr.bjj_oss.profile.viewmodel.ProfileViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.io.File
+import kr.bjj_oss.ui.components.button.NeutralButton
 import kr.bjj_oss.ui.components.TabRootScroll
 
 @Serializable
@@ -297,7 +298,7 @@ fun ProfileScreen(
             onDismissRequest = { sheet = null; verification = false; certPhoto = null; method = null },
             sheetState = sheetState,
             sheetMaxWidth = 600.dp,
-            containerColor = if (beltSheet || sheet == "verification" || sheet == "image") ColorSemantic.Surface.SurfaceContainer else BottomSheetDefaults.ContainerColor,
+            containerColor = if (beltSheet || sheet == "verification" || sheet == "image" || sheet == "competition") ColorSemantic.Surface.SurfaceContainer else BottomSheetDefaults.ContainerColor,
             contentWindowInsets = {
                 if (beltSheet) WindowInsets.safeDrawing else BottomSheetDefaults.windowInsets
             },
@@ -352,29 +353,31 @@ fun ProfileScreen(
                         .padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                         Text(competitionTitle(group), Modifier.padding(vertical = 12.dp), maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleLarge)
+                            style = MaterialTheme.typography.titleMedium)
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
                             .padding(top = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CompetitionOption(divisionLabel(entry.value, group.entries.map { it.value.belt }.distinct().size > 1), !state.saving, {
+                            ProfileSheetActionRow(divisionLabel(entry.value, group.entries.map { it.value.belt }.distinct().size > 1), !state.saving, {
                                 afterSheet {
                                     val latest = model.state.value.community?.competitions.orEmpty()
                                     val index = if (latest.getOrNull(entry.index) == entry.value) entry.index else latest.indexOf(entry.value)
                                     if (index >= 0) onEditCompetition(CompetitionEditorDestination(originalIndex = index))
                                 }
                             }, chevron = true) { MedalIcon(entry.value.competitionRank, Modifier.size(18.dp)) }
-                            CompetitionOption(stringResource(if (group.pinned) R.string.profile_unpin else R.string.profile_pin),
+                            ProfileSheetActionRow(stringResource(if (group.pinned) R.string.profile_unpin else R.string.profile_pin),
                                 !state.saving, { afterSheet { model.togglePin(group) } }) { OptionIcon(R.drawable.record_pin) }
-                            CompetitionOption(stringResource(R.string.profile_division_add), !state.saving,
+                            ProfileSheetActionRow(stringResource(R.string.profile_division_add), !state.saving,
                                 { afterSheet { onEditCompetition(CompetitionEditorDestination(
                                     groupKey = group.key, divisionCompetitionId = entry.value.competitionId,
                                 )) } }, chevron = true) { OptionIcon(R.drawable.profile_icon_plus) }
-                            if (reorder) CompetitionOption(stringResource(R.string.profile_order), true,
-                                { afterSheet { model.beginOrder() } })
-                            CompetitionOption(stringResource(R.string.profile_delete), !state.saving,
+                            if (reorder) ProfileSheetActionRow(stringResource(R.string.profile_order), true,
+                                { afterSheet { model.beginOrder() } }) { OptionIcon(R.drawable.profile_sort_arrows) }
+                            ProfileSheetActionRow(stringResource(R.string.profile_delete), !state.saving,
                                 { afterSheet { deleteGroup = group } }) { OptionIcon(R.drawable.record_trash) }
                         }
                         Spacer(Modifier.height(8.dp))
-                        CompetitionOption(stringResource(R.string.profile_cancel), true, { afterSheet {} })
+                        // 취소는 시트만 닫는 동작이므로 스크롤 목록 밖에 회색 버튼으로 고정한다.
+                        NeutralButton(text = stringResource(R.string.profile_cancel), onClick = { afterSheet {} },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 51.dp))
                     }
                 }
             }
@@ -423,19 +426,6 @@ fun ProfileScreen(
     ) {
         CircularProgressIndicator(modifier = Modifier.size(56.dp), color = Color.White)
     } }
-}
-
-@Composable
-private fun CompetitionOption(label: String, enabled: Boolean, onClick: () -> Unit, chevron: Boolean = false, icon: (@Composable () -> Unit)? = null) {
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 51.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            icon?.invoke()
-            Text(label, Modifier.weight(1f))
-            if (chevron) Text("›")
-        }
-    }
 }
 
 @Composable

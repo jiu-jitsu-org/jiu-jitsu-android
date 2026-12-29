@@ -119,12 +119,14 @@ fun PublicProfileScreen(
         ModalBottomSheet(modifier = beltSheetPaneModifier(), sheetState = sheet, sheetMaxWidth = 600.dp,
             onDismissRequest = model::dismissBelt) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.public_profile_belt_prompt), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(if (state.beltFailed) R.string.public_profile_belt_failed else R.string.public_profile_belt_prompt_message),
-                    Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                    Text(stringResource(R.string.public_profile_belt_prompt), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(if (state.beltFailed) R.string.public_profile_belt_failed else R.string.public_profile_belt_prompt_message),
+                        Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                }
                 if (state.busy) CircularProgressIndicator(Modifier.padding(16.dp))
                 // BeltPickerSheet owns scrolling, so give it finite height inside this scrollable sheet.
-                Box(Modifier.heightIn(max = 560.dp)) { BeltPickerSheet(null, null, model::saveBelt) }
+                Box(Modifier.heightIn(max = 560.dp)) { BeltPickerSheet(null, null, showTitle = false, onConfirm = model::saveBelt) }
                 TextButton(onClick = model::dismissBelt, enabled = !state.busy) { Text(stringResource(R.string.public_profile_later)) }
             }
         }

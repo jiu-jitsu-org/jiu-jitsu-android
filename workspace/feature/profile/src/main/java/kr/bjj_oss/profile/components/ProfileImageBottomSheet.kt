@@ -53,12 +53,12 @@ internal fun ProfileImageBottomSheet(
             Text(title, style = MaterialTheme.typography.titleMedium, color = ColorComponents.SectionHeader.Title)
         }
         Spacer(Modifier.height(36.dp))
-        ProfileImageActionRow(stringResource(R.string.profile_image_take_photo), enabled, true, onCameraClick)
+        ProfileSheetActionRow(stringResource(R.string.profile_image_take_photo), enabled, onCameraClick, chevron = true)
         Spacer(Modifier.height(8.dp))
-        ProfileImageActionRow(stringResource(R.string.profile_image_find_album), enabled, true, onGalleryClick)
+        ProfileSheetActionRow(stringResource(R.string.profile_image_find_album), enabled, onGalleryClick, chevron = true)
         if (canDelete) {
             Spacer(Modifier.height(8.dp))
-            ProfileImageActionRow(stringResource(R.string.profile_delete), enabled, false, onDeleteClick)
+            ProfileSheetActionRow(stringResource(R.string.profile_delete), enabled, onDeleteClick)
         }
         Spacer(Modifier.height(28.dp))
         val interaction = remember { MutableInteractionSource() }
@@ -76,7 +76,15 @@ internal fun ProfileImageBottomSheet(
 }
 
 @Composable
-private fun ProfileImageActionRow(text: String, enabled: Boolean, chevron: Boolean, onClick: () -> Unit) {
+internal fun ProfileSheetActionRow(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    chevron: Boolean = false,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    // 사진과 대회 기록 모두 기본 행은 흰 시트 바탕을 그대로 보여 준다.
+    // 같은 interaction을 클릭과 배경에 연결해 손을 떼거나 스크롤로 터치가 취소되면 강조를 해제한다.
     val interaction = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 51.dp).clip(RoundedCornerShape(10.dp))
@@ -85,6 +93,10 @@ private fun ProfileImageActionRow(text: String, enabled: Boolean, chevron: Boole
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            icon()
+            Spacer(Modifier.size(8.dp))
+        }
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
             color = ColorComponents.BottomSheet.UnSelected.ListItem.Label)
         if (chevron) Icon(painterResource(UiR.drawable.ic_arow_right), null, Modifier.size(24.dp),

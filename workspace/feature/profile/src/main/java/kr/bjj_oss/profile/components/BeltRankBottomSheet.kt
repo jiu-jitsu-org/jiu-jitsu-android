@@ -58,6 +58,7 @@ internal fun BeltRankPickerContent(
     onRankChange: (BELT_RANK) -> Unit,
     onStripeChange: (BELT_STRIPE) -> Unit,
     onConfirm: () -> Unit,
+    showTitle: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val rankLabels = pickerRanks.map { beltLabel(it) }
@@ -68,7 +69,8 @@ internal fun BeltRankPickerContent(
     val density = LocalDensity.current
     val selectedStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 24.sp)
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        Box(
+        // 공개 프로필에서는 바깥 시트가 질문을 제목으로 제공하므로 제목의 48dp 공간도 함께 생략한다.
+        if (showTitle) Box(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 48.dp),
             contentAlignment = Alignment.BottomStart,
         ) {
