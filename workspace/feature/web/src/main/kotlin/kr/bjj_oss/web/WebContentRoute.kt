@@ -37,6 +37,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
+private val postDetailPath = Regex("/community/[0-9]+/?")
+
 /** 앱 루트가 만료 알럿을 표시하는 동안 각 웹 화면의 로그인 요청을 취소하기 위한 값. */
 val LocalSuppressWebLoginPrompt = staticCompositionLocalOf { false }
 val LocalContentCreated = staticCompositionLocalOf<(ContentCreatedKind, () -> Boolean) -> Unit> { { _, _ -> } }
@@ -70,6 +72,7 @@ fun WebContentRoute(
     refreshHeaderToken: Long = 0,
     onRootScroll: (TabRootScroll) -> Unit = {},
     onRootSheetOpen: (Boolean) -> Unit = {},
+    onPostBehindSystemBars: (Boolean) -> Unit = {},
     onRootLoadFinished: () -> Unit = {},
     // 커뮤니티는 피드 루트 위에 상세를 열고, 독립 탭은 initialPath 자체를 루트로 사용한다.
     useCommunityRoot: Boolean = true,
@@ -315,6 +318,13 @@ fun WebContentRoute(
         }
     }
     val fullscreen = host.entries.size > 1 || host.loginVisible
+    // 알림의 commentId 같은 쿼리와 무관하게 현재 표시할 글을 판별한다.
+    val postPage = host.top?.takeIf {
+        !host.loginVisible && postDetailPath.matches(Uri.parse(it.currentUrl).path.orEmpty())
+    }
+    val reportPost by rememberUpdatedState(onPostBehindSystemBars)
+    LaunchedEffect(postPage, active) { reportPost(active && postPage != null) }
+    DisposableEffect(Unit) { onDispose { reportPost(false) } }
     val updateFullscreen by rememberUpdatedState(onFullscreenChanged)
     LaunchedEffect(fullscreen, active) { updateFullscreen(active && fullscreen) }
     DisposableEffect(host) { onDispose { host.destroy(); updateFullscreen(false) } }
@@ -388,20 +398,32 @@ fun WebContentRoute(
     val fullHeightRoot = competitionRoot || (useCommunityRoot && initialPath == "/")
     val topInset = padding.calculateTopPadding()
     val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-    val containerPadding = if (fullHeightRoot) PaddingValues(
+    val containerPadding = if (fullHeightRoot || postPage != null) PaddingValues(
         start = padding.calculateStartPadding(layoutDirection),
         end = padding.calculateEndPadding(layoutDirection),
-        bottom = padding.calculateBottomPadding(),
+        bottom = if (postPage != null) 0.dp else padding.calculateBottomPadding(),
     ) else padding
     Box(modifier) {
         Surface(Modifier
             .fillMaxSize()
             .padding(containerPadding)
-            .consumeWindowInsets(padding)
+            .consumeWindowInsets(if (postPage != null) containerPadding else padding)
             .imePadding()) {
             Box(Modifier.fillMaxSize()) {
                 host.entries.forEachIndexed { index, entry ->
                     key(entry.page.document.id) {
+                        // 상세 사진은 웹 안의 fixed 오버레이다. viewport를 위아래로 자르면
+                        // 웹에서 아무리 어둡게 그려도 바깥의 흰 띠에는 닿지 않는다.
+                        // IME가 열리면 imePadding이 입력창을 올리므로 하단 보호 여백은 0으로 준다.
+                        val isPost = entry.page === postPage
+                        if (isPost) DisposableEffect(entry.page) {
+                            // 같은 WebView가 상세에서 다른 경로로 이동하면 기존 CSS 여백을 지운다.
+                            onDispose { entry.page.setPostSafeArea(0, 0) }
+                        }
+                        if (isPost) SideEffect {
+                            entry.page.setPostSafeArea(with(density) { topInset.roundToPx() },
+                                with(density) { if (imeVisible) 0 else padding.calculateBottomPadding().roundToPx() })
+                        }
                         val visible =
                             active && index == host.entries.lastIndex && !host.loginVisible
                         // 모든 entry를 composition에 유지해야 AndroidView가 재생성되지 않는다.
@@ -446,7 +468,7 @@ fun WebContentRoute(
                             // 이 본문이 상단 바 영역까지 포함한 남은 전체 높이를 사용한다.
                             Box(Modifier
                                 .fillMaxSize()
-                                .padding(top = with(density) { if (fullHeightRoot && index > 0) topInset else (if (glass) 0 else headerHeight).toDp() })) {
+                                .padding(top = with(density) { if (isPost) 0.dp else if (fullHeightRoot && index > 0) topInset else (if (glass) 0 else headerHeight).toDp() })) {
                                 RefreshableWebPage(
                                     page = entry.page, visible = visible, enabled = pullToRefreshEnabled,
                                     inputAllowed = !imeVisible && !host.preparing && host.surface == null &&

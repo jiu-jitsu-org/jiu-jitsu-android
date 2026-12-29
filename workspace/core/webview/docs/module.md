@@ -30,3 +30,5 @@ WebViewPage.failure는 메인 문서의 DNS 조회 실패와 오프라인 실패
 공개 문서의 새 창 링크도 현재 문서 정책을 적용한다. 허용된 문서는 본문 WebView에서 열고, 외부 웹·전화·메일 주소는 화면의 링크 처리기로 전달한다.
 
 준비된 문서는 가려져 있어도 USER_BLOCK_CHANGED와 COMPETITION_RECORD_SAVED를 전달받는다. 다른 메시지는 해당 문서가 다시 표시되고 resumed 상태가 될 때까지 대기한다.
+
+게시글 상세는 실제 상하 inset을 viewport 폭 기준 CSS 픽셀로 변환해 `--app-safe-area-inset-top/bottom`에 반영한다. 글 상세에는 도크용 스크롤 여백을 추가하지 않는다.

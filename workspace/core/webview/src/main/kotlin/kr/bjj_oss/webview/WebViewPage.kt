@@ -93,6 +93,7 @@ class WebViewPage(
     private var resumed = true
     private var visible = true
     private var bottomContentInset: Int? = null
+    private var postSafeArea: Pair<Int, Int>? = null
     private var deviceBottomInset: Int = 0
     private val scrollView = RootScrollWebView(context)
     private val originalOverscroll = scrollView.overScrollMode
@@ -401,13 +402,30 @@ class WebViewPage(
         applyBottomContentInset()
     }
 
+    /** 글 상세의 viewport는 시스템 바 뒤까지 이어진다. 헤더와 댓글 입력창만 웹에서
+     * 안쪽에 배치하도록 실제 픽셀을 CSS 픽셀로 변환한다. 도크용 body 끝 여백은 만들지 않는다. */
+    fun setPostSafeArea(top: Int, bottom: Int) {
+        if (disposed || rendererGone) return
+        val area = top to bottom
+        if (postSafeArea == area) return
+        postSafeArea = area
+        applyBottomContentInset()
+    }
+
     private fun applyBottomContentInset() {
-        val inset = bottomContentInset ?: return
+        if (bottomContentInset == null && postSafeArea == null) return
         if (view.width == 0 || !isCurrent(document.generation) || failed) return
         // AndroidView 바깥 padding은 viewport만 줄인다. DOM 끝에 여백을 두어 버튼 아래까지
         // 본문이 이어지면서 마지막 문단은 버튼 위로 스크롤할 수 있게 한다. 기존 body 스타일은 보존한다.
         view.evaluateJavascript("""(() => {
             if (location.origin !== ${BridgeCodec.literal(policy.origin)} || !document.body) return;
+            const scale = window.innerWidth / ${view.width};
+            const style = document.documentElement.style;
+            style.setProperty('--app-safe-area-inset-top',
+                (${postSafeArea?.first ?: (if (home) headerPixels else 0)} * scale) + 'px');
+            style.setProperty('--app-safe-area-inset-bottom',
+                (${postSafeArea?.second ?: deviceBottomInset} * scale) + 'px');
+            if (${bottomContentInset == null}) return;
             // A node appended during hydration can precede the asynchronously mounted page.
             // A generated last child stays after the content regardless of DOM insertion order.
             if (!document.getElementById('__ossNativeBottomInsetStyle')) {
@@ -419,13 +437,9 @@ class WebViewPage(
             }
             document.documentElement.style.setProperty('--app-header-obscured-top',
                 (${headerPixels} * window.innerWidth / ${view.width}) + 'px');
-            const height = ${inset} * window.innerWidth / ${view.width};
+            const height = ${bottomContentInset ?: 0} * scale;
             // 도크 예약 높이와 기기 safe-area는 서로 다른 값이다. 웹 FAB는 전자를 사용할 수 있다.
             document.documentElement.style.setProperty('--app-tab-bar-reserved-height', height + 'px');
-            document.documentElement.style.setProperty('--app-safe-area-inset-top',
-                (${if (home) headerPixels else 0} * window.innerWidth / ${view.width}) + 'px');
-            document.documentElement.style.setProperty('--app-safe-area-inset-bottom',
-                (${deviceBottomInset} * window.innerWidth / ${view.width}) + 'px');
             document.documentElement.style.setProperty('--oss-native-bottom-space', height + 'px');
         })();""".trimIndent(), null)
     }

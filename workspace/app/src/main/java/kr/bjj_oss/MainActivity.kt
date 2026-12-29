@@ -203,6 +203,7 @@ fun AppRoot(
     // 홈을 먼저 구성하므로 인사가 보이는 동안에는 뒤로가기가 그 홈에 전달되지 않게 한다.
     BackHandler(enabled = greetingVisible) {}
     val webTints = remember { mutableStateMapOf<DockTab, Color?>() }
+    val postBehindSystemBars = remember { mutableStateMapOf<DockTab, Boolean>() }
     val webFullscreen = remember { mutableStateMapOf<DockTab, Boolean>() }
     // 경로/딥링크/로그인 복귀도 같은 선택 상태로 수렴한다. 도크 클릭에서만 초기화하지 않는다.
     var savedTab by rememberSaveable { mutableStateOf(DockTab.Home.name) }
@@ -482,6 +483,7 @@ fun AppRoot(
                             greetingVisible = greetingVisible, homeScrollToken = homeScrollToken,
                             competitionScrollToken = competitionScrollToken, headerRefreshToken = headerRefreshToken,
                             onRootTint = { tab, color -> webTints[tab] = color },
+                            onPostBehindSystemBars = { tab, visible -> postBehindSystemBars[tab] = visible },
                             onWebFullscreenChanged = { tab, fullscreen -> webFullscreen[tab] = fullscreen },
                             onProfileObscured = { profileObscured = it },
                             onProfileHeaderAppearanceChanged = { profileDarkIcons = it },
@@ -534,7 +536,9 @@ fun AppRoot(
                         .padding(end = 12.dp, bottom = circleBottom),
                 )
             }
-            if (activeWebFullscreen && !webBeltLoginVisible && !greetingVisible) StatusBarBackground(color = Color.White)
+            // 글 상세는 웹 헤더와 사진 딤이 같은 시스템 영역을 번갈아 칠한다.
+            // 여기에 흰 배경을 덧그리면 사진을 열 때 상태바만 다시 밝아진다.
+            if (activeWebFullscreen && postBehindSystemBars[rootTab] != true && !webBeltLoginVisible && !greetingVisible) StatusBarBackground(color = Color.White)
             if (greetingVisible) {
                 // 전환이 끝나기 전에 드러난 홈에 터치가 닿지 않도록 별도 입력 레이어에서 소비한다.
                 Box(Modifier
