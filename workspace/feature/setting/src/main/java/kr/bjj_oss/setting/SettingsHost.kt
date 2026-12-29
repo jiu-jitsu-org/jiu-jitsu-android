@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kr.bjj_oss.setting.components.*
 import kr.bjj_oss.setting.viewmodel.*
+import kr.bjj_oss.ui.state.authFailureNotice
 
 /** Hosts effects above MY and its detail entries, including writes completed after Back. */
 @Composable
@@ -72,7 +73,17 @@ fun SettingsHost(
     LaunchedEffect(notifications) {
         notifications.effects.collect {
             when (it) {
-                NoticeEffect.SaveFailed -> showToast(R.string.settings_save_failed)
+                is NoticeEffect.SaveFailed -> {
+                    if (it.screenOpen) {
+                        // 알림 화면에서는 회원 탈퇴와 같은 공통 매핑으로 연결 오류와 시간 초과를 구분한다.
+                        val notice = it.error.authFailureNotice()
+                        toast = AccountEffect.Message(notice.messageRes, notice.serverMessage)
+                        sequence++
+                    } else {
+                        // 다른 화면에서는 어떤 작업이 실패했는지 알 수 있도록 알림 저장을 명시한다.
+                        showToast(R.string.settings_save_failed)
+                    }
+                }
                 NoticeEffect.CompetitionEnabled -> if (account.uiState.value.isLoggedIn == true) enableLatest(true)
             }
         }

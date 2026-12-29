@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kr.bjj_oss.data.repository.AnalyticsRepository
 import kr.bjj_oss.data.repository.NoticeRepository
 import kr.bjj_oss.data.repository.SessionRepository
+import kr.bjj_oss.model.AppError
 import kr.bjj_oss.model.AppResult
 import kr.bjj_oss.model.NoticeSettingInfo
 import kr.bjj_oss.setting.R
@@ -43,7 +44,10 @@ internal enum class Category(val title: Int, val hint: Int, val analyticsSection
     }
 }
 
-internal enum class NoticeEffect { SaveFailed, CompetitionEnabled }
+internal sealed interface NoticeEffect {
+    data class SaveFailed(val error: AppError, val screenOpen: Boolean) : NoticeEffect
+    data object CompetitionEnabled : NoticeEffect
+}
 
 /** Scoped above the navigation entries so a submitted write can finish after both screens close. */
 @HiltViewModel
@@ -204,7 +208,9 @@ class NotificationViewModel @Inject constructor(
                 }
                 is AppResult.Failure -> {
                     analytics.recordErrorShown(result.error)
-                    events.trySend(NoticeEffect.SaveFailed)
+                    // leave()도 대기 중인 변경을 저장하므로 요청을 시작한 뒤에 화면이 닫힐 수 있다.
+                    // 응답 시점의 화면 상태를 오류와 함께 보내 호스트가 알맞은 안내를 고르게 한다.
+                    events.trySend(NoticeEffect.SaveFailed(result.error, screenOpen = open))
                 }
             }
             // Preserve input made during this request, including a change back to the old value.

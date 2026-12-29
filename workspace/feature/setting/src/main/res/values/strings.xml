@@ -1,7 +1,5 @@
 <resources>
     <string name="settings_apple_unavailable">이 기기에서는 탈퇴에 필요한 Apple 로그인을 지원하지 않아요.</string>
-    <string name="settings_network_error">연결이 불안정해요</string>
-    <string name="settings_timeout">서버 응답이 늦어요. 잠시 뒤 다시 시도해 주세요</string>
     <string name="settings_kakao">카카오</string>
     <string name="settings_google">Google</string>
     <string name="settings_apple">Apple</string>
