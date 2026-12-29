@@ -100,7 +100,7 @@ fun PublicDocumentContent(initialUrl: String?, debuggingEnabled: Boolean, onClos
                 ) {
                     Text(stringResource(if (page == null) R.string.web_configuration_missing else R.string.web_document_error))
                     if (page != null) {
-                        Button(onClick = { retry++ }) { Text(stringResource(R.string.web_document_retry)) }
+                        WebRetryButton(onClick = { retry++ }, modifier = Modifier.padding(top = 13.dp))
                     }
                 }
             }
@@ -112,7 +112,8 @@ fun PublicDocumentContent(initialUrl: String?, debuggingEnabled: Boolean, onClos
                     .then(if (compact) Modifier.size(44.dp) else Modifier.heightIn(min = 56.dp))
                     .onSizeChanged { buttonHeight = it.height },
                 contentPadding = if (compact) PaddingValues(0.dp) else ButtonDefaults.ContentPadding,
-                shape = RoundedCornerShape(if (compact) 22.dp else 20.dp),
+                // iOS 문서 화면과 같이 44dp로 축소된 상태에서도 네 변의 직선 부분을 남긴다.
+                shape = RoundedCornerShape(if (compact) 10.dp else 15.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = ColorComponents.Button.Filled.DefaultBg,
                     contentColor = ColorComponents.Button.Filled.DefaultText,

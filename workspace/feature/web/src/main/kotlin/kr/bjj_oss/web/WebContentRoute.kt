@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
+import kr.bjj_oss.ui.components.button.NeutralButton
 import kr.bjj_oss.ui.components.TabRootScroll
 import androidx.hilt.navigation.compose.hiltViewModel
 import kr.bjj_oss.webview.*
@@ -577,13 +578,24 @@ private fun WebFailure(message: String, retry: (() -> Unit)?, modifier: Modifier
         ) {
             Text(message)
             if (showLostDraft) Text(stringResource(R.string.web_lost_draft))
-            if (retry != null) Button(onClick = retry, modifier = Modifier.padding(top = 16.dp)) {
-                Text(
-                    stringResource(
-                        R.string.web_retry
-                    )
-                )
+            if (retry != null) {
+                WebRetryButton(onClick = retry, modifier = Modifier.padding(top = 16.dp))
             }
         }
     }
+}
+
+/**
+ * 문서와 일반 웹 화면이 같은 재시도 문구와 회색 버튼을 사용한다.
+ * iOS의 기본 높이 38에 맞추되, 시스템 글꼴을 키우면 문구에 맞게 버튼도 커질 수 있다.
+ * 다시 불러올 대상은 각 화면이 전달한 콜백에서 결정한다.
+ */
+@Composable
+internal fun WebRetryButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    NeutralButton(
+        text = stringResource(R.string.web_retry),
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 38.dp),
+        verticalPadding = 0.dp,
+    )
 }
