@@ -58,6 +58,7 @@ fun PressableButton(
     horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = 10.dp,
     throttleTime: Long = 700L,
+    textModifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() } // ← 반드시 remember
     val isPressed by interactionSource.collectIsPressedAsState()     // 손가락이 닿아있는 동안 true
@@ -117,6 +118,7 @@ fun PressableButton(
             }
             Text(
                 text,
+                modifier = textModifier,
                 color = textColor,
                 style = textStyle,
             )

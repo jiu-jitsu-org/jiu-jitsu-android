@@ -3,6 +3,8 @@ package kr.bjj_oss.login.screen
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -62,9 +64,13 @@ import kr.bjj_oss.login.LoginUiState
 import kr.bjj_oss.ui.theme.AppleBg
 import kr.bjj_oss.ui.theme.Color1F1F1F
 import kr.bjj_oss.ui.theme.ColorComponents
+import kr.bjj_oss.ui.theme.CoolGray100
+import kr.bjj_oss.ui.theme.CoolGray400
 import kr.bjj_oss.ui.theme.CoolGray75
 import kr.bjj_oss.ui.theme.KakaoBg
 import kr.bjj_oss.ui.theme.White
+
+private const val InactiveLoginAlpha = 0.35f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,7 +138,6 @@ fun LoginScreen(
     val buttons: @Composable (Modifier, Dp, Dp, Dp) -> Unit = {
             contentModifier, horizontalPadding, topPadding, bottomPadding ->
 
-        val skipColor = androidx.compose.ui.graphics.Color(0xff83868f)
         Column(
             modifier = contentModifier
                 .verticalScroll(scrollState)
@@ -159,7 +164,7 @@ fun LoginScreen(
                     PressableButton(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             .semantics { if (status != null) stateDescription = status }
-                            .alpha(if (loading && !active) 0.35f else 1f)
+                            .alpha(if (loading && !active) InactiveLoginAlpha else 1f)
                             .then(if (provider == LoginType.GOOGLE) Modifier.border(1.dp, CoolGray75, RoundedCornerShape(12.dp)) else Modifier),
                         text = stringResource(label),
                         enabled = !loading,
@@ -177,21 +182,29 @@ fun LoginScreen(
                         shape = RoundedCornerShape(50), color = androidx.compose.ui.graphics.Color(0xff0091ff),
                         border = androidx.compose.foundation.BorderStroke(2.dp, White)
                     ) {
+                        // iOS 배지와 같은 12sp 토큰을 사용해 시스템 글자 크기 설정도 반영한다.
                         Text(stringResource(R.string.login_recent), Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                            color = White, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                            color = White, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
             }
-            // Skip
+            // 터치 영역은 버튼 너비 전체로 유지하고 옅은 밑줄은 글자 너비에만 그린다.
             PressableTextButton(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    // 로딩 중에는 입력 차단과 동시에 글자와 밑줄을 함께 흐리게 한다.
+                    .alpha(if (loading) InactiveLoginAlpha else 1f),
                 text = stringResource(R.string.login_skip),
-                pressedTextColor = skipColor,
-                enableTextColor = skipColor,
-                disabledTextColor = skipColor,
+                textModifier = Modifier.drawBehind {
+                    val stroke = 1.dp.toPx()
+                    val y = size.height - stroke / 2
+                    drawLine(CoolGray100, Offset(0f, y), Offset(size.width, y), stroke)
+                },
+                pressedTextColor = CoolGray400,
+                enableTextColor = CoolGray400,
+                disabledTextColor = CoolGray400,
                 enabled = !loading,
                 onClick = {
                     if (analyticsEntry == "launch") viewModel.recordGuestStart()

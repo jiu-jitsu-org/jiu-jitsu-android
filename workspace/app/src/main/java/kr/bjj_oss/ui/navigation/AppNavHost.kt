@@ -292,7 +292,11 @@ private fun AppNavigationGraph(
                     .fillMaxSize()
                     .padding(padding))
         }
-        dialog<MyLoginDestination>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
+        // MY 로그인은 별도 Window에 뜬다. 배경은 시스템 바 뒤까지 그리고,
+        // 버튼의 안전 여백은 BeltLogin이 실제 창의 inset으로 계산하도록 맡긴다.
+        dialog<MyLoginDestination>(
+            dialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) { entry ->
             WebLoginFlow(
                 padding = PaddingValues(),
                 analyticsEntry = "my_profile",

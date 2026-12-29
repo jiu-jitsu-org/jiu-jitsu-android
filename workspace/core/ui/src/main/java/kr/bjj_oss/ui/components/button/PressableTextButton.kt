@@ -25,10 +25,12 @@ fun PressableTextButton(
     roundedCorner: Dp = 15.dp,
     horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = 10.dp,
+    textModifier: Modifier = Modifier,
 ) {
     PressableButton(
         text = text,
         textStyle = textStyle,
+        textModifier = textModifier,
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
