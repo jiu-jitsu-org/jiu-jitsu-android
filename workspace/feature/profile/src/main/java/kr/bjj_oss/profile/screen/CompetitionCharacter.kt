@@ -71,8 +71,10 @@ private val medalLayouts = mapOf(
     "BLACK" to MedalLayout(.4436f, .7810f, .2678f),
 )
 
+internal val CompetitionStageColor = Color(0xFFF7F8FA)
+
 @Composable
-internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, celebrate: Boolean) {
+internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, celebrate: Boolean, modifier: Modifier = Modifier) {
     val asset = competitionCharacter(entry?.belt?.name ?: profileBelt, entry?.competitionRank?.name)
     val motion = android.animation.ValueAnimator.areAnimatorsEnabled() && celebrate
     val rise = remember { Animatable(if (motion) 0f else 1f) }
@@ -117,15 +119,30 @@ internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, cel
             }
         }
     }
-    Box(Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 400.dp).background(Color(0xFFF7F8FA))
+    BoxWithConstraints(modifier.fillMaxWidth().fillMaxHeight().background(CompetitionStageColor)
         .onSizeChanged { stageSize = it }.clipToBounds(), contentAlignment = Alignment.BottomCenter) {
-        val image = Modifier.padding(bottom = 14.dp).graphicsLayer {
+        // 같은 Box에서는 뒤에 선언한 자식이 위에 그려진다. 메달 강조 효과까지 꽃가루 앞으로 오게 한다.
+        if (motion) Canvas(Modifier.matchParentSize()) {
+            if (frame == 0) return@Canvas
+            pieces.forEachIndexed { index, piece ->
+                val center = Offset(piece.x * density, piece.y * density)
+                rotate(piece.phase * 25, center) {
+                    val facing = abs(cos(piece.phase))
+                    val paper = Size((3 + 4 * facing) * density, 10 * density)
+                    drawRect(paperColors[index % paperColors.size], center, paper)
+                    // 뒷면은 살짝 어둡고 기울수록 그늘이 져, 흰 띠 색 조각도 밝은 무대에서 보인다(iOS).
+                    drawRect(Black.copy(alpha = (if (cos(piece.phase) < 0) .14f else .02f) + (1 - facing) * .16f),
+                        center, paper)
+                }
+            }
+        }
+        val image = Modifier.padding(bottom = if (asset == null) maxHeight * .3f else 14.dp).graphicsLayer {
             translationY = (1f - rise.value) * (if (asset == null) 40.dp.toPx() else size.height * 1.05f)
         }
         if (asset != null) {
             val painter = painterResource(asset)
             val layout = medalLayouts[entry?.belt?.name ?: profileBelt]
-            Image(painter, null, image.height(380.dp).aspectRatio(painter.intrinsicSize.width / painter.intrinsicSize.height)
+            Image(painter, null, image.heightIn(max = (maxHeight - 30.dp).coerceIn(0.dp, 400.dp)).aspectRatio(painter.intrinsicSize.width / painter.intrinsicSize.height)
                 .drawWithContent {
                     drawContent()
                     val t = emphasis.value
@@ -145,20 +162,7 @@ internal fun CompetitionStage(entry: CompetitionInfo?, profileBelt: String?, cel
                 })
         }
         else MedalIcon(entry?.competitionRank, image.size(88.dp))
-        if (motion) Canvas(Modifier.matchParentSize()) {
-            if (frame == 0) return@Canvas
-            pieces.forEachIndexed { index, piece ->
-                val center = Offset(piece.x * density, piece.y * density)
-                rotate(piece.phase * 25, center) {
-                    val facing = abs(cos(piece.phase))
-                    val paper = Size((3 + 4 * facing) * density, 10 * density)
-                    drawRect(paperColors[index % paperColors.size], center, paper)
-                    // 뒷면은 살짝 어둡고 기울수록 그늘이 져, 흰 띠 색 조각도 밝은 무대에서 보인다(iOS).
-                    drawRect(Black.copy(alpha = (if (cos(piece.phase) < 0) .14f else .02f) + (1 - facing) * .16f),
-                        center, paper)
-                }
-            }
-        }
+
     }
 }
 

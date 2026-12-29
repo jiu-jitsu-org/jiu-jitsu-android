@@ -84,7 +84,10 @@ fun CompetitionInfoScreen(
     BackHandler(enabled = !deleting && !picking) { model.back(onBackClick) }
     ProfilePane(modifier.blur(if (picking) 16.dp else 0.dp).fillMaxSize().background(Color.White).padding(padding)
         .consumeWindowInsets(padding).imePadding()) {
-        Column(Modifier.align(Alignment.TopCenter).widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 20.dp),
+        // 입력 폼만 폭과 좌우 여백을 제한한다. 완료 단계의 머리줄과 무대는 힌지 안쪽 가용 폭을 모두 쓴다.
+        val paneLayout = if (done) Modifier.background(CompetitionStageColor)
+            else Modifier.widthIn(max = 600.dp).padding(horizontal = 20.dp)
+        Column(Modifier.align(Alignment.TopCenter).then(paneLayout).fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally) {
             // 완료 화면은 이미 저장돼 되돌아갈 곳이 없으므로 제목만 남기고 뒤로 · 취소는 숨긴다(iOS).
             // 자리는 그대로 두어 제목이 단계마다 움직이지 않게 한다.
@@ -134,12 +137,16 @@ fun CompetitionInfoScreen(
                 slideInHorizontally(tween(300)) { direction * it } togetherWith
                     slideOutHorizontally(tween(300)) { -direction * it }
             }, label = "competition step") { step ->
+                if (step == CompetitionStep.COMPLETE) {
+                    CompetitionDoneBody(state)
+                    return@AnimatedContent
+                }
                 // 대회명은 추천 목록만 스크롤하고, 휠 단계는 남은 높이를 드래그 영역으로 쓴다.
-                val body = if (step == CompetitionStep.DIVISION || step == CompetitionStep.COMPLETE)
+                val body = if (step == CompetitionStep.DIVISION)
                     Modifier.verticalScroll(rememberScrollState()) else Modifier
-                Column(Modifier.fillMaxSize().then(body).padding(top = if (step == CompetitionStep.COMPLETE) 0.dp else 40.dp),
+                Column(Modifier.fillMaxSize().then(body).padding(top = 40.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (step != CompetitionStep.COMPLETE) Text(stringResource(when (step) {
+                    Text(stringResource(when (step) {
                         CompetitionStep.RESULT -> R.string.profile_competition_result_title
                         CompetitionStep.NAME -> R.string.record_name
                         CompetitionStep.YEAR -> R.string.record_year
@@ -254,52 +261,44 @@ fun CompetitionInfoScreen(
                                 }
                             }
                         }
-                        CompetitionStep.COMPLETE -> {
-                            val last = state.completedEntries.lastOrNull()
-                            CompetitionStage(last, state.profileBelt, state.celebrate)
-                            Text(stringResource(R.string.record_saved), style = MaterialTheme.typography.headlineMedium)
-                            // 대회 이름은 바뀔 때만 한 줄로 쓰고 부문마다 '도복 -76kg 은메달' 줄을 더한다. 읽을 때는 한 번에(iOS).
-                            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                val entries = state.completedEntries
-                                val titles = entries.map { competitionTitle(it.competitionName.orEmpty(), it.competitionYear) }
-                                entries.forEachIndexed { index, entry ->
-                                    if (index == 0 || titles[index - 1] != titles[index]) Text(titles[index], textAlign = TextAlign.Center)
-                                    Text(listOf(divisionLabel(entry, false), medalLabel(entry.competitionRank)).distinct()
-                                        .joinToString(" "), textAlign = TextAlign.Center)
-                                }
-                            }
-                        }
+                        CompetitionStep.COMPLETE -> Unit // 위에서 별도의 완료 레이아웃을 그린다.
                     }
                 }
             }
             }
             state.error?.takeUnless { it == R.string.profile_save_error }?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            if (done) {
-                // 한 부문만 나간 대부분은 '완료'로 닫으므로 부문 추가는 옅은 색 면의 보조 버튼으로 둔다(iOS).
-                Button(model::anotherDivision, Modifier.fillMaxWidth().heightIn(min = 51.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ColorComponents.Button.Tint.DefaultBg,
-                        contentColor = ColorComponents.Button.Tint.DefaultText),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
-                    Icon(painterResource(R.drawable.profile_icon_plus), null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.profile_division_add))
+            // 시트 하단은 항상 보이게 두고, 넓은 화면에서는 버튼의 읽기 폭만 제한한다.
+            val footer = if (done) Modifier.fillMaxWidth().background(Color.White) else Modifier
+            Box(footer, contentAlignment = Alignment.Center) {
+                Column(if (done) Modifier.widthIn(max = 600.dp).padding(horizontal = 20.dp) else Modifier,
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (done) {
+                        // 한 부문만 나간 대부분은 '완료'로 닫으므로 부문 추가는 옅은 색 면의 보조 버튼으로 둔다(iOS).
+                        Button(model::anotherDivision, Modifier.fillMaxWidth().heightIn(min = 51.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ColorComponents.Button.Tint.DefaultBg,
+                                contentColor = ColorComponents.Button.Tint.DefaultText),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
+                            Icon(painterResource(R.drawable.profile_icon_plus), null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.profile_division_add))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    // 벨트 휠이 열리면 같은 자리에 '확인'이 뜬다. 뒤의 '완료'가 흐림 너머로 파랗게 번져 보이지 않게 숨긴다(iOS).
+                    Column(Modifier.alpha(if (picking) 0f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        ProfileSubmit(stringResource(when {
+                            division && state.saving -> R.string.record_saving
+                            division && keyboard -> R.string.profile_confirm
+                            division || done -> R.string.record_done
+                            else -> R.string.profile_next
+                        }), !state.saving && (state.step != CompetitionStep.NAME || state.name.isNotBlank()) && state.error != R.string.profile_division_removed) {
+                            if (done) onCompleteClick() else if (division && keyboard) focus.clearFocus() else if (division && state.editing) model.editOperation(false)?.let(onEditFinished) else model.next()
+                        }
+                        if (division && !state.editing && !keyboard) TextButton({ model.save(true) }, enabled = !state.saving) { Text(stringResource(R.string.record_skip)) }
+                    }
+                    Spacer(Modifier.height(if (keyboard) 4.dp else 24.dp))
                 }
-                Spacer(Modifier.height(8.dp))
             }
-            // 벨트 휠이 열리면 같은 자리에 '확인'이 뜬다. 뒤의 '완료'가 흐림 너머로 파랗게 번져 보이지 않게 숨긴다(iOS).
-            Column(Modifier.alpha(if (picking) 0f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                ProfileSubmit(stringResource(when {
-                    division && state.saving -> R.string.record_saving
-                    division && keyboard -> R.string.profile_confirm
-                    division || done -> R.string.record_done
-                    else -> R.string.profile_next
-                }), !state.saving && (state.step != CompetitionStep.NAME || state.name.isNotBlank()) && state.error != R.string.profile_division_removed) {
-                    if (done) onCompleteClick() else if (division && keyboard) focus.clearFocus() else if (division && state.editing) model.editOperation(false)?.let(onEditFinished) else model.next()
-                }
-                if (division && !state.editing && !keyboard) TextButton({ model.save(true) }, enabled = !state.saving) { Text(stringResource(R.string.record_skip)) }
-            }
-            Spacer(Modifier.height(if (keyboard) 4.dp else 24.dp))
         }
 
     }
@@ -337,6 +336,41 @@ fun CompetitionInfoScreen(
         destructive = true,
         primary = AlertAction(stringResource(R.string.profile_delete), { deleting = false; model.editOperation(true)?.let(onEditFinished) }),
         secondary = AlertAction(stringResource(R.string.profile_cancel), { deleting = false }))
+}
+
+@Composable
+private fun CompetitionDoneBody(state: CompetitionEditorState) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val overlap = 20.dp
+        // 버튼을 제외한 높이 안에서 시트를 내용만큼 먼저 측정한다. 무대가 280dp에 닿으면
+        // 기록 목록만 스크롤한다. 가로 모드나 큰 글씨에서는 제목과 기록 한 줄의 공간을 우선한다.
+        val titleStyle = MaterialTheme.typography.displayLarge.copy(lineHeight = 36.sp)
+        val textSpace = with(LocalDensity.current) {
+            titleStyle.lineHeight.toDp() + MaterialTheme.typography.bodyLarge.lineHeight.toDp()
+        }
+        val sheetLimit = (maxHeight - 280.dp + overlap).coerceAtLeast(76.dp + textSpace)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(-overlap)) {
+            CompetitionStage(state.completedEntries.lastOrNull(), state.profileBelt, state.celebrate, Modifier.weight(1f))
+            // 나중에 그리는 흰 시트가 무대 아래 20dp를 덮어, 바닥에서 14dp 띄운 캐릭터의 단면을 가린다.
+            Column(Modifier.fillMaxWidth().heightIn(max = sheetLimit)
+                .background(Color.White, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .padding(horizontal = 20.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.record_saved), style = titleStyle)
+                Spacer(Modifier.height(12.dp))
+                // 대회 이름은 바뀔 때만 한 줄로 쓰고 부문마다 '도복 -76kg 은메달' 줄을 더한다. 읽을 때는 한 번에(iOS).
+                Column(Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState()).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val entries = state.completedEntries
+                    val titles = entries.map { competitionTitle(it.competitionName.orEmpty(), it.competitionYear) }
+                    entries.forEachIndexed { index, entry ->
+                        if (index == 0 || titles[index - 1] != titles[index]) Text(titles[index], textAlign = TextAlign.Center)
+                        Text(listOf(divisionLabel(entry, false), medalLabel(entry.competitionRank)).distinct()
+                            .joinToString(" "), textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun highlightSuggestion(name: String, query: String): androidx.compose.ui.text.AnnotatedString {

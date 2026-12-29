@@ -17,6 +17,8 @@ The root guide and accepted ADRs win if instructions conflict.
 - Reusable business validation/transformation may live in `:core:domain`; simple profile reads and
   writes may call repository contracts directly.
 
+대회 기록 저장 후에는 머리줄과 캐릭터 무대를 패널 전체 폭으로 표시한다. 하단 시트의 제목과 두 버튼은 고정하고, 부문이 많으면 기록 목록만 스크롤한다.
+
 ## State and Update Flow
 
 - Prefer one immutable state per screen with explicit loading, empty/content, update-in-progress,
