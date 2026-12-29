@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -253,10 +254,15 @@ fun LoginScreen(
                 viewModel.dismissSignup()
             },
             shape = RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp),
-            dragHandle = null,
+            // 손잡이는 시트가 소유한다. 약관 목록을 스크롤해도 상단에 보이도록 하고
+            // iOS 약관 시트와 같은 비율의 40 × 4 dp 막대를 표시한다.
+            dragHandle = { BottomSheetDefaults.DragHandle(width = 40.dp, height = 4.dp) },
         ) {
-            SignUpBottomSheet(previousProvider = recentProvider?.takeUnless { it.equals(viewModel.loginType.type, true) },
-                onServiceTermsClick = { type -> serviceTermsType = type }) { agreeList ->
+            // 최근 로그인 수단은 로그인 버튼의 배지에만 사용한다.
+            // 다른 수단으로 처음 가입해도 약관 시트에는 같은 동의 항목을 표시한다.
+            SignUpBottomSheet(
+                onServiceTermsClick = { type -> serviceTermsType = type },
+            ) { agreeList ->
                 serviceTermsType = null
                 open = false
                 // Marketing is optional. Derive the backend flag from the actual selection rather

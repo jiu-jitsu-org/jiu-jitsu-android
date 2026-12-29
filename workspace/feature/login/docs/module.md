@@ -37,7 +37,7 @@ The root guide and accepted ADRs win if instructions conflict.
 - Render actionable loading/error/retry behavior. Never expose raw exception, HTTP, or provider error
   text directly to users.
 
-로그인 버튼과 약관 안내에는 Google, Apple, 카카오 표기를 사용한다. 가입 약관 시트에서 이전 로그인 수단을 안내할 때는 제목 아래에 경고 아이콘과 한 줄 문구를 표시하고, 접근성 서비스에는 하나의 안내로 전달한다.
+로그인 버튼은 Google, Apple, 카카오 표기를 사용하고 최근 로그인 수단에 배지를 표시한다. 가입 약관 시트는 로그인 이력과 관계없이 상단에 40 × 4 dp 손잡이를 표시하고, 제목 바로 아래에 약관 항목을 배치한다.
 
 둘러보기에는 옅은 회색 밑줄을 표시한다. 인증 중 둘러보기와 선택하지 않은 로그인 버튼의 불투명도는 35%이며 최근 로그인 배지는 12sp로 표시한다.
 
