@@ -108,8 +108,8 @@ fun AppNavHost(
         entry?.takeIf { it.destination.hasRoute(ModifyMyStyleScreen::class) }?.savedStateHandle?.getStateFlow<String?>(STYLE_SECTION_KEY, null)
     }?.collectAsState()?.value
     val section = when {
-        // 사전 section은 약관 네 가지뿐이다(iOS policyScreen). 커뮤니티 가이드라인은 싣지 않는다.
-        document != null -> document.name.lowercase().takeUnless { document == SettingDocument.CommunityGuidelines }
+        document == SettingDocument.CommunityGuidelines -> "guidelines"
+        document != null -> document.name.lowercase()
         destination?.hasRoute(EditNicknameDestination::class) == true -> "nickname"
         destination?.hasRoute(ModifyAcademyScreen::class) == true -> "academy"
         // 마이 스타일은 보이는 단계(포지션 · 기술 · 서브미션)가 section이다. 첫 설정(all)은 단계마다 바뀐다(iOS styleSection).
@@ -121,10 +121,10 @@ fun AppNavHost(
     var obscuredProfileEntry by remember { mutableStateOf<NavBackStackEntry?>(null) }
     // 다른 탭에서 MY 탭으로 다시 들어오면 tab_bar(iOS isTabSwitch). 웹 탭끼리는 WebContentRoute가 가른다.
     val previousDestination = remember { arrayOfNulls<NavDestination>(1) }
-    val enteredFromTab = remember(entry) {
+    var enteredFromTab by remember(entry) {
         val previous = previousDestination[0]
-        destination?.hasRoute(ProfileScreen::class) == true && previous != null &&
-            (previous.hasRoute(HomeScreen::class) || previous.hasRoute(CompetitionDestination::class))
+        mutableStateOf(destination?.hasRoute(ProfileScreen::class) == true && previous != null &&
+            (previous.hasRoute(HomeScreen::class) || previous.hasRoute(CompetitionDestination::class)))
     }
     SideEffect { previousDestination[0] = destination }
     val obscured = analyticsObscured || (entry != null && obscuredProfileEntry === entry)
@@ -134,30 +134,27 @@ fun AppNavHost(
         val current = entry
         // 한 목적지 안에서 section이 바뀌면(마이 스타일 단계) 새 화면이다. 돌아간 단계는 다시 보임(back).
         val seenKey = "analyticsScreenSeen" + (it["section"]?.let { value -> ":$value" } ?: "")
-        val seen = current?.savedStateHandle?.get<Boolean>(seenKey) == true
+        val seenOwner = if (current?.destination?.hasRoute(AnalyticsDestination::class) == true) {
+            nav.previousBackStackEntry?.takeIf { it.destination.hasRoute(SettingScreen::class) } ?: current
+        } else current
+        val seen = seenOwner?.savedStateHandle?.get<Boolean>(seenKey) == true
         val parameters = if (seen && "from" !in it) it + ("from" to if (enteredFromTab) "tab_bar" else "back") else it
         analytics.recordScreen(parameters)
+        enteredFromTab = false
         // 게스트 MY 탭의 로그인 안내(iOS logMyTabLoginPrompt). 새로 보일 때만 — 다시 보임 · 앱 복귀는 뺀다.
         if (screen == "my_profile" && current?.destination?.hasRoute(ProfileScreen::class) == true &&
             parameters["from"] != "back" && parameters["from"] != "resume" && analytics.guest.value == true) {
             analytics.recordMyTabLoginPrompt()
         }
         if (!seen && current != null) {
-            current.savedStateHandle[seenKey] = true
+            seenOwner?.savedStateHandle?.set(seenKey, true)
             // screen은 구성 때 값이고 current는 지금 값이다. 0.5초 시점에 목적지가 막 바뀌었으면 다른 entry의 인자를 읽지 않는다.
             if (screen == "user_profile" && current.destination.hasRoute(PublicProfileDestination::class)) {
                 analytics.recordProfileView(current.toRoute<PublicProfileDestination>().from)
             }
             if (screen == "competition_record_add") {
                 val args = current.toRoute<CompetitionEditorDestination>()
-                if (args.originalIndex < 0) analytics.recordCompetitionRecordStart(buildMap {
-                    put("from", when {
-                        args.webId != null || args.webName != null -> "record"
-                        args.groupKey != null -> "division_add"
-                        else -> "my_profile"
-                    })
-                    args.webId?.let { id -> put("competition_id", "comp_$id") }
-                })
+                args.startParameters()?.let(analytics::recordCompetitionRecordStart)
             }
         }
     }
@@ -448,7 +445,7 @@ private fun AppNavigationGraph(
                 onBackClick = { nav.popBackStack() },
                 onNicknameClick = { nav.navigate(EditNicknameDestination(it)) { launchSingleTop = true } },
                 onCompetitionClick = { nav.navigate(CompetitionEditorDestination()) { launchSingleTop = true } },
-                onEditCompetition = { index, key -> nav.navigate(CompetitionEditorDestination(index, key)) { launchSingleTop = true } },
+                onEditCompetition = { destination -> nav.navigate(destination) { launchSingleTop = true } },
                 onCommunityClick = { nav.navigate(ProfileCommunityDestination) { launchSingleTop = true } },
                 onHeaderAppearanceChanged = onProfileHeaderAppearanceChanged,
                 onRootObscured = { onProfileObscured(profileEntry, it) },
@@ -536,6 +533,18 @@ private fun ProfileCommunityHost(
 internal data object MyLoginDestination
 
 /** Only the WebView's current parent destination can place a profile above it. */
+internal fun CompetitionEditorDestination.startParameters(): Map<String, String>? {
+    if (originalIndex >= 0) return null
+    return buildMap {
+        put("from", when {
+            webId != null || webName != null -> "record"
+            groupKey != null -> "division_add"
+            else -> "my_profile"
+        })
+        (webId ?: divisionCompetitionId)?.let { put("competition_id", "comp_$it") }
+    }
+}
+
 internal fun NavHostController.openCompetitionRecord(record: WebMessage.OpenCompetitionRecord) {
     navigate(CompetitionEditorDestination(webName = record.name, webYear = record.year, webId = record.competitionId)) { launchSingleTop = true }
 }

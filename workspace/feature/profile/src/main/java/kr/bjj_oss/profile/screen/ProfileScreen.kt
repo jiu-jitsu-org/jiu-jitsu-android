@@ -53,8 +53,14 @@ import java.io.File
 import kr.bjj_oss.ui.components.TabRootScroll
 
 @Serializable
-data class CompetitionEditorDestination(val originalIndex: Int = -1, val groupKey: String? = null,
-    val webName: String? = null, val webYear: Int? = null, val webId: Int? = null)
+data class CompetitionEditorDestination(
+    val originalIndex: Int = -1,
+    val groupKey: String? = null,
+    val webName: String? = null,
+    val webYear: Int? = null,
+    val webId: Int? = null,
+    val divisionCompetitionId: Int? = null,
+)
 
 @Serializable
 data object ProfileCommunityDestination
@@ -68,7 +74,7 @@ fun ProfileScreen(
     onMyStyleClick: (String) -> Unit = {},
     onCompetitionClick: () -> Unit = {},
     onNicknameClick: (String) -> Unit = {},
-    onEditCompetition: (Int, String?) -> Unit = { _, _ -> },
+    onEditCompetition: (CompetitionEditorDestination) -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onCommunityClick: () -> Unit = {},
     onLoginClick: () -> Unit = {},
@@ -353,13 +359,15 @@ fun ProfileScreen(
                                 afterSheet {
                                     val latest = model.state.value.community?.competitions.orEmpty()
                                     val index = if (latest.getOrNull(entry.index) == entry.value) entry.index else latest.indexOf(entry.value)
-                                    if (index >= 0) onEditCompetition(index, null)
+                                    if (index >= 0) onEditCompetition(CompetitionEditorDestination(originalIndex = index))
                                 }
                             }, chevron = true) { MedalIcon(entry.value.competitionRank, Modifier.size(18.dp)) }
                             CompetitionOption(stringResource(if (group.pinned) R.string.profile_unpin else R.string.profile_pin),
                                 !state.saving, { afterSheet { model.togglePin(group) } }) { OptionIcon(R.drawable.record_pin) }
                             CompetitionOption(stringResource(R.string.profile_division_add), !state.saving,
-                                { afterSheet { onEditCompetition(-1, group.key) } }, chevron = true) { OptionIcon(R.drawable.profile_icon_plus) }
+                                { afterSheet { onEditCompetition(CompetitionEditorDestination(
+                                    groupKey = group.key, divisionCompetitionId = entry.value.competitionId,
+                                )) } }, chevron = true) { OptionIcon(R.drawable.profile_icon_plus) }
                             if (reorder) CompetitionOption(stringResource(R.string.profile_order), true,
                                 { afterSheet { model.beginOrder() } })
                             CompetitionOption(stringResource(R.string.profile_delete), !state.saving,

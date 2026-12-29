@@ -14,7 +14,7 @@ fun ModifyProfileScreen(
     onBackClick: () -> Unit,
     onNicknameClick: (String) -> Unit = {},
     onCompetitionClick: () -> Unit = {},
-    onEditCompetition: (Int, String?) -> Unit = { _, _ -> },
+    onEditCompetition: (CompetitionEditorDestination) -> Unit = {},
     onCommunityClick: () -> Unit = {},
     onHeaderAppearanceChanged: (Boolean) -> Unit = {},
     onRootObscured: (Boolean) -> Unit = {},

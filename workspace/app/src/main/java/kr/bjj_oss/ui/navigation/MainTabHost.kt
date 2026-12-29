@@ -119,7 +119,7 @@ fun MainTabHost(
                             onMyStyleClick = { nav.navigate(ModifyMyStyleScreen(it)) },
                             onCompetitionClick = { nav.navigate(CompetitionEditorDestination()) { launchSingleTop = true } },
                             onNicknameClick = { nav.navigate(EditNicknameDestination(it)) { launchSingleTop = true } },
-                            onEditCompetition = { index, key -> nav.navigate(CompetitionEditorDestination(index, key)) { launchSingleTop = true } },
+                            onEditCompetition = { destination -> nav.navigate(destination) { launchSingleTop = true } },
                             onSettingsClick = { nav.navigate(SettingScreen) { launchSingleTop = true } },
                             onCommunityClick = { nav.navigate(ProfileCommunityDestination) { launchSingleTop = true } },
                             onLoginClick = {
